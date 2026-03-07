@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+
+# Expo / React Native
+vertai/mobile/ios/
+vertai/mobile/android/
+vertai/mobile/.expo/
+vertai/mobile/dist/
+
+# Python
+*.pyc
+*.egg-info/
+
+# Environment
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
