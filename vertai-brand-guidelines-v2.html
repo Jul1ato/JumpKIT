@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VertAI — Brand Guidelines v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800&family=Barlow+Condensed:wght@400;500;600;700;800;900&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* ── Backgrounds ── */
+  --bg:          #F7F5F0;
+  --surface:     #FFFFFF;
+  --surface-2:   #F0EDE7;
+  --border:      #E2DDD6;
+  --border-dark: #C8C2B8;
+
+  /* ── Text ── */
+  --ink:         #0E0E0C;
+  --ink-2:       #4A4844;
+  --ink-3:       #9A9690;
+
+  /* ── Brand Accent ── */
+  --apex:        #FF4B00;   /* Deep athletic orange-red — stopwatch, field marker, force output */
+  --apex-light:  #FFF0EB;
+  --apex-mid:    #FF7340;
+
+  /* ── AI / Data ── */
+  --signal:      #1A4FFF;   /* Electric blue — laser measurement, precision instruments */
+  --signal-light:#EBF0FF;
+
+  /* ── Progress / Positive ── */
+  --gain:        #00A86B;   /* Emerald — height gain, personal bests, progress */
+  --gain-light:  #E6F7F1;
+
+  /* ── Fonts ── */
+  --f-display: 'Exo 2', sans-serif;
+  --f-data:    'Barlow Condensed', sans-serif;
+  --f-body:    'Manrope', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* ────────────────── LAYOUT ────────────────── */
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 52px; }
+section { padding: 96px 0; border-bottom: 1px solid var(--border); }
+section:last-of-type { border-bottom: none; }
+
+/* ────────────────── GLOBAL TYPE ────────────────── */
+.eyebrow {
+  font-family: var(--f-data);
+  font-size: 11px; font-weight: 700; letter-spacing: 5px;
+  text-transform: uppercase; color: var(--apex);
+  margin-bottom: 10px; display: block;
+}
+.section-title {
+  font-family: var(--f-display);
+  font-size: clamp(38px, 5vw, 62px);
+  font-weight: 800; line-height: 1.0;
+  letter-spacing: -1.5px;
+  color: var(--ink);
+  margin-bottom: 56px;
+}
+.section-title .sub { color: var(--ink-3); font-weight: 400; }
+h4 {
+  font-family: var(--f-data);
+  font-size: 10px; font-weight: 700; letter-spacing: 5px;
+  text-transform: uppercase; color: var(--ink-3);
+  margin-bottom: 14px;
+}
+p { color: var(--ink-2); line-height: 1.8; font-weight: 400; }
+.meta {
+  font-family: var(--f-data);
+  font-size: 10px; letter-spacing: 4px; font-weight: 700;
+  text-transform: uppercase; color: var(--ink-3);
+}
+
+/* ────────────────── COVER ────────────────── */
+.cover {
+  min-height: 100vh;
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.cover-left {
+  padding: 80px 52px;
+  display: flex; flex-direction: column; justify-content: space-between;
+  border-right: 1px solid var(--border);
+}
+.cover-right {
+  background: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.cover-version {
+  font-family: var(--f-data);
+  font-size: 10px; letter-spacing: 5px; color: var(--ink-3);
+  text-transform: uppercase;
+}
+.cover-headline {
+  font-family: var(--f-display);
+  font-size: clamp(64px, 9vw, 110px);
+  font-weight: 900;
+  line-height: 0.92;
+  letter-spacing: -3px;
+  color: var(--ink);
+}
+.cover-headline .ai { color: var(--apex); }
+.cover-tagline {
+  font-family: var(--f-body);
+  font-size: 17px; font-weight: 300; color: var(--ink-2);
+  line-height: 1.7; max-width: 380px;
+  margin-top: 24px;
+}
+.cover-meta-row {
+  display: flex; gap: 48px;
+  padding-top: 40px;
+  border-top: 1px solid var(--border);
+  margin-top: 40px;
+}
+.cover-meta-item .meta { color: var(--ink-3); margin-bottom: 6px; }
+.cover-meta-val {
+  font-family: var(--f-display);
+  font-size: 17px; font-weight: 700; color: var(--ink);
+}
+
+/* Arc illustration in cover */
+.arc-canvas {
+  width: 100%; height: 100%;
+  position: absolute; inset: 0;
+}
+
+/* ────────────────── TOC ────────────────── */
+.toc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); }
+.toc-item {
+  background: var(--surface);
+  padding: 28px 32px;
+  display: flex; gap: 20px; align-items: flex-start;
+}
+.toc-num {
+  font-family: var(--f-display);
+  font-size: 36px; font-weight: 900; color: var(--apex);
+  line-height: 1; min-width: 44px;
+}
+.toc-name {
+  font-family: var(--f-display);
+  font-size: 16px; font-weight: 700; color: var(--ink);
+  margin-bottom: 4px;
+}
+.toc-desc { font-size: 12px; color: var(--ink-3); }
+
+/* ────────────────── FOUNDATION ────────────────── */
+.personality-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px; background: var(--border);
+}
+.personality-card {
+  background: var(--surface);
+  padding: 28px 24px;
+}
+.personality-icon { font-size: 24px; margin-bottom: 14px; }
+.personality-name {
+  font-family: var(--f-display);
+  font-size: 16px; font-weight: 700; color: var(--ink);
+  margin-bottom: 8px;
+}
+
+/* ────────────────── LOGO ────────────────── */
+.logo-showcase {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 1px; background: var(--border);
+}
+.logo-panel {
+  padding: 56px 48px;
+  display: flex; flex-direction: column; gap: 28px;
+}
+.logo-panel.light  { background: var(--surface); }
+.logo-panel.warm   { background: var(--bg); }
+.logo-panel.dark   { background: var(--ink); }
+.logo-panel.accent { background: var(--apex); }
+
+/* The actual logo */
+.vertai-logo {
+  display: inline-flex; align-items: center; gap: 12px;
+}
+.logo-arc-mark {
+  width: 40px; height: 24px;
+  position: relative; flex-shrink: 0;
+}
+.logo-wordmark {
+  font-family: var(--f-display);
+  font-size: 28px; font-weight: 800;
+  letter-spacing: -0.5px; line-height: 1;
+  color: var(--ink);
+}
+.logo-wordmark .ai-part { color: var(--apex); }
+
+/* on dark */
+.logo-panel.dark .logo-wordmark { color: #fff; }
+.logo-panel.dark .ai-part { color: var(--apex); }
+.logo-panel.dark .meta { color: rgba(255,255,255,0.35); }
+
+/* on accent */
+.logo-panel.accent .logo-wordmark { color: #fff; }
+.logo-panel.accent .ai-part { color: rgba(255,255,255,0.5); }
+.logo-panel.accent .meta { color: rgba(255,255,255,0.5); }
+
+/* ────────────────── COLORS ────────────────── */
+.swatch-primary {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 1px; background: var(--border);
+  margin-bottom: 1px;
+}
+.swatch-secondary {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px; background: var(--border);
+}
+.swatch-neutral {
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  gap: 1px; background: var(--border);
+  margin-top: 1px;
+}
+.sw { background: var(--surface); }
+.sw-block { height: 120px; }
+.sw-info { padding: 16px 20px; }
+.sw-name {
+  font-family: var(--f-display);
+  font-size: 15px; font-weight: 700; color: var(--ink);
+  margin-bottom: 3px;
+}
+.sw-hex { font-size: 12px; color: var(--ink-3); margin-bottom: 4px; font-family: monospace; }
+.sw-role { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+
+/* ────────────────── TYPOGRAPHY ────────────────── */
+.type-block {
+  background: var(--surface);
+  margin-bottom: 1px;
+  overflow: hidden;
+}
+.type-sample { padding: 48px 40px; }
+.type-label-bar {
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 20px 40px;
+  display: flex; gap: 48px; flex-wrap: wrap;
+}
+.type-label-item .meta { margin-bottom: 5px; }
+.type-label-val {
+  font-family: var(--f-display);
+  font-size: 14px; font-weight: 600; color: var(--ink);
+}
+
+.scale-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  gap: 24px;
+}
+.scale-row:last-child { border-bottom: none; }
+
+/* ────────────────── COMPONENTS ────────────────── */
+.comp-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 1px; background: var(--border);
+}
+.comp-panel {
+  background: var(--surface);
+  padding: 36px 32px;
+}
+.comp-title {
+  font-family: var(--f-data);
+  font-size: 10px; font-weight: 700; letter-spacing: 5px;
+  text-transform: uppercase; color: var(--ink-3);
+  margin-bottom: 24px;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--f-display);
+  font-size: 15px; font-weight: 700;
+  letter-spacing: 0.3px;
+  border: none; cursor: pointer;
+  padding: 13px 28px;
+  border-radius: 2px;
+}
+.btn-primary-light {
+  background: var(--apex); color: #fff;
+}
+.btn-secondary-light {
+  background: transparent; color: var(--ink);
+  border: 1.5px solid var(--border-dark);
+}
+.btn-signal {
+  background: var(--signal); color: #fff;
+}
+.btn-ghost-light {
+  background: var(--apex-light); color: var(--apex);
+  border: 1.5px solid rgba(255,75,0,0.2);
+}
+.btn-danger {
+  background: transparent; color: #D00;
+  border: 1.5px solid rgba(200,0,0,0.2);
+}
+
+/* Input */
+.field-wrap { margin-bottom: 16px; }
+.field-label {
+  display: block;
+  font-family: var(--f-data);
+  font-size: 10px; font-weight: 700; letter-spacing: 4px;
+  text-transform: uppercase; color: var(--ink-3);
+  margin-bottom: 6px;
+}
+.field {
+  width: 100%;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  padding: 12px 16px;
+  font-family: var(--f-body); font-size: 15px;
+  color: var(--ink); border-radius: 3px;
+  outline: none;
+}
+.field.focused  { border-color: var(--apex); background: var(--surface); }
+.field.error    { border-color: #CC0000; background: #FFF5F5; }
+
+/* Tags */
+.tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px;
+  font-family: var(--f-data); font-size: 10px;
+  font-weight: 700; letter-spacing: 3px;
+  text-transform: uppercase; border-radius: 2px;
+}
+.tag-apex    { background: var(--apex-light); color: var(--apex); border: 1px solid rgba(255,75,0,0.2); }
+.tag-signal  { background: var(--signal-light); color: var(--signal); border: 1px solid rgba(26,79,255,0.2); }
+.tag-gain    { background: var(--gain-light); color: var(--gain); border: 1px solid rgba(0,168,107,0.2); }
+.tag-neutral { background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
+
+/* Data card */
+.data-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  padding: 20px 22px;
+  border-radius: 4px;
+}
+.data-card-label { font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3); margin-bottom: 6px; }
+.data-card-val { font-family: var(--f-display); font-size: 38px; font-weight: 800; line-height: 1; margin-bottom: 4px; }
+.data-card-sub { font-size: 12px; color: var(--ink-3); }
+
+/* Progress */
+.progress-track { height: 6px; background: var(--surface-2); border-radius: 3px; }
+.progress-fill  { height: 100%; border-radius: 3px; }
+
+/* ────────────────── ICONS ────────────────── */
+.icon-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr);
+  gap: 1px; background: var(--border);
+}
+.icon-cell {
+  background: var(--surface);
+  padding: 28px 20px;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 12px;
+  text-align: center;
+}
+.icon-sym { font-size: 26px; }
+
+/* ────────────────── MOTION ────────────────── */
+.motion-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 1px; background: var(--border);
+}
+.motion-cell {
+  background: var(--surface);
+  padding: 32px 28px;
+}
+.motion-name {
+  font-family: var(--f-display);
+  font-size: 16px; font-weight: 700; color: var(--ink);
+  margin-bottom: 8px;
+}
+.motion-spec {
+  font-family: monospace; font-size: 11px;
+  color: var(--signal); background: var(--signal-light);
+  padding: 6px 10px; border-radius: 3px;
+  margin-bottom: 12px; display: inline-block;
+}
+
+/* ────────────────── VOICE ────────────────── */
+.do-example {
+  background: var(--surface);
+  border-left: 3px solid var(--gain);
+  padding: 20px 26px;
+  margin-bottom: 1px;
+}
+.do-label { font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--gain); margin-bottom: 8px; }
+.do-text  { color: var(--ink); font-size: 15px; line-height: 1.6; }
+
+.dont-example {
+  background: var(--surface);
+  border-left: 3px solid #CC0000;
+  padding: 20px 26px;
+  margin-bottom: 1px;
+}
+.dont-label { font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: #CC0000; margin-bottom: 8px; }
+.dont-text  { color: var(--ink-3); font-size: 15px; line-height: 1.6; text-decoration: line-through; text-decoration-color: #CC0000; }
+
+/* ────────────────── DONTS ────────────────── */
+.donts-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 1px; background: var(--border);
+}
+.dont-card {
+  background: var(--surface); padding: 28px 24px;
+  position: relative;
+}
+.dont-card::after {
+  content: '✕'; position: absolute; top: 20px; right: 20px;
+  color: #CC0000; font-size: 14px; font-weight: 700;
+}
+.dont-title {
+  font-family: var(--f-display); font-size: 14px; font-weight: 700;
+  color: #CC0000; margin-bottom: 10px;
+}
+
+/* ────────────────── LAYOUT AIDS ────────────────── */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 40px; }
+.rule { height: 1px; background: var(--border); margin: 44px 0; }
+.card { background: var(--surface); border: 1px solid var(--border); }
+.pill { display: inline-block; background: var(--apex-light); color: var(--apex); font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; padding: 4px 12px; border-radius: 100px; }
+.list-item { padding: 14px 18px; background: var(--surface); border-bottom: 1px solid var(--border); font-family: var(--f-display); font-size: 14px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+.list-item:last-child { border-bottom: none; }
+
+/* ────────────────── FOOTER ────────────────── */
+.brand-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 48px 52px;
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;
+}
+.footer-logo {
+  font-family: var(--f-display);
+  font-size: 24px; font-weight: 800; color: var(--ink);
+  letter-spacing: -0.5px;
+}
+.footer-logo .ai-part { color: var(--apex); }
+
+/* ────────────────── SCROLLBAR ────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--apex); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════ COVER ══════════════════ -->
+<div class="cover">
+  <div class="cover-left">
+    <div class="cover-version">VertAI · Brand Identity System · Version 2.0 · 2025</div>
+
+    <div>
+      <div class="cover-headline">VERT<span class="ai">AI</span></div>
+      <p class="cover-tagline">Brand guidelines for the AI vertical jump coaching platform. Every design decision in this document is grounded in the science of jumping higher.</p>
+
+      <div class="cover-meta-row">
+        <div class="cover-meta-item">
+          <div class="meta">Platform</div>
+          <div class="cover-meta-val">iOS + Android</div>
+        </div>
+        <div class="cover-meta-item">
+          <div class="meta">Theme</div>
+          <div class="cover-meta-val">Light Mode Primary</div>
+        </div>
+        <div class="cover-meta-item">
+          <div class="meta">Version</div>
+          <div class="cover-meta-val">2.0</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="font-family: var(--f-data); font-size: 10px; letter-spacing: 4px; color: var(--ink-3);">
+      CONFIDENTIAL — DO NOT DISTRIBUTE
+    </div>
+  </div>
+
+  <div class="cover-right">
+    <!-- Jump arc SVG illustration -->
+    <svg class="arc-canvas" viewBox="0 0 600 700" xmlns="http://www.w3.org/2000/svg">
+      <!-- Grid -->
+      <defs>
+        <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <rect width="600" height="700" fill="url(#g)"/>
+
+      <!-- Ground line -->
+      <line x1="60" y1="560" x2="540" y2="560" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+
+      <!-- Height measurement axis -->
+      <line x1="80" y1="100" x2="80" y2="560" stroke="rgba(255,255,255,0.08)" stroke-width="1" stroke-dasharray="4 4"/>
+
+      <!-- Tick marks on axis -->
+      <line x1="72" y1="200" x2="88" y2="200" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+      <line x1="72" y1="300" x2="88" y2="300" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+      <line x1="72" y1="400" x2="88" y2="400" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+      <line x1="72" y1="460" x2="88" y2="460" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+      <line x1="72" y1="500" x2="88" y2="500" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+
+      <!-- Labels on axis -->
+      <text x="92" y="204" fill="rgba(255,255,255,0.25)" font-family="'Barlow Condensed', sans-serif" font-size="11" letter-spacing="2" font-weight="600">40"</text>
+      <text x="92" y="304" fill="rgba(255,255,255,0.25)" font-family="'Barlow Condensed', sans-serif" font-size="11" letter-spacing="2" font-weight="600">30"</text>
+      <text x="92" y="404" fill="rgba(255,255,255,0.25)" font-family="'Barlow Condensed', sans-serif" font-size="11" letter-spacing="2" font-weight="600">20"</text>
+      <text x="92" y="464" fill="rgba(255,255,255,0.25)" font-family="'Barlow Condensed', sans-serif" font-size="11" letter-spacing="2" font-weight="600">15"</text>
+
+      <!-- Jump arc path (parabola) — first jump -->
+      <path d="M 160 560 Q 260 100 360 560" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1.5"/>
+
+      <!-- Jump arc path (parabola) — improved jump, main highlighted arc -->
+      <path d="M 220 560 Q 340 140 460 560" fill="none" stroke="rgba(255,75,0,0.25)" stroke-width="1.5"/>
+
+      <!-- Best jump arc — bright line -->
+      <path d="M 250 560 Q 380 100 510 560" fill="none" stroke="#FF4B00" stroke-width="2.5"/>
+
+      <!-- Horizontal dotted line at apex -->
+      <line x1="80" y1="100" x2="520" y2="100" stroke="#FF4B00" stroke-width="1" stroke-dasharray="5 6" opacity="0.5"/>
+
+      <!-- Apex dot -->
+      <circle cx="380" cy="100" r="7" fill="#FF4B00"/>
+      <circle cx="380" cy="100" r="14" fill="none" stroke="#FF4B00" stroke-width="1.5" opacity="0.35"/>
+      <circle cx="380" cy="100" r="22" fill="none" stroke="#FF4B00" stroke-width="1" opacity="0.15"/>
+
+      <!-- Apex label -->
+      <text x="396" y="95" fill="#FF4B00" font-family="'Barlow Condensed', sans-serif" font-size="11" font-weight="700" letter-spacing="3">APEX</text>
+
+      <!-- Height measurement bracket -->
+      <line x1="510" y1="100" x2="510" y2="560" stroke="rgba(255,75,0,0.4)" stroke-width="1" stroke-dasharray="none"/>
+      <line x1="505" y1="100" x2="515" y2="100" stroke="rgba(255,75,0,0.6)" stroke-width="1.5"/>
+      <line x1="505" y1="560" x2="515" y2="560" stroke="rgba(255,75,0,0.6)" stroke-width="1.5"/>
+
+      <!-- Height label -->
+      <text x="520" y="335" fill="rgba(255,75,0,0.7)" font-family="'Barlow Condensed', sans-serif" font-size="13" font-weight="700" letter-spacing="2">34"</text>
+
+      <!-- Data labels at bottom -->
+      <text x="380" y="585" fill="rgba(255,255,255,0.3)" font-family="'Barlow Condensed', sans-serif" font-size="10" letter-spacing="3" font-weight="600" text-anchor="middle">PERSONAL BEST</text>
+
+      <!-- Small data points scattered -->
+      <circle cx="160" cy="560" r="4" fill="rgba(255,255,255,0.15)"/>
+      <circle cx="220" cy="560" r="4" fill="rgba(255,255,255,0.2)"/>
+      <circle cx="250" cy="560" r="4" fill="rgba(255,75,0,0.6)"/>
+
+      <!-- AI annotation line -->
+      <line x1="340" y1="180" x2="420" y2="240" stroke="rgba(26,79,255,0.5)" stroke-width="1" stroke-dasharray="3 4"/>
+      <circle cx="340" cy="180" r="3" fill="#1A4FFF" opacity="0.6"/>
+      <text x="425" y="244" fill="rgba(26,79,255,0.7)" font-family="'Barlow Condensed', sans-serif" font-size="10" letter-spacing="2" font-weight="700">AI ANALYSIS</text>
+
+      <!-- Corner watermark -->
+      <text x="540" y="640" fill="rgba(255,255,255,0.08)" font-family="'Exo 2', sans-serif" font-size="48" font-weight="900" text-anchor="end">VERT</text>
+      <text x="540" y="688" fill="rgba(255,75,0,0.12)" font-family="'Exo 2', sans-serif" font-size="48" font-weight="900" text-anchor="end">AI</text>
+    </svg>
+  </div>
+</div>
+
+<!-- ══════════════════ TABLE OF CONTENTS ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">Contents</span>
+    <h2 class="section-title">Inside This<br/><span class="sub">Document</span></h2>
+    <div class="toc-grid">
+      <div class="toc-item"><div class="toc-num">01</div><div><div class="toc-name">Brand Foundation</div><div class="toc-desc">Mission, positioning, personality traits</div></div></div>
+      <div class="toc-item"><div class="toc-num">02</div><div><div class="toc-name">Logo System</div><div class="toc-desc">Mark, wordmark, clearspace, misuse</div></div></div>
+      <div class="toc-item"><div class="toc-num">03</div><div><div class="toc-name">Color Palette</div><div class="toc-desc">Primary, accent, data, neutrals</div></div></div>
+      <div class="toc-item"><div class="toc-num">04</div><div><div class="toc-name">Typography</div><div class="toc-desc">Typefaces, scale, hierarchy rules</div></div></div>
+      <div class="toc-item"><div class="toc-num">05</div><div><div class="toc-name">UI Components</div><div class="toc-desc">Buttons, inputs, cards, navigation</div></div></div>
+      <div class="toc-item"><div class="toc-num">06</div><div><div class="toc-name">Iconography</div><div class="toc-desc">Style, sizing, color rules</div></div></div>
+      <div class="toc-item"><div class="toc-num">07</div><div><div class="toc-name">Motion</div><div class="toc-desc">Timing, easing, animation principles</div></div></div>
+      <div class="toc-item"><div class="toc-num">08</div><div><div class="toc-name">Voice & Tone</div><div class="toc-desc">Copy principles, do/don't examples</div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 01 — FOUNDATION ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">01 — Brand Foundation</span>
+    <h2 class="section-title">Who VertAI<br/><span class="sub">Is</span></h2>
+
+    <div class="two-col">
+      <div>
+        <div class="rule" style="margin-top: 0;"></div>
+        <h4>Mission</h4>
+        <p style="font-size: 17px; color: var(--ink); line-height: 1.7; margin-bottom: 20px; font-weight: 500;">
+          VertAI exists to close the gap between where athletes are and where they need to be — using AI to deliver the kind of precise, personalized coaching that used to require a professional sports science team.
+        </p>
+        <p>We measure the things that matter — takeoff angle, hang time, force output, knee bend — and turn that data into a training plan that actually works. Guessing is the biggest limiter in athletic development. VertAI eliminates the guesswork.</p>
+      </div>
+      <div>
+        <div class="rule" style="margin-top: 0;"></div>
+        <h4>Brand Positioning Statement</h4>
+        <div style="background: var(--surface); border: 1px solid var(--border); padding: 28px 32px; margin-bottom: 20px; border-left: 3px solid var(--apex);">
+          <p style="font-family: var(--f-display); font-size: 20px; font-weight: 700; color: var(--ink); line-height: 1.5; font-style: italic;">
+            "VertAI is the sports science lab that fits in your pocket. Precision data, intelligent coaching, measurable results."
+          </p>
+        </div>
+        <div style="background: var(--surface); border: 1px solid var(--border); padding: 20px 24px;">
+          <div class="meta" style="margin-bottom: 8px;">Primary Tagline</div>
+          <div style="font-family: var(--f-display); font-size: 22px; font-weight: 800; color: var(--ink);">Train smarter. Jump higher.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <!-- Visual Design Origin -->
+    <h4>Where the Visual Language Comes From</h4>
+    <p style="max-width: 680px; margin-bottom: 40px;">VertAI's entire visual identity is derived from the biomechanics of a vertical jump. Every design element has a direct reference in the sport itself.</p>
+
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--border); margin-bottom: 56px;">
+      <div style="background: var(--surface); padding: 28px 24px;">
+        <div style="font-size: 32px; margin-bottom: 16px;">📈</div>
+        <div style="font-family: var(--f-display); font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 8px;">The Jump Arc</div>
+        <p style="font-size: 13px;">The parabolic trajectory of a vertical jump is VertAI's signature shape — used in the logo mark, background illustrations, and data visualizations. It is the visual heart of the brand.</p>
+      </div>
+      <div style="background: var(--surface); padding: 28px 24px;">
+        <div style="font-size: 32px; margin-bottom: 16px;">📏</div>
+        <div style="font-family: var(--f-display); font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 8px;">The Measurement</div>
+        <p style="font-size: 13px;">The vertical ruler and bracket — used to measure jump height — inform the layout grid, data card design, and the apex accent color. Precision measurement = precision design.</p>
+      </div>
+      <div style="background: var(--surface); padding: 28px 24px;">
+        <div style="font-size: 32px; margin-bottom: 16px;">🔬</div>
+        <div style="font-family: var(--f-display); font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 8px;">Sports Science</div>
+        <p style="font-size: 13px;">The clean white and systematic grid draws from biomechanics research papers and force lab readouts. VertAI looks like it was built by scientists who also play basketball.</p>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <h4>Personality Traits</h4>
+    <div class="personality-grid" style="margin-top: 20px;">
+      <div class="personality-card">
+        <div class="personality-icon">🎯</div>
+        <div class="personality-name">Precise</div>
+        <p style="font-size: 13px;">We deal in specific numbers, not vague encouragement. "Your knee angle at takeoff is 102°, not "your form needs work."</p>
+      </div>
+      <div class="personality-card">
+        <div class="personality-icon">🧪</div>
+        <div class="personality-name">Scientific</div>
+        <p style="font-size: 13px;">Every recommendation is grounded in sports biomechanics and exercise science. We cite what works, not what sounds good.</p>
+      </div>
+      <div class="personality-card">
+        <div class="personality-icon">⚡</div>
+        <div class="personality-name">Direct</div>
+        <p style="font-size: 13px;">No fluff, no motivational padding. Athletes don't need cheerleading — they need accurate information and a clear plan.</p>
+      </div>
+      <div class="personality-card">
+        <div class="personality-icon">📐</div>
+        <div class="personality-name">Systematic</div>
+        <p style="font-size: 13px;">Progress is a process, not a miracle. VertAI builds structured programs with clear milestones — and adjusts them as you improve.</p>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <div class="two-col">
+      <div>
+        <h4>Target Athletes</h4>
+        <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div class="list-item"><span>🏀</span> Basketball (H.S. through college)</div>
+          <div class="list-item"><span>🏐</span> Volleyball athletes</div>
+          <div class="list-item"><span>🏈</span> Football players</div>
+          <div class="list-item"><span>🏃</span> Track & field — sprints & jumps</div>
+          <div class="list-item"><span>💪</span> Anyone who trains explosiveness</div>
+        </div>
+      </div>
+      <div>
+        <h4>Brand Comparables — Feeling, Not Function</h4>
+        <p style="font-size: 13px; margin-bottom: 20px;">These brands inspire the emotional register of VertAI — not the aesthetic. VertAI should feel like these in terms of trust, precision, and quality.</p>
+        <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div class="list-item" style="justify-content: space-between;"><span style="font-weight: 600; font-size: 14px;">Whoop</span><span class="tag tag-signal">Data precision</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span style="font-weight: 600; font-size: 14px;">Strava</span><span class="tag tag-apex">Athlete culture</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span style="font-weight: 600; font-size: 14px;">Notion</span><span class="tag tag-neutral">Clean systems</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span style="font-weight: 600; font-size: 14px;">Linear</span><span class="tag tag-neutral">Precise UI</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 02 — LOGO ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">02 — Logo System</span>
+    <h2 class="section-title">The<br/><span class="sub">Mark</span></h2>
+
+    <div class="logo-showcase">
+      <div class="logo-panel light">
+        <div class="meta">Primary — Light Background</div>
+        <div class="vertai-logo" style="align-items: center; gap: 14px;">
+          <svg width="44" height="28" viewBox="0 0 44 28">
+            <path d="M 22 2 L 44 26 L 0 26 Z" fill="none" stroke="#0E0E0C" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="22" cy="2" r="3.5" fill="#FF4B00"/>
+            <line x1="22" y1="2" x2="22" y2="26" stroke="#FF4B00" stroke-width="1" stroke-dasharray="3 3" opacity="0.4"/>
+          </svg>
+          <div class="logo-wordmark" style="font-size: 34px; letter-spacing: -1px;">VERT<span class="ai-part">AI</span></div>
+        </div>
+      </div>
+      <div class="logo-panel warm">
+        <div class="meta">On Warm Background</div>
+        <div class="vertai-logo" style="align-items: center; gap: 14px;">
+          <svg width="44" height="28" viewBox="0 0 44 28">
+            <path d="M 22 2 L 44 26 L 0 26 Z" fill="none" stroke="#0E0E0C" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="22" cy="2" r="3.5" fill="#FF4B00"/>
+            <line x1="22" y1="2" x2="22" y2="26" stroke="#FF4B00" stroke-width="1" stroke-dasharray="3 3" opacity="0.4"/>
+          </svg>
+          <div class="logo-wordmark" style="font-size: 34px; letter-spacing: -1px;">VERT<span class="ai-part">AI</span></div>
+        </div>
+      </div>
+      <div class="logo-panel dark">
+        <div class="meta">On Dark Background</div>
+        <div class="vertai-logo" style="align-items: center; gap: 14px;">
+          <svg width="44" height="28" viewBox="0 0 44 28">
+            <path d="M 22 2 L 44 26 L 0 26 Z" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="22" cy="2" r="3.5" fill="#FF4B00"/>
+            <line x1="22" y1="2" x2="22" y2="26" stroke="#FF4B00" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+          </svg>
+          <div class="logo-wordmark" style="font-size: 34px; letter-spacing: -1px; color: #fff;">VERT<span class="ai-part">AI</span></div>
+        </div>
+      </div>
+      <div class="logo-panel accent">
+        <div class="meta">On Apex Red-Orange</div>
+        <div class="vertai-logo" style="align-items: center; gap: 14px;">
+          <svg width="44" height="28" viewBox="0 0 44 28">
+            <path d="M 22 2 L 44 26 L 0 26 Z" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="22" cy="2" r="3.5" fill="#fff"/>
+          </svg>
+          <div class="logo-wordmark" style="font-size: 34px; letter-spacing: -1px; color: #fff;">VERT<span style="opacity: 0.5;">AI</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <div class="two-col">
+      <div>
+        <h4>The Mark — Jump Arc with Apex Dot</h4>
+        <p style="margin-bottom: 20px;">The logo mark is a <strong style="color: var(--ink);">parabolic arc with a dot at its peak</strong> — the precise visual representation of a vertical jump's trajectory. The triangle outline represents the arc of movement; the filled apex dot (in Apex Orange) marks the highest point.</p>
+        <p style="margin-bottom: 20px;">This is unique to VertAI. No other brand owns this shape in this context. It immediately communicates what the app does — it measures and improves your peak.</p>
+
+        <div style="background: var(--surface); border: 1px solid var(--border); padding: 24px;">
+          <div class="meta" style="margin-bottom: 12px;">Mark Anatomy</div>
+          <svg width="100%" height="100" viewBox="0 0 400 100">
+            <path d="M 50 90 L 200 10 L 350 90" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="200" cy="10" r="7" fill="var(--apex)"/>
+            <!-- Annotations -->
+            <line x1="200" y1="18" x2="200" y2="90" stroke="var(--apex)" stroke-width="1" stroke-dasharray="3 3" opacity="0.4"/>
+            <text x="210" y="55" fill="var(--apex)" font-family="'Barlow Condensed'" font-size="10" font-weight="700" letter-spacing="2">PEAK HEIGHT</text>
+            <line x1="200" y1="10" x2="280" y2="10" stroke="var(--apex)" stroke-width="1" opacity="0.4"/>
+            <circle cx="200" cy="10" r="14" fill="none" stroke="var(--apex)" stroke-width="1" opacity="0.2"/>
+            <text x="216" y="8" fill="var(--apex)" font-family="'Barlow Condensed'" font-size="10" font-weight="700" letter-spacing="2">APEX DOT</text>
+            <text x="40" y="104" fill="var(--ink-3)" font-family="'Barlow Condensed'" font-size="10" font-weight="700" letter-spacing="2">TAKEOFF</text>
+            <text x="330" y="104" fill="var(--ink-3)" font-family="'Barlow Condensed'" font-size="10" font-weight="700" letter-spacing="2">LANDING</text>
+          </svg>
+        </div>
+      </div>
+
+      <div>
+        <h4>Wordmark</h4>
+        <p style="margin-bottom: 20px;">Set in <strong style="color: var(--ink);">Exo 2 ExtraBold (800)</strong>, letter-spacing −0.5px. "VERT" in near-black ink; "AI" in Apex Orange. The contrast highlights the AI technology without using a gimmick like subscript or a separate typeface.</p>
+
+        <h4 style="margin-top: 32px;">Minimum Sizes</h4>
+        <div style="background: var(--surface); border: 1px solid var(--border); padding: 24px; display: flex; flex-direction: column; gap: 20px;">
+          <div style="display: flex; align-items: center; gap: 20px;">
+            <div style="font-family: var(--f-display); font-size: 16px; font-weight: 800; letter-spacing: -0.3px; color: var(--ink);">VERT<span style="color: var(--apex);">AI</span></div>
+            <div><div class="meta">Minimum Digital</div><div style="font-family: var(--f-display); font-size: 13px; font-weight: 600; margin-top: 3px;">16px wordmark height</div></div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 20px;">
+            <div style="font-family: var(--f-display); font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: var(--ink);">VERT<span style="color: var(--apex);">AI</span></div>
+            <div><div class="meta">Preferred UI Size</div><div style="font-family: var(--f-display); font-size: 13px; font-weight: 600; margin-top: 3px;">24px+ wordmark height</div></div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 20px;">
+            <div style="font-family: var(--f-display); font-size: 40px; font-weight: 800; letter-spacing: -1px; color: var(--ink);">VERT<span style="color: var(--apex);">AI</span></div>
+            <div><div class="meta">Hero / Marketing</div><div style="font-family: var(--f-display); font-size: 13px; font-weight: 600; margin-top: 3px;">40px+ with mark</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <h4>Logo Don'ts</h4>
+    <div class="donts-grid">
+      <div class="dont-card"><div class="dont-title">Don't use color effects</div><p style="font-size: 13px;">No gradients, shadows, glows, or color fills behind the mark. Flat only.</p></div>
+      <div class="dont-card"><div class="dont-title">Don't change the AI color</div><p style="font-size: 13px;">"AI" is always in Apex Orange (#FF4B00). Never change this to any other color, including white, black, or blue.</p></div>
+      <div class="dont-card"><div class="dont-title">Don't stretch or distort</div><p style="font-size: 13px;">Scale proportionally only. Never squash, stretch, or warp either element.</p></div>
+      <div class="dont-card"><div class="dont-title">Don't separate mark + wordmark</div><p style="font-size: 13px;">The arc mark and wordmark always appear together. Neither element is used standalone.</p></div>
+      <div class="dont-card"><div class="dont-title">Don't place on photos</div><p style="font-size: 13px;">The logo never sits directly on photography or complex backgrounds. Always on a flat color.</p></div>
+      <div class="dont-card"><div class="dont-title">Don't invert "VERT" and "AI"</div><p style="font-size: 13px;">VERT is always the dominant (darker) part. AI is always the accent. Never reverse this hierarchy.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 03 — COLORS ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">03 — Color Palette</span>
+    <h2 class="section-title">A Scientific<br/><span class="sub">Palette</span></h2>
+
+    <p style="max-width: 680px; margin-bottom: 48px;">Every color in the VertAI palette has a direct reference in sports science or athletic measurement. This isn't arbitrary — the palette was derived from the context of what the app does.</p>
+
+    <!-- Primary -->
+    <div class="meta" style="margin-bottom: 12px;">Primary Colors</div>
+    <div class="swatch-primary">
+      <div class="sw">
+        <div class="sw-block" style="background: #F7F5F0; border-bottom: 1px solid var(--border);"></div>
+        <div class="sw-info">
+          <div class="sw-name">Chalk White</div>
+          <div class="sw-hex">#F7F5F0</div>
+          <div class="sw-role">App background. Warm, not sterile. Like the surface of a clean athletic whiteboard or sports science chart paper.</div>
+        </div>
+      </div>
+      <div class="sw">
+        <div class="sw-block" style="background: #FFFFFF; border-bottom: 1px solid var(--border);"></div>
+        <div class="sw-info">
+          <div class="sw-name">Surface White</div>
+          <div class="sw-hex">#FFFFFF</div>
+          <div class="sw-role">Cards, sheets, modals. Elevated surfaces sit on pure white above the Chalk White canvas.</div>
+        </div>
+      </div>
+      <div class="sw">
+        <div class="sw-block" style="background: #0E0E0C;"></div>
+        <div class="sw-info">
+          <div class="sw-name">Pitch Black</div>
+          <div class="sw-hex">#0E0E0C</div>
+          <div class="sw-role">Headlines, primary text, nav bar. High-contrast ink on white. The authority color.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <!-- Accent -->
+    <div class="meta" style="margin-bottom: 12px;">Brand & Data Accents</div>
+    <div class="swatch-secondary">
+      <div class="sw">
+        <div class="sw-block" style="background: #FF4B00;"></div>
+        <div class="sw-info">
+          <div class="sw-name">Apex Orange</div>
+          <div class="sw-hex">#FF4B00</div>
+          <div class="sw-role">Primary brand color. Derived from: track & field marking paint, Vertec device vanes, athletic measurement tape. CTAs, the apex dot, key data.</div>
+        </div>
+      </div>
+      <div class="sw">
+        <div class="sw-block" style="background: #1A4FFF;"></div>
+        <div class="sw-info">
+          <div class="sw-name">Signal Blue</div>
+          <div class="sw-hex">#1A4FFF</div>
+          <div class="sw-role">AI features, computer vision overlays, real-time data. Derived from: laser measurement instruments, force plate readouts.</div>
+        </div>
+      </div>
+      <div class="sw">
+        <div class="sw-block" style="background: #00A86B;"></div>
+        <div class="sw-info">
+          <div class="sw-name">Gain Green</div>
+          <div class="sw-hex">#00A86B</div>
+          <div class="sw-role">Progress, personal bests, positive metrics. Derived from: sports field turf, the color of improvement in a lab chart.</div>
+        </div>
+      </div>
+      <div class="sw">
+        <div class="sw-block" style="background: #E2DDD6; border: 1px solid #ccc;"></div>
+        <div class="sw-info">
+          <div class="sw-name">Field Line</div>
+          <div class="sw-hex">#E2DDD6</div>
+          <div class="sw-role">All borders, dividers, separators. Named after the faded chalk lines on an athletic field.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <div class="two-col">
+      <div>
+        <h4>Usage Hierarchy</h4>
+        <p style="margin-bottom: 20px;">Apex Orange is used sparingly. When it appears, it demands attention — and that's the point. If everything is orange, nothing is.</p>
+        <div style="display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--border); overflow: hidden;">
+          <div style="padding: 14px 18px; background: var(--surface); display: flex; align-items: center; gap: 14px;">
+            <div style="width: 64%; height: 8px; background: #F7F5F0; border: 1px solid var(--border); border-radius: 2px;"></div>
+            <span style="font-family: var(--f-data); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--ink);">60% — White tones</span>
+          </div>
+          <div style="padding: 14px 18px; background: var(--surface); display: flex; align-items: center; gap: 14px;">
+            <div style="width: 28%; height: 8px; background: #0E0E0C; border-radius: 2px;"></div>
+            <span style="font-family: var(--f-data); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--ink);">25% — Black / ink</span>
+          </div>
+          <div style="padding: 14px 18px; background: var(--surface); display: flex; align-items: center; gap: 14px;">
+            <div style="width: 10%; height: 8px; background: #FF4B00; border-radius: 2px;"></div>
+            <span style="font-family: var(--f-data); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--ink);">10% — Apex Orange</span>
+          </div>
+          <div style="padding: 14px 18px; background: var(--surface); display: flex; align-items: center; gap: 14px;">
+            <div style="width: 5%; height: 8px; background: #1A4FFF; border-radius: 2px;"></div>
+            <span style="font-family: var(--f-data); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--ink);">5% — Signal Blue</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h4>Color by Feature Area</h4>
+        <div style="display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div style="padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border);">
+            <span style="font-family: var(--f-display); font-size: 14px; font-weight: 600;">CTAs & primary actions</span>
+            <span class="tag tag-apex">Apex Orange</span>
+          </div>
+          <div style="padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border);">
+            <span style="font-family: var(--f-display); font-size: 14px; font-weight: 600;">AI analysis & computer vision</span>
+            <span class="tag tag-signal">Signal Blue</span>
+          </div>
+          <div style="padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border);">
+            <span style="font-family: var(--f-display); font-size: 14px; font-weight: 600;">Progress, gains, personal bests</span>
+            <span class="tag tag-gain">Gain Green</span>
+          </div>
+          <div style="padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border);">
+            <span style="font-family: var(--f-display); font-size: 14px; font-weight: 600;">Warning / intensity alerts</span>
+            <span class="tag" style="background: #FFF3E0; color: #E65100; border: 1px solid rgba(230,81,0,0.2);">Amber</span>
+          </div>
+          <div style="padding: 14px 18px; display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-family: var(--f-display); font-size: 14px; font-weight: 600;">Errors / destructive</span>
+            <span class="tag" style="background: #FFEBEE; color: #CC0000; border: 1px solid rgba(200,0,0,0.2);">Error Red</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 04 — TYPOGRAPHY ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">04 — Typography</span>
+    <h2 class="section-title">Type<br/><span class="sub">System</span></h2>
+
+    <!-- Exo 2 -->
+    <div class="type-block">
+      <div class="type-sample">
+        <div style="font-family: var(--f-display); font-size: 80px; font-weight: 800; line-height: 0.92; letter-spacing: -3px; color: var(--ink);">Peak higher<br/><span style="color: var(--apex);">every week.</span></div>
+      </div>
+      <div class="type-label-bar">
+        <div class="type-label-item"><div class="meta">Typeface</div><div class="type-label-val">Exo 2</div></div>
+        <div class="type-label-item"><div class="meta">Role</div><div class="type-label-val">Display — headlines, screen titles, hero text</div></div>
+        <div class="type-label-item"><div class="meta">Weights</div><div class="type-label-val">700, 800 — Italic 700 for emphasis</div></div>
+        <div class="type-label-item"><div class="meta">Why Exo 2</div><div class="type-label-val">Technical / geometric — reads as precision science, not streetwear</div></div>
+      </div>
+    </div>
+
+    <div class="rule" style="margin: 1px 0;"></div>
+
+    <!-- Barlow Condensed -->
+    <div class="type-block">
+      <div class="type-sample" style="background: var(--bg);">
+        <div style="font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 5px; text-transform: uppercase; color: var(--ink-3); margin-bottom: 16px;">WEEK 4 OF 8 · PLYOMETRIC BLOCK</div>
+        <div style="display: flex; gap: 40px; align-items: flex-end;">
+          <div>
+            <div style="font-family: var(--f-data); font-size: 64px; font-weight: 900; line-height: 1; color: var(--apex);">34"</div>
+            <div style="font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3); margin-top: 4px;">VERTICAL JUMP</div>
+          </div>
+          <div>
+            <div style="font-family: var(--f-data); font-size: 64px; font-weight: 900; line-height: 1; color: var(--signal);">0.68s</div>
+            <div style="font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3); margin-top: 4px;">HANG TIME</div>
+          </div>
+          <div>
+            <div style="font-family: var(--f-data); font-size: 64px; font-weight: 900; line-height: 1; color: var(--gain);">+6"</div>
+            <div style="font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3); margin-top: 4px;">TOTAL GAIN</div>
+          </div>
+        </div>
+      </div>
+      <div class="type-label-bar">
+        <div class="type-label-item"><div class="meta">Typeface</div><div class="type-label-val">Barlow Condensed</div></div>
+        <div class="type-label-item"><div class="meta">Role</div><div class="type-label-val">Data readouts, eyebrows, labels, measurements</div></div>
+        <div class="type-label-item"><div class="meta">Weights</div><div class="type-label-val">700, 800, 900 — always uppercase</div></div>
+        <div class="type-label-item"><div class="meta">Why Barlow</div><div class="type-label-val">Dense data fits comfortably — like a sports scoreboard</div></div>
+      </div>
+    </div>
+
+    <div class="rule" style="margin: 1px 0;"></div>
+
+    <!-- Manrope -->
+    <div class="type-block">
+      <div class="type-sample">
+        <p style="font-family: var(--f-body); font-size: 18px; font-weight: 300; line-height: 1.8; color: var(--ink-2); max-width: 640px;">
+          Your AI coach just analyzed 340 frames of your jump. Your takeoff knee angle averaged 104° — the optimal range is 85–95°. Fix this one thing and you'll likely add 2–3 inches within 4 weeks. Here's how.
+        </p>
+        <p style="font-family: var(--f-body); font-size: 14px; font-weight: 500; color: var(--ink-3); margin-top: 20px;">
+          Session 14 complete · Next: Tuesday · 4 exercises remaining
+        </p>
+      </div>
+      <div class="type-label-bar">
+        <div class="type-label-item"><div class="meta">Typeface</div><div class="type-label-val">Manrope</div></div>
+        <div class="type-label-item"><div class="meta">Role</div><div class="type-label-val">All body copy, AI feedback, descriptions, captions</div></div>
+        <div class="type-label-item"><div class="meta">Weights</div><div class="type-label-val">300, 400, 500, 600</div></div>
+        <div class="type-label-item"><div class="meta">Why Manrope</div><div class="type-label-val">Geometric, clean, reads well at 14px on mobile</div></div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <h4>Type Scale — Mobile First</h4>
+    <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+      <div class="scale-row"><div style="font-family: var(--f-display); font-size: 48px; font-weight: 800; line-height: 1; letter-spacing: -2px;">Hero</div><div class="meta">Exo 2 800 · 48px · ls −2px · Screen titles</div></div>
+      <div class="scale-row"><div style="font-family: var(--f-display); font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -1px;">Section Title</div><div class="meta">Exo 2 700 · 32px · ls −1px</div></div>
+      <div class="scale-row"><div style="font-family: var(--f-display); font-size: 22px; font-weight: 700; line-height: 1.2;">Card Heading</div><div class="meta">Exo 2 700 · 22px · Card headers</div></div>
+      <div class="scale-row"><div style="font-family: var(--f-body); font-size: 17px; font-weight: 400; line-height: 1.6;">Primary body text reads at this size</div><div class="meta">Manrope 400 · 17px</div></div>
+      <div class="scale-row"><div style="font-family: var(--f-body); font-size: 14px; font-weight: 400; color: var(--ink-2);">Secondary text, descriptions, feedback</div><div class="meta">Manrope 400 · 14px</div></div>
+      <div class="scale-row"><div style="font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3);">Label / Eyebrow</div><div class="meta">Barlow Condensed 700 · 11px · ls +4px · uppercase</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 05 — UI COMPONENTS ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">05 — UI Components</span>
+    <h2 class="section-title">The Building<br/><span class="sub">Blocks</span></h2>
+
+    <div class="comp-grid">
+      <!-- Buttons -->
+      <div class="comp-panel">
+        <div class="comp-title">Buttons</div>
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px;">
+          <div><div class="meta" style="margin-bottom: 6px;">Primary CTA</div><button class="btn btn-primary-light">Get My Program →</button></div>
+          <div><div class="meta" style="margin-bottom: 6px;">AI Action</div><button class="btn btn-signal">Analyze My Jump</button></div>
+          <div><div class="meta" style="margin-bottom: 6px;">Secondary</div><button class="btn btn-secondary-light">View Program</button></div>
+          <div><div class="meta" style="margin-bottom: 6px;">Ghost</div><button class="btn btn-ghost-light">Start Session</button></div>
+          <div><div class="meta" style="margin-bottom: 6px;">Destructive</div><button class="btn btn-danger">Reset Progress</button></div>
+        </div>
+        <p style="font-size: 13px;">Buttons use Exo 2 Bold (700), sentence case (not all caps). Border radius: 2px — minimal but not sharp. Primary CTA is always Apex Orange. AI-specific actions use Signal Blue to build the association with intelligence.</p>
+      </div>
+
+      <!-- Inputs -->
+      <div class="comp-panel">
+        <div class="comp-title">Input Fields</div>
+        <div class="field-wrap">
+          <label class="field-label">Current Vertical Jump</label>
+          <input class="field" placeholder="e.g. 24 inches" readonly/>
+        </div>
+        <div class="field-wrap">
+          <label class="field-label">Current Vertical Jump — Active</label>
+          <input class="field focused" value="28" readonly/>
+        </div>
+        <div class="field-wrap">
+          <label class="field-label">Error State</label>
+          <input class="field error" value="not a number" readonly/>
+          <span style="font-size: 12px; color: #CC0000; margin-top: 5px; display: block;">Please enter a number between 10–60</span>
+        </div>
+        <p style="font-size: 13px; margin-top: 16px;">Labels sit above the field (never floating). Field background uses the warm Chalk White to distinguish from pure white cards. Active border is Apex Orange — connects focus state to the brand color.</p>
+      </div>
+
+      <!-- Tags -->
+      <div class="comp-panel">
+        <div class="comp-title">Tags & Badges</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px;">
+          <span class="tag tag-apex">AI Analysis</span>
+          <span class="tag tag-apex">Personalized</span>
+          <span class="tag tag-signal">Live Data</span>
+          <span class="tag tag-signal">Computer Vision</span>
+          <span class="tag tag-gain">New PR</span>
+          <span class="tag tag-gain">+4" Gained</span>
+          <span class="tag tag-neutral">Beginner</span>
+          <span class="tag tag-neutral">Week 3</span>
+        </div>
+        <p style="font-size: 13px;">Color maps to meaning: Orange = AI-personalized features, Blue = real-time AI features, Green = positive achievements, Neutral = metadata. Tags use Barlow Condensed 700, 10px, +3px tracking.</p>
+      </div>
+
+      <!-- Data Cards -->
+      <div class="comp-panel">
+        <div class="comp-title">Data Cards</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+          <div class="data-card">
+            <div class="data-card-label">Vertical</div>
+            <div class="data-card-val" style="color: var(--apex);">34"</div>
+            <div class="data-card-sub">+4" this month</div>
+          </div>
+          <div class="data-card">
+            <div class="data-card-label">Hang Time</div>
+            <div class="data-card-val" style="color: var(--signal);">0.68s</div>
+            <div class="data-card-sub">Personal best ↑</div>
+          </div>
+          <div class="data-card">
+            <div class="data-card-label">Streak</div>
+            <div class="data-card-val" style="color: var(--ink); font-size: 32px;">12 days</div>
+            <div class="data-card-sub">Keep it going</div>
+          </div>
+          <div class="data-card">
+            <div class="data-card-label">Form Score</div>
+            <div class="data-card-val" style="color: var(--gain);">A−</div>
+            <div class="data-card-sub">vs B+ last week</div>
+          </div>
+        </div>
+        <p style="font-size: 13px;">Cards use Barlow Condensed 800 for the main metric. Color of metric maps to data type. All cards have 4px border radius and a 1.5px border in Field Line color.</p>
+      </div>
+
+      <!-- Progress -->
+      <div class="comp-panel">
+        <div class="comp-title">Progress Bars</div>
+        <div style="display: flex; flex-direction: column; gap: 20px; margin-bottom: 20px;">
+          <div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;"><span class="meta">Program Progress</span><span style="font-family: var(--f-data); font-size: 13px; font-weight: 800; color: var(--apex);">6 / 8 weeks</span></div>
+            <div class="progress-track"><div class="progress-fill" style="width: 75%; background: var(--apex);"></div></div>
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;"><span class="meta">Today's Session</span><span style="font-family: var(--f-data); font-size: 13px; font-weight: 800; color: var(--gain);">4 / 5 done</span></div>
+            <div class="progress-track"><div class="progress-fill" style="width: 80%; background: var(--gain);"></div></div>
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;"><span class="meta">Takeoff Angle</span><span style="font-family: var(--f-data); font-size: 13px; font-weight: 800; color: var(--signal);">102° / 85° target</span></div>
+            <div class="progress-track"><div class="progress-fill" style="width: 55%; background: var(--signal);"></div></div>
+          </div>
+        </div>
+        <p style="font-size: 13px;">Progress bars: 6px tall, 3px radius. Color maps to feature type. Always show both the fill and a numeric label — never rely on fill alone to communicate progress.</p>
+      </div>
+
+      <!-- Navigation -->
+      <div class="comp-panel">
+        <div class="comp-title">Bottom Navigation</div>
+        <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 12px 0 8px;">
+          <div style="display: flex; justify-content: space-around;">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
+              <div style="font-size: 22px;">🏠</div>
+              <span style="font-family: var(--f-data); font-size: 9px; font-weight: 700; letter-spacing: 2px; color: var(--apex); text-transform: uppercase;">Home</span>
+              <div style="width: 4px; height: 4px; background: var(--apex); border-radius: 50%;"></div>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
+              <div style="font-size: 22px;">⚡</div>
+              <span style="font-family: var(--f-data); font-size: 9px; font-weight: 700; letter-spacing: 2px; color: var(--ink-3); text-transform: uppercase;">Train</span>
+              <div style="width: 4px; height: 4px; background: transparent; border-radius: 50%;"></div>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
+              <div style="font-size: 22px;">📈</div>
+              <span style="font-family: var(--f-data); font-size: 9px; font-weight: 700; letter-spacing: 2px; color: var(--ink-3); text-transform: uppercase;">Progress</span>
+              <div style="width: 4px; height: 4px; background: transparent; border-radius: 50%;"></div>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
+              <div style="font-size: 22px;">🤖</div>
+              <span style="font-family: var(--f-data); font-size: 9px; font-weight: 700; letter-spacing: 2px; color: var(--ink-3); text-transform: uppercase;">AI Coach</span>
+              <div style="width: 4px; height: 4px; background: transparent; border-radius: 50%;"></div>
+            </div>
+          </div>
+        </div>
+        <p style="font-size: 13px; margin-top: 16px;">Active nav item: Apex Orange text + dot indicator. Inactive: ink-3. Nav bar has a 1px top border in Field Line. Background: Surface White. 4 tabs max.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 06 — ICONOGRAPHY ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">06 — Iconography</span>
+    <h2 class="section-title">Icon<br/><span class="sub">Language</span></h2>
+
+    <div class="two-col" style="margin-bottom: 48px;">
+      <div>
+        <h4>Style Principles</h4>
+        <p style="margin-bottom: 20px;">VertAI icons use a <strong style="color: var(--ink);">2px stroke weight, rounded line caps, and minimal corner radius (2px)</strong>. They should feel like instrument panel icons — precise, legible, functional. Not decorative, not playful.</p>
+        <p>The closest available library match is <strong style="color: var(--ink);">Lucide Icons</strong> at default stroke weight. Custom icons should always be designed on a 24×24px grid with 2px padding and 2px stroke.</p>
+      </div>
+      <div>
+        <h4>Icon Sizing</h4>
+        <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div class="list-item" style="justify-content: space-between; font-size: 13px;"><span>16px</span><span style="color: var(--ink-3); font-size: 12px;">Inline with body text, captions</span></div>
+          <div class="list-item" style="justify-content: space-between; font-size: 13px;"><span>20px</span><span style="color: var(--ink-3); font-size: 12px;">Navigation bar</span></div>
+          <div class="list-item" style="justify-content: space-between; font-size: 13px;"><span>24px</span><span style="color: var(--ink-3); font-size: 12px;">Card icons, standard UI</span></div>
+          <div class="list-item" style="justify-content: space-between; font-size: 13px;"><span>32px</span><span style="color: var(--ink-3); font-size: 12px;">Feature callouts</span></div>
+          <div class="list-item" style="justify-content: space-between; font-size: 13px;"><span>48px+</span><span style="color: var(--ink-3); font-size: 12px;">Hero / empty states</span></div>
+        </div>
+      </div>
+    </div>
+
+    <h4>Core Icon Set</h4>
+    <div class="icon-grid">
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--apex);">↑</div><div class="meta">Jump</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--apex);">◎</div><div class="meta">Apex / Peak</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--signal);">⬡</div><div class="meta">AI Coach</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--signal);">◈</div><div class="meta">Analyze</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--ink-3);">📐</div><div class="meta">Measure</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--gain);">△</div><div class="meta">Progress</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--ink-3);">⏱</div><div class="meta">Timer</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--ink-3);">≋</div><div class="meta">Program</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--apex);">✓</div><div class="meta">Complete</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--ink-3);">📹</div><div class="meta">Record</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--ink-3);">◎</div><div class="meta">Target</div></div>
+      <div class="icon-cell"><div class="icon-sym" style="color: var(--ink-3);">⚙</div><div class="meta">Settings</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 07 — MOTION ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">07 — Motion & Animation</span>
+    <h2 class="section-title">How Things<br/><span class="sub">Move</span></h2>
+
+    <p style="max-width: 680px; margin-bottom: 48px;">Motion in VertAI mirrors how a jump feels — crisp explosive start, smooth controlled landing. Every animation has a directional purpose. There is no motion purely for decoration.</p>
+
+    <div class="motion-grid">
+      <div class="motion-cell">
+        <div class="motion-name">Screen Entry</div>
+        <div class="motion-spec">300ms · cubic-bezier(0.2, 0, 0, 1)</div>
+        <p style="font-size: 13px;">Content slides up 16px and fades in. Fast, purposeful — like planting your feet before a jump. Screens never appear instantly (jarring) or slowly (sluggish).</p>
+      </div>
+      <div class="motion-cell">
+        <div class="motion-name">Button Press</div>
+        <div class="motion-spec">scale(0.97) · 80ms ease-out</div>
+        <p style="font-size: 13px;">Immediate tactile response on touch. The scale returns on release with a very slight spring. Makes the app feel physical and responsive.</p>
+      </div>
+      <div class="motion-cell">
+        <div class="motion-name">Data Count-Up</div>
+        <div class="motion-spec">500ms · ease-out · on mount</div>
+        <p style="font-size: 13px;">Performance numbers count up from zero when first loaded. This moment of earning the data is a signature VertAI interaction — it should feel satisfying every time.</p>
+      </div>
+      <div class="motion-cell">
+        <div class="motion-name">Progress Fill</div>
+        <div class="motion-spec">700ms · ease-out · 150ms delay</div>
+        <p style="font-size: 13px;">Progress bars animate in from left on load. At 100%, a brief Apex Orange pulse flashes along the bar. This is the only celebratory animation in the app.</p>
+      </div>
+      <div class="motion-cell">
+        <div class="motion-name">Bottom Sheet</div>
+        <div class="motion-spec">y: +100% → 0 · spring(0.8)</div>
+        <p style="font-size: 13px;">Sheets slide up from below with a slight spring overshoot — 4px above final position, then settles. Never fade in place. Direction is always meaningful.</p>
+      </div>
+      <div class="motion-cell">
+        <div class="motion-name">AI Scan Line</div>
+        <div class="motion-spec">2.2s linear · infinite loop</div>
+        <p style="font-size: 13px;">A Signal Blue horizontal scan line sweeps the camera frame during jump analysis. This effect is used <em>only</em> on the AI analysis screen — one of the brand's signature moments.</p>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <div class="two-col">
+      <div>
+        <h4>Animation Don'ts</h4>
+        <div style="display: flex; flex-direction: column; gap: 1px;">
+          <div class="dont-example"><div class="dont-label">✕ Never exceed 500ms</div><p style="font-size: 13px;">Athletes notice slow software. Any transition over half a second makes the app feel cheap.</p></div>
+          <div class="dont-example"><div class="dont-label">✕ No decorative loops</div><p style="font-size: 13px;">Infinite animations drain battery and create visual noise. The scan line is the only exception, and only during active AI processing.</p></div>
+          <div class="dont-example"><div class="dont-label">✕ No bouncing elements</div><p style="font-size: 13px;">Bouncing feels playful and juvenile. VertAI uses spring physics sparingly and only for physicality — never cuteness.</p></div>
+        </div>
+      </div>
+      <div>
+        <h4>Haptics — Mobile</h4>
+        <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div class="list-item" style="flex-direction: column; align-items: flex-start; gap: 3px;">
+            <span style="font-weight: 600;">CTA button press</span>
+            <span style="font-size: 12px; color: var(--ink-3);">Light impact</span>
+          </div>
+          <div class="list-item" style="flex-direction: column; align-items: flex-start; gap: 3px;">
+            <span style="font-weight: 600;">Personal best / milestone</span>
+            <span style="font-size: 12px; color: var(--ink-3);">Medium impact, single pulse</span>
+          </div>
+          <div class="list-item" style="flex-direction: column; align-items: flex-start; gap: 3px;">
+            <span style="font-weight: 600;">Session complete</span>
+            <span style="font-size: 12px; color: var(--ink-3);">Medium impact, double pulse</span>
+          </div>
+          <div class="list-item" style="flex-direction: column; align-items: flex-start; gap: 3px;">
+            <span style="font-weight: 600;">Error / invalid input</span>
+            <span style="font-size: 12px; color: var(--ink-3);">Warning pattern (3 short)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ 08 — VOICE & TONE ══════════════════ -->
+<section>
+  <div class="wrap">
+    <span class="eyebrow">08 — Voice & Tone</span>
+    <h2 class="section-title">What We<br/><span class="sub">Say</span></h2>
+
+    <div class="two-col" style="margin-bottom: 48px;">
+      <div>
+        <h4>Voice Principles</h4>
+        <p style="margin-bottom: 20px;">VertAI sounds like a <strong style="color: var(--ink);">sports scientist who used to be an athlete</strong>. We know the numbers deeply, but we speak in plain language. We lead with data, follow with action.</p>
+        <p>The AI coach never says "great job" unless you actually did something worth noting. Praise is earned and specific. Instructions are clear and measurable. There are no vague motivational statements.</p>
+      </div>
+      <div>
+        <h4>Tone by Context</h4>
+        <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div class="list-item" style="justify-content: space-between;"><span>Onboarding</span><span style="font-size: 12px; color: var(--ink-3);">Direct · Efficient · Zero fluff</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span>AI Feedback</span><span style="font-size: 12px; color: var(--ink-3);">Specific · Actionable · Clinical</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span>Milestones</span><span style="font-size: 12px; color: var(--ink-3);">Short · Earned · Data-backed</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span>Push Notifications</span><span style="font-size: 12px; color: var(--ink-3);">Purposeful · Brief · Useful info</span></div>
+          <div class="list-item" style="justify-content: space-between;"><span>Error States</span><span style="font-size: 12px; color: var(--ink-3);">Calm · Clear · Path forward</span></div>
+        </div>
+      </div>
+    </div>
+
+    <h4 style="margin-bottom: 16px;">Do / Don't Examples</h4>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border);">
+      <div class="do-example"><div class="do-label">✓ Onboarding question</div><div class="do-text">"What's your current vertical jump?" — then a number input. Done.</div></div>
+      <div class="dont-example"><div class="dont-label">✕ Never do this</div><div class="dont-text">"Tell us a little about yourself and your fitness journey so we can personalize your experience!"</div></div>
+      <div class="do-example"><div class="do-label">✓ AI feedback</div><div class="do-text">"Your knee angle at takeoff is 104°. Optimal is 88–95°. Fix this and expect 2–3 more inches in 4 weeks."</div></div>
+      <div class="dont-example"><div class="dont-label">✕ Never do this</div><div class="dont-text">"Nice jump! Your form is looking really good overall. Keep working hard and you'll see improvements!"</div></div>
+      <div class="do-example"><div class="do-label">✓ Personal best</div><div class="do-text">"34 inches. Up from 28 when you started. That's 6 inches in 7 weeks."</div></div>
+      <div class="dont-example"><div class="dont-label">✕ Never do this</div><div class="dont-text">"🎉 AMAZING!! You absolutely CRUSHED it today!! You're unstoppable!! Keep believing in yourself!!"</div></div>
+      <div class="do-example"><div class="do-label">✓ Push notification</div><div class="do-text">"Session 5 ready. 34 min. Focus: arm drive — your weakest point from last session."</div></div>
+      <div class="dont-example"><div class="dont-label">✕ Never do this</div><div class="dont-text">"Hey! 👋 Don't forget to work out today! Your goals are waiting for you! 💪"</div></div>
+    </div>
+
+    <div class="rule"></div>
+
+    <div class="two-col">
+      <div>
+        <h4>Core Writing Rules</h4>
+        <div style="border: 1px solid var(--border); overflow: hidden; background: var(--surface);">
+          <div class="list-item" style="gap: 12px; align-items: flex-start;"><span style="color: var(--gain); font-weight: 700; flex-shrink: 0;">✓</span><span style="font-size: 14px;">Lead with the measurement: "34 inches," not "a great vertical"</span></div>
+          <div class="list-item" style="gap: 12px; align-items: flex-start;"><span style="color: var(--gain); font-weight: 700; flex-shrink: 0;">✓</span><span style="font-size: 14px;">One sentence per instruction — no compound sentences in coaching UI</span></div>
+          <div class="list-item" style="gap: 12px; align-items: flex-start;"><span style="color: var(--gain); font-weight: 700; flex-shrink: 0;">✓</span><span style="font-size: 14px;">Address the athlete directly: "your knee," "your session," "your goal"</span></div>
+          <div class="list-item" style="gap: 12px; align-items: flex-start;"><span style="color: var(--gain); font-weight: 700; flex-shrink: 0;">✓</span><span style="font-size: 14px;">Always give a timeframe with a claim: "in 4 weeks," not "over time"</span></div>
+          <div class="list-item" style="gap: 12px; align-items: flex-start;"><span style="color: var(--gain); font-weight: 700; flex-shrink: 0;">✓</span><span style="font-size: 14px;">Sentence case everywhere. No ALL CAPS in body copy (data labels excepted)</span></div>
+        </div>
+      </div>
+      <div>
+        <h4>Banned Words & Phrases</h4>
+        <div id="banned-words" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+        <script>
+          const words = ["Journey","Wellness","Unlock your potential","Mindset","Empower","Amazing","Crush it","Level up","Hustle","Grind","No excuses","Synergy","Personalized experience","Next level","Beast mode"];
+          document.getElementById("banned-words").innerHTML = words.map(w =>
+            `<span style="display:inline-block;padding:4px 10px;background:#FFEBEE;color:#CC0000;border:1px solid rgba(200,0,0,0.15);font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border-radius:2px;">${w}</span>`
+          ).join("");
+        </script>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ FOOTER ══════════════════ -->
+<div class="brand-footer">
+  <div class="footer-logo">VERT<span class="ai-part">AI</span></div>
+  <div style="font-family: var(--f-body); font-size: 13px; color: var(--ink-3);">Brand Identity System v2.0 · Confidential · 2025</div>
+  <div style="font-family: var(--f-data); font-size: 10px; letter-spacing: 4px; color: var(--ink-3); text-transform: uppercase;">Train smarter. Jump higher.</div>
+</div>
+
+</body>
+</html>

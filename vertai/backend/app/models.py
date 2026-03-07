@@ -1,0 +1,141 @@
+from pydantic import BaseModel
+from typing import Optional
+from datetime import datetime, date
+
+
+# --- User ---
+class User(BaseModel):
+    id: str
+    email: str
+    name: str
+    height_inches: Optional[float] = None
+    weight_lbs: Optional[float] = None
+    age: Optional[int] = None
+    experience_level: Optional[str] = None
+    injury_notes: Optional[str] = None
+    vertical_goal_inches: Optional[float] = None
+    created_at: Optional[datetime] = None
+
+
+# --- Measurements ---
+class MeasurementSet(BaseModel):
+    id: str
+    session_id: str
+    knee_angle: Optional[float] = None
+    hip_angle: Optional[float] = None
+    ankle_angle: Optional[float] = None
+    trunk_lean: Optional[float] = None
+    shoulder_angle: Optional[float] = None
+    arm_swing_delta_ms: Optional[float] = None
+    ground_contact_ms: Optional[float] = None
+    force_multiplier: Optional[float] = None
+    vertical_inches: Optional[float] = None
+    confidence_scores: Optional[dict] = None
+
+
+# --- Coaching ---
+class AnalysisItem(BaseModel):
+    category: str
+    status: str  # optimal | needs_work | critical
+    narrative: str
+    current_value: float
+    optimal_range: str
+    estimated_gain_inches: float
+
+
+class Recommendation(BaseModel):
+    priority: int
+    title: str
+    description: str
+
+
+class CoachingOutput(BaseModel):
+    id: str
+    session_id: str
+    form_grade: str
+    form_score: float
+    analysis: list[AnalysisItem]
+    recommendations: list[Recommendation]
+    program_deltas: Optional[list] = None
+    nudge_text: Optional[str] = None
+    model_used: Optional[str] = None
+    prompt_version: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+
+# --- Session ---
+class JumpSession(BaseModel):
+    id: str
+    user_id: str
+    recorded_at: Optional[datetime] = None
+    video_url: Optional[str] = None
+    status: str  # processing | complete | failed
+    measurements: Optional[MeasurementSet] = None
+    coaching: Optional[CoachingOutput] = None
+
+
+# --- Program ---
+class Program(BaseModel):
+    id: str
+    user_id: str
+    name: str
+    total_weeks: int
+    current_week: int
+    exercises_json: dict
+    created_by: str
+    active: bool
+
+
+# --- Workout Log ---
+class WorkoutLogIn(BaseModel):
+    user_id: str
+    program_id: Optional[str] = None
+    date: date
+    exercises_completed: list[dict]
+    duration_min: Optional[int] = None
+    intensity_tag: Optional[str] = None
+
+
+class WorkoutLog(WorkoutLogIn):
+    id: str
+
+
+# --- Milestone ---
+class Milestone(BaseModel):
+    id: str
+    user_id: str
+    type: str  # pr | streak | form_grade
+    value: str
+    description: Optional[str] = None
+    achieved_at: Optional[datetime] = None
+
+
+# --- Dashboard (assembled) ---
+class DashboardData(BaseModel):
+    user: User
+    current_vertical_inches: float
+    vertical_goal_inches: float
+    streak_days: int
+    form_grade: str
+    form_score: float
+    program_name: str
+    program_week: int
+    program_day: str
+    nudge_text: str
+    week_calendar: list[dict]
+    recent_activity: list[dict]
+
+
+# --- Progress (assembled) ---
+class ProgressData(BaseModel):
+    personal_best: float
+    starting_measurement: float
+    total_gain: float
+    jump_history: list[dict]
+    milestones: list[Milestone]
+
+
+# --- Upload response ---
+class UploadResponse(BaseModel):
+    session_id: str
+    status: str

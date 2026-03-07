@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>VertAI — Train Smarter. Jump Higher.</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800&family=Barlow+Condensed:wght@400;500;600;700;800;900&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:          #F7F5F0;
+  --surface:     #FFFFFF;
+  --surface-2:   #F0EDE7;
+  --border:      #E2DDD6;
+  --border-dark: #C8C2B8;
+  --ink:         #0E0E0C;
+  --ink-2:       #4A4844;
+  --ink-3:       #9A9690;
+  --apex:        #FF4B00;
+  --apex-light:  #FFF0EB;
+  --apex-mid:    #FF7340;
+  --signal:      #1A4FFF;
+  --signal-light:#EBF0FF;
+  --gain:        #00A86B;
+  --gain-light:  #E6F7F1;
+  --f-display: 'Exo 2', sans-serif;
+  --f-data:    'Barlow Condensed', sans-serif;
+  --f-body:    'Manrope', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: #111;
+  font-family: var(--f-body);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100vh;
+  padding: 40px 24px;
+}
+
+/* ── Phone Frame ── */
+.phone-frame {
+  width: 390px;
+  height: 844px;
+  background: var(--bg);
+  border-radius: 44px;
+  overflow: hidden;
+  position: relative;
+  box-shadow:
+    0 0 0 2px #222,
+    0 0 0 4px #111,
+    0 20px 60px rgba(0,0,0,0.6),
+    inset 0 0 0 1px rgba(255,255,255,0.05);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Status Bar ── */
+.status-bar {
+  height: 54px;
+  background: var(--bg);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 28px 8px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.status-time {
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.status-icons {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.status-icons span {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* ── Top Nav (logo only, no bar) ── */
+.top-nav-logo {
+  font-family: var(--f-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.top-nav-logo .ai-part { color: var(--apex); }
+
+/* ── Screen Title ── */
+.screen-title {
+  font-family: var(--f-display);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+/* ── Content Area ── */
+.content-area {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.content-area::-webkit-scrollbar { width: 0; }
+
+/* ── Screen ── */
+.screen {
+  display: none;
+}
+.screen.active { display: block; }
+
+.screen-pad { padding: 20px; }
+
+/* ── Bottom Nav ── */
+.bottom-nav {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 10px 0 28px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.bottom-nav-inner {
+  display: flex;
+  justify-content: space-around;
+}
+.nav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 4px 12px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 80ms ease-out;
+}
+.nav-tab:active { transform: scale(0.97); }
+.nav-tab-icon { font-size: 22px; line-height: 1; }
+.nav-tab-label {
+  font-family: var(--f-data);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  transition: color 150ms;
+}
+.nav-tab.active .nav-tab-label { color: var(--apex); }
+.nav-tab-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 150ms;
+}
+.nav-tab.active .nav-tab-dot { background: var(--apex); }
+
+/* ══════════════════════════════════════
+   SHARED COMPONENTS
+   ══════════════════════════════════════ */
+.eyebrow {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  display: block;
+}
+.section-label {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 12px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: none;
+  cursor: pointer;
+  padding: 13px 28px;
+  border-radius: 12px;
+  transition: transform 80ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--apex); color: #fff; }
+.btn-secondary { background: transparent; color: var(--ink); border: 1.5px solid var(--border-dark); }
+.btn-signal { background: var(--signal); color: #fff; }
+.btn-ghost { background: var(--apex-light); color: var(--apex); border: 1.5px solid rgba(255,75,0,0.2); }
+.btn-full { width: 100%; justify-content: center; }
+.btn-sm { padding: 10px 20px; font-size: 13px; }
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  border-radius: 20px;
+}
+.tag-apex   { background: var(--apex-light); color: var(--apex); border: 1px solid rgba(255,75,0,0.2); }
+.tag-signal { background: var(--signal-light); color: var(--signal); border: 1px solid rgba(26,79,255,0.2); }
+.tag-gain   { background: var(--gain-light); color: var(--gain); border: 1px solid rgba(0,168,107,0.2); }
+.tag-neutral { background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
+
+.data-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  padding: 18px 20px;
+  border-radius: 16px;
+}
+.data-card-label {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.data-card-val {
+  font-family: var(--f-display);
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.data-card-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.progress-track {
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: 8px;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 8px;
+}
+
+/* ══════════════════════════════════════
+   HOME: WEEK STRIP
+   ══════════════════════════════════════ */
+.week-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 20px 14px;
+  flex-shrink: 0;
+}
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.week-day-label {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.week-day-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  position: relative;
+}
+.week-day-circle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+}
+.week-day.completed .week-day-circle::before {
+  border-color: #7DCBA8;
+  border-width: 2px;
+}
+.week-day.completed .week-day-circle::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #7DCBA8;
+  border: 2px solid var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg width='7' height='6' viewBox='0 0 10 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 4L3.5 6.5L9 1' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 7px;
+}
+.week-day.today .week-day-circle { color: var(--ink); }
+.week-day.today .week-day-circle::before { border-color: var(--apex); border-width: 2px; }
+.week-day.today .week-day-label { color: var(--apex); font-weight: 700; }
+.week-day.today::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--apex);
+  margin-top: -2px;
+}
+.week-day.rest .week-day-circle { color: var(--ink-3); }
+.week-day.rest .week-day-circle::before { border-style: dashed; border-color: var(--border); }
+
+/* ══════════════════════════════════════
+   HOME: HERO GRID
+   ══════════════════════════════════════ */
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+.hero-left {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 16px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  transition: transform 80ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.hero-left:active { transform: scale(0.98); }
+.hero-left::after {
+  content: '';
+  position: absolute;
+  top: 0; right: 0;
+  width: 80px;
+  height: 100%;
+  background: linear-gradient(135deg, transparent 40%, var(--apex-light) 100%);
+  opacity: 0.4;
+  pointer-events: none;
+}
+.hero-left-number {
+  font-family: var(--f-display);
+  font-size: 54px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--apex);
+  position: relative;
+  z-index: 1;
+}
+.hero-left-delta {
+  font-family: var(--f-data);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #7DCBA8;
+  margin-top: 4px;
+}
+
+.hero-right {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.hero-right-streak {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--apex-mid);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hero-right-streak span { font-size: 11px; }
+.hero-ring-wrap {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  margin-bottom: 8px;
+}
+.hero-right-name {
+  font-family: var(--f-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  line-height: 1.2;
+  margin-bottom: 1px;
+}
+.hero-right-meta {
+  font-family: var(--f-body);
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+.hero-right-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 14px;
+  background: var(--apex);
+  color: #fff;
+  font-family: var(--f-display);
+  font-size: 12px;
+  font-weight: 700;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+}
+.hero-right-btn:active { transform: scale(0.96); }
+.ring-svg { width: 108px; height: 108px; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: var(--surface-2); stroke-width: 7; }
+.ring-progress { fill: none; stroke-width: 7; stroke-linecap: round; }
+.ring-progress-apex { stroke: var(--apex); }
+.ring-progress-gain { stroke: #7DCBA8; }
+.ring-center {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.ring-center-val { font-family: var(--f-display); font-size: 26px; font-weight: 900; color: var(--ink); line-height: 1; }
+.ring-center-label { font-family: var(--f-data); font-size: 8px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
+
+/* ══════════════════════════════════════
+   HOME: AI NUDGE
+   ══════════════════════════════════════ */
+.ai-nudge {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  border-left: 3px solid rgba(26,79,255,0.45);
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+}
+.ai-nudge:active { transform: scale(0.985); }
+.ai-nudge-icon {
+  width: 32px; height: 32px;
+  border-radius: 10px;
+  background: var(--signal-light);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.ai-nudge-content { flex: 1; min-width: 0; }
+.ai-nudge-label {
+  font-family: var(--f-data); font-size: 9px; font-weight: 700;
+  letter-spacing: 3px; text-transform: uppercase;
+  color: rgba(26,79,255,0.7); margin-bottom: 4px;
+}
+.ai-nudge-text { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+.ai-nudge-text strong { color: var(--ink); font-weight: 600; }
+.ai-nudge-arrow { flex-shrink: 0; color: var(--ink-3); margin-top: 8px; }
+
+/* ══════════════════════════════════════
+   HOME: RECENT ACTIVITY LOG
+   ══════════════════════════════════════ */
+.log-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 10px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.log-card-icon {
+  width: 42px; height: 42px;
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.log-card-content { flex: 1; min-width: 0; }
+.log-card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
+.log-card-name { font-family: var(--f-display); font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.log-card-time {
+  font-family: var(--f-data); font-size: 10px; font-weight: 600;
+  letter-spacing: 1px; text-transform: uppercase; color: var(--ink-3);
+  background: var(--surface-2); padding: 3px 8px; border-radius: 6px;
+  flex-shrink: 0; margin-left: 8px;
+}
+.log-card-stat { font-family: var(--f-body); font-size: 14px; font-weight: 500; color: var(--ink); margin-bottom: 8px; }
+.log-card-tags { display: flex; gap: 8px; flex-wrap: wrap; }
+.log-tag { font-family: var(--f-body); font-size: 11px; color: var(--ink-3); }
+
+/* ══════════════════════════════════════
+   TRAIN SCREEN
+   ══════════════════════════════════════ */
+.program-header {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.program-week { font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3); margin-bottom: 6px; }
+.program-name { font-family: var(--f-display); font-size: 22px; font-weight: 700; color: var(--ink); margin-bottom: 14px; }
+.day-selector { display: flex; gap: 6px; margin-bottom: 20px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.day-selector::-webkit-scrollbar { height: 0; }
+.day-pill {
+  flex-shrink: 0; padding: 8px 12px;
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 14px; cursor: pointer; text-align: center; min-width: 50px;
+  transition: transform 80ms ease-out;
+  position: relative;
+}
+.day-pill:active { transform: scale(0.97); }
+.day-pill.active { background: var(--apex); border-color: var(--apex); }
+.day-pill.done::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #7DCBA8;
+}
+.day-pill-day { font-family: var(--f-data); font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
+.day-pill.active .day-pill-day { color: rgba(255,255,255,0.6); }
+.day-pill-num { font-family: var(--f-display); font-size: 18px; font-weight: 800; color: var(--ink); }
+.day-pill.active .day-pill-num { color: #fff; }
+.day-pill.rest .day-pill-num { color: var(--ink-3); }
+.workout-block { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; margin-bottom: 12px; overflow: hidden; }
+.workout-block-header { padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+.workout-block-title { font-family: var(--f-display); font-size: 15px; font-weight: 700; color: var(--ink); }
+.workout-block-body { padding: 4px 18px; }
+.exercise-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.exercise-row:last-child { border-bottom: none; }
+.exercise-row-name { font-family: var(--f-display); font-size: 14px; font-weight: 600; color: var(--ink); }
+.exercise-row-sets { font-family: var(--f-data); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--ink-3); }
+
+/* ══════════════════════════════════════
+   PROGRESS SCREEN
+   ══════════════════════════════════════ */
+.progress-hero-stat { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 28px 20px; text-align: center; margin-bottom: 20px; position: relative; }
+.progress-hero-val { font-family: var(--f-display); font-size: 64px; font-weight: 900; line-height: 1; color: var(--apex); }
+.progress-hero-label { font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--ink-3); margin-top: 8px; }
+.progress-hero-badge { position: absolute; top: 16px; right: 16px; }
+.chart-placeholder { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 20px; overflow: hidden; }
+.chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.chart-title { font-family: var(--f-display); font-size: 16px; font-weight: 700; color: var(--ink); }
+.chart-area { height: 160px; position: relative; }
+.chart-grid-line { position: absolute; left: 32px; right: 0; height: 1px; background: var(--border); }
+.chart-y-label { position: absolute; left: 0; font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--ink-3); transform: translateY(-50%); }
+.milestone-list { margin-bottom: 24px; }
+.milestone-item { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; margin-bottom: 6px; }
+.milestone-icon { width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.milestone-content { flex: 1; }
+.milestone-title { font-family: var(--f-display); font-size: 14px; font-weight: 700; color: var(--ink); }
+.milestone-date { font-size: 12px; color: var(--ink-3); }
+
+/* ══════════════════════════════════════
+   AI COACH SCREEN
+   ══════════════════════════════════════ */
+.ai-coach-header {
+  margin-bottom: 10px;
+}
+.ai-coach-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.ai-coach-title-area {}
+.ai-coach-screen-title {
+  font-family: var(--f-display);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--ink);
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+.ai-coach-subtitle {
+  font-family: var(--f-body);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.ai-grade-ring {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+}
+.ai-grade-ring svg {
+  width: 72px;
+  height: 72px;
+  transform: rotate(-90deg);
+}
+.ai-grade-ring-track {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 5;
+}
+.ai-grade-ring-fill {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.ai-grade-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.ai-grade-val {
+  font-family: var(--f-display);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--signal);
+  line-height: 1;
+}
+.ai-grade-label {
+  font-family: var(--f-data);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+.ai-stat-strip {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ai-stat-chip {
+  flex: 1;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 10px;
+  text-align: center;
+}
+.ai-stat-chip-val {
+  font-family: var(--f-display);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.ai-stat-chip-label {
+  font-family: var(--f-data);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ai-insight-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 12px; border-left: 3px solid var(--signal); }
+.ai-insight-label { font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--signal); margin-bottom: 8px; }
+.ai-insight-text { font-family: var(--f-body); font-size: 14px; font-weight: 400; color: var(--ink-2); line-height: 1.7; }
+.ai-insight-metric { margin-top: 12px; display: flex; gap: 20px; }
+.ai-metric-val { font-family: var(--f-data); font-size: 24px; font-weight: 900; line-height: 1; }
+.ai-metric-label { font-family: var(--f-data); font-size: 9px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--ink-3); margin-top: 4px; }
+.ai-action-row { display: flex; gap: 10px; margin-bottom: 18px; }
+.ai-feedback-item { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; margin-bottom: 8px; display: flex; gap: 14px; align-items: flex-start; }
+.ai-feedback-num { font-family: var(--f-display); font-size: 20px; font-weight: 900; color: var(--apex); line-height: 1; min-width: 28px; }
+.ai-feedback-title { font-family: var(--f-display); font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+.ai-feedback-desc { font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+
+::-webkit-scrollbar { width: 0; }
+
+/* ── Sticky CTA (Train screen) ── */
+.sticky-cta {
+  padding: 12px 20px;
+  background: linear-gradient(to top, var(--bg) 70%, transparent);
+  flex-shrink: 0;
+  z-index: 9;
+}
+
+/* ── Calendar Toggle ── */
+.cal-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cal-month {
+  font-family: var(--f-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cal-chevron {
+  color: var(--ink-3);
+  transition: transform 200ms ease;
+}
+.cal-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* ── Month Grid ── */
+.month-grid-wrap {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 12px;
+  margin-bottom: 20px;
+  animation: calExpand 250ms ease both;
+}
+@keyframes calExpand {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.month-day-headers {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  margin-bottom: 8px;
+}
+.month-day-headers span {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ink-3);
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.month-cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--f-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  border-radius: 50%;
+  cursor: pointer;
+  position: relative;
+  transition: transform 80ms ease-out;
+}
+.month-cell:active { transform: scale(0.9); }
+.month-cell.dim {
+  color: var(--border-dark);
+  cursor: default;
+}
+.month-cell.dim:active { transform: none; }
+.month-cell.rest {
+  color: var(--ink-3);
+}
+.month-cell.rest::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--border);
+}
+.month-cell.train::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+}
+.month-cell.done {
+  color: var(--ink);
+}
+.month-cell.done::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 2px solid #7DCBA8;
+}
+.month-cell.today {
+  color: #fff;
+}
+.month-cell.today::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--apex);
+  z-index: -1;
+}
+</style>
+</head>
+<body>
+
+<div class="phone-frame">
+
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <div class="status-time">9:41</div>
+    <div class="status-icons">
+      <span>&#9679;&#9679;&#9679;&#9679;&#9675;</span>
+      <span style="font-family: var(--f-data); font-size: 11px; font-weight: 700; letter-spacing: 1px;">5G</span>
+      <span>&#128267;</span>
+    </div>
+  </div>
+
+  <!-- Logo -->
+  <div id="top-logo" style="padding: 12px 20px 14px; flex-shrink: 0; z-index: 10;">
+    <div class="top-nav-logo">
+      <svg width="32" height="20" viewBox="0 0 44 28">
+        <path d="M 22 2 L 44 26 L 0 26 Z" fill="none" stroke="#0E0E0C" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="22" cy="2" r="3.5" fill="#FF4B00"/>
+        <line x1="22" y1="2" x2="22" y2="26" stroke="#FF4B00" stroke-width="1" stroke-dasharray="3 3" opacity="0.4"/>
+      </svg>
+      Vert<span class="ai-part" style="margin-left: -3px;">AI</span>
+    </div>
+  </div>
+
+  <!-- Week Strip (visible on home) -->
+  <div class="week-strip" id="week-strip">
+    <div class="week-day completed"><div class="week-day-label">S</div><div class="week-day-circle">1</div></div>
+    <div class="week-day completed"><div class="week-day-label">M</div><div class="week-day-circle">2</div></div>
+    <div class="week-day completed"><div class="week-day-label">T</div><div class="week-day-circle">3</div></div>
+    <div class="week-day completed"><div class="week-day-label">W</div><div class="week-day-circle">4</div></div>
+    <div class="week-day rest"><div class="week-day-label">T</div><div class="week-day-circle">5</div></div>
+    <div class="week-day today"><div class="week-day-label">F</div><div class="week-day-circle">6</div></div>
+    <div class="week-day"><div class="week-day-label">S</div><div class="week-day-circle">7</div></div>
+  </div>
+
+  <!-- Content Area -->
+  <div class="content-area">
+
+    <!-- ═══════ HOME SCREEN ═══════ -->
+    <div id="screen-home" class="screen active">
+      <div class="screen-pad">
+
+        <!-- Hero Grid -->
+        <div class="hero-grid">
+          <div class="hero-left" onclick="goToTab('ai')" style="cursor: pointer;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+              <div class="eyebrow">Current Vertical</div>
+              <div style="display: flex; align-items: center; gap: 3px; font-family: var(--f-data); font-size: 9px; font-weight: 600; letter-spacing: 1px; color: var(--border-dark);">
+                Measure
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </div>
+            </div>
+            <div style="flex: 1; display: flex; align-items: center;">
+              <div class="hero-left-number">34"</div>
+            </div>
+            <div class="hero-left-delta">+4" this month</div>
+            <div style="padding-top: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <div class="tag tag-gain" style="background: var(--gain-light); color: var(--gain); opacity: 0.85; font-size: 9px; padding: 2px 8px;">New PR</div>
+                <div style="font-family: var(--f-data); font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-3);">38"</div>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" style="width: 89%; background: var(--apex);"></div>
+              </div>
+            </div>
+          </div>
+          <div class="hero-right">
+            <div class="hero-right-streak"><span>&#128293;</span> 12 days</div>
+            <div class="hero-ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 108 108" style="width: 70px; height: 70px;">
+                <circle class="ring-track" cx="54" cy="54" r="46"/>
+                <circle class="ring-progress ring-progress-apex" cx="54" cy="54" r="46" stroke-dasharray="289.03" stroke-dashoffset="144.51"/>
+                <circle class="ring-track" cx="54" cy="54" r="36"/>
+                <circle class="ring-progress ring-progress-gain" cx="54" cy="54" r="36" stroke-dasharray="226.19" stroke-dashoffset="32.31"/>
+              </svg>
+              <div class="ring-center">
+                <div class="ring-center-val" style="font-size: 18px;">2/4</div>
+                <div class="ring-center-label">Done</div>
+              </div>
+            </div>
+            <div class="hero-right-name">Plyometric Power</div>
+            <div class="hero-right-meta">4 exercises · ~20 min</div>
+            <button class="hero-right-btn">Continue <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
+          </div>
+        </div>
+
+        <!-- AI Nudge -->
+        <div class="ai-nudge">
+          <div class="ai-nudge-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(26,79,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/>
+              <path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z"/>
+              <line x1="12" y1="2" x2="12" y2="0"/><line x1="8" y1="3" x2="7" y2="1"/><line x1="16" y1="3" x2="17" y2="1"/>
+            </svg>
+          </div>
+          <div class="ai-nudge-content">
+            <div class="ai-nudge-label">AI Coach</div>
+            <div class="ai-nudge-text">Knee angle at <strong>102°</strong> — correcting to 90° could add <strong>2-3"</strong>. Today's depth jumps target this.</div>
+          </div>
+          <div class="ai-nudge-arrow">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="section-label" style="margin-top: 6px;">Recent Activity</div>
+        <div class="log-card">
+          <div class="log-card-icon" style="background: var(--gain-light); color: var(--gain);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <div class="log-card-content">
+            <div class="log-card-top"><div class="log-card-name">Plyometric Power</div><div class="log-card-time">Yesterday</div></div>
+            <div class="log-card-stat">&#10003; 4/4 completed</div>
+            <div class="log-card-tags"><span class="log-tag">&#9719; 38 min</span><span class="log-tag">&#9889; High intensity</span></div>
+          </div>
+        </div>
+        <div class="log-card">
+          <div class="log-card-icon" style="background: var(--gain-light); color: var(--gain);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="log-card-content">
+            <div class="log-card-top"><div class="log-card-name">Strength · Lower Body</div><div class="log-card-time">Wed</div></div>
+            <div class="log-card-stat">&#10003; 5/5 completed</div>
+            <div class="log-card-tags"><span class="log-tag">&#9719; 42 min</span><span class="log-tag">&#9889; Medium</span></div>
+          </div>
+        </div>
+        <div class="log-card">
+          <div class="log-card-icon" style="background: var(--signal-light); color: rgba(26,79,255,0.7);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z"/></svg>
+          </div>
+          <div class="log-card-content">
+            <div class="log-card-top"><div class="log-card-name">Jump Analysis</div><div class="log-card-time">Tue</div></div>
+            <div class="log-card-stat" style="color: var(--apex);">A- · 3 jumps recorded</div>
+            <div class="log-card-tags"><span class="log-tag">&#9713; AI graded</span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ═══════ TRAIN SCREEN ═══════ -->
+    <div id="screen-train" class="screen">
+      <div class="screen-pad">
+        <div style="margin-bottom: 20px;"><div class="screen-title">Training</div></div>
+        <div class="program-header">
+          <div class="program-week">Week 6 of 8 · Plyometric Block</div>
+          <div class="program-name">Explosive Vertical Program</div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <span class="eyebrow">Overall Progress</span>
+            <span style="font-family: var(--f-data); font-size: 12px; font-weight: 800; color: var(--apex);">75%</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width: 75%; background: var(--apex);"></div></div>
+        </div>
+        <!-- Calendar Toggle -->
+        <div class="cal-header" id="cal-toggle" onclick="toggleCalendar()">
+          <div class="cal-month">March 2026</div>
+          <svg class="cal-chevron" id="cal-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+
+        <!-- Week Strip (default view) -->
+        <div class="day-selector" id="week-view">
+          <div class="day-pill done"><div class="day-pill-day">Mon</div><div class="day-pill-num">3</div></div>
+          <div class="day-pill active"><div class="day-pill-day">Tue</div><div class="day-pill-num">4</div></div>
+          <div class="day-pill"><div class="day-pill-day">Wed</div><div class="day-pill-num">5</div></div>
+          <div class="day-pill rest"><div class="day-pill-day">Thu</div><div class="day-pill-num">6</div></div>
+          <div class="day-pill"><div class="day-pill-day">Fri</div><div class="day-pill-num">7</div></div>
+          <div class="day-pill rest"><div class="day-pill-day">Sat</div><div class="day-pill-num">8</div></div>
+          <div class="day-pill"><div class="day-pill-day">Sun</div><div class="day-pill-num">9</div></div>
+        </div>
+
+        <!-- Month Grid (hidden by default) -->
+        <div class="month-grid-wrap" id="month-view" style="display: none;">
+          <div class="month-day-headers">
+            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+          </div>
+          <div class="month-grid">
+            <!-- Week 1 (Feb 24 - Mar 2) -->
+            <div class="month-cell dim">24</div>
+            <div class="month-cell dim">25</div>
+            <div class="month-cell dim">26</div>
+            <div class="month-cell dim">27</div>
+            <div class="month-cell dim">28</div>
+            <div class="month-cell done">1</div>
+            <div class="month-cell rest">2</div>
+            <!-- Week 2 (Mar 3-9) — current week -->
+            <div class="month-cell done">3</div>
+            <div class="month-cell today">4</div>
+            <div class="month-cell train">5</div>
+            <div class="month-cell rest">6</div>
+            <div class="month-cell train">7</div>
+            <div class="month-cell rest">8</div>
+            <div class="month-cell train">9</div>
+            <!-- Week 3 (Mar 10-16) -->
+            <div class="month-cell train">10</div>
+            <div class="month-cell train">11</div>
+            <div class="month-cell train">12</div>
+            <div class="month-cell rest">13</div>
+            <div class="month-cell train">14</div>
+            <div class="month-cell rest">15</div>
+            <div class="month-cell train">16</div>
+            <!-- Week 4 (Mar 17-23) -->
+            <div class="month-cell train">17</div>
+            <div class="month-cell train">18</div>
+            <div class="month-cell train">19</div>
+            <div class="month-cell rest">20</div>
+            <div class="month-cell train">21</div>
+            <div class="month-cell rest">22</div>
+            <div class="month-cell train">23</div>
+            <!-- Week 5 (Mar 24-30) -->
+            <div class="month-cell train">24</div>
+            <div class="month-cell train">25</div>
+            <div class="month-cell train">26</div>
+            <div class="month-cell rest">27</div>
+            <div class="month-cell train">28</div>
+            <div class="month-cell rest">29</div>
+            <div class="month-cell">30</div>
+            <!-- Week 6 -->
+            <div class="month-cell">31</div>
+            <div class="month-cell dim"></div>
+            <div class="month-cell dim"></div>
+            <div class="month-cell dim"></div>
+            <div class="month-cell dim"></div>
+            <div class="month-cell dim"></div>
+            <div class="month-cell dim"></div>
+          </div>
+        </div>
+        <div class="section-label">Warm-Up</div>
+        <div class="workout-block">
+          <div class="workout-block-body">
+            <div class="exercise-row"><div><div class="exercise-row-name">Jump Rope</div><div style="font-size: 12px; color: var(--ink-3);">Get blood flowing, prep ankles</div></div><div class="exercise-row-sets">3 MIN</div></div>
+            <div class="exercise-row"><div><div class="exercise-row-name">Dynamic Leg Swings</div><div style="font-size: 12px; color: var(--ink-3);">Front-to-back and lateral</div></div><div class="exercise-row-sets">2 x 15</div></div>
+            <div class="exercise-row"><div><div class="exercise-row-name">Ankle Bounces</div><div style="font-size: 12px; color: var(--ink-3);">Minimal ground contact</div></div><div class="exercise-row-sets">2 x 20</div></div>
+          </div>
+        </div>
+        <div class="section-label">Main Work</div>
+        <div class="workout-block">
+          <div class="workout-block-header"><div class="workout-block-title">Plyometric Power</div><div class="tag tag-apex">AI Adjusted</div></div>
+          <div class="workout-block-body">
+            <div class="exercise-row"><div><div class="exercise-row-name">Depth Jumps</div><div style="font-size: 12px; color: var(--ink-3);">18" box · max height</div></div><div class="exercise-row-sets">4 x 5</div></div>
+            <div class="exercise-row"><div><div class="exercise-row-name">Single-Leg Bounds</div><div style="font-size: 12px; color: var(--ink-3);">Focus on knee drive</div></div><div class="exercise-row-sets">3 x 8</div></div>
+            <div class="exercise-row"><div><div class="exercise-row-name">Tuck Jumps</div><div style="font-size: 12px; color: var(--ink-3);">Explosive, minimal ground time</div></div><div class="exercise-row-sets">4 x 6</div></div>
+            <div class="exercise-row"><div><div class="exercise-row-name">Approach Jumps</div><div style="font-size: 12px; color: var(--ink-3);">2-step approach, max vert</div></div><div class="exercise-row-sets">5 x 3</div></div>
+          </div>
+        </div>
+        <!-- spacer for sticky button -->
+        <div style="height: 70px;"></div>
+      </div>
+    </div>
+
+    <!-- ═══════ PROGRESS SCREEN ═══════ -->
+    <div id="screen-progress" class="screen">
+      <div class="screen-pad">
+        <div style="margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between;">
+          <div class="screen-title">Progress</div>
+          <button class="btn btn-secondary" style="padding: 8px 14px; font-size: 12px; gap: 6px;" onclick="shareProgress()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            Share
+          </button>
+        </div>
+        <div class="progress-hero-stat">
+          <div class="eyebrow" style="margin-bottom: 8px;">Vertical Jump</div>
+          <div class="progress-hero-val">34"</div>
+          <div style="margin-top: 10px; margin-bottom: 6px;">
+            <div class="tag tag-gain" style="font-size: 9px; padding: 2px 10px;">Personal Best</div>
+          </div>
+          <div class="progress-hero-label" style="margin-top: 0;">Measured Mar 2, 2026</div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 24px;">
+          <div class="data-card" style="padding: 14px 12px; text-align: center;"><div class="data-card-label" style="font-size: 9px; letter-spacing: 2px;">Started</div><div style="font-family: var(--f-display); font-size: 24px; font-weight: 800; color: var(--ink);">28"</div></div>
+          <div class="data-card" style="padding: 14px 12px; text-align: center;"><div class="data-card-label" style="font-size: 9px; letter-spacing: 2px;">Gained</div><div style="font-family: var(--f-display); font-size: 24px; font-weight: 800; color: var(--gain);">+6"</div></div>
+          <div class="data-card" style="padding: 14px 12px; text-align: center;"><div class="data-card-label" style="font-size: 9px; letter-spacing: 2px;">Goal</div><div style="font-family: var(--f-display); font-size: 24px; font-weight: 800; color: var(--apex);">38"</div></div>
+        </div>
+        <div class="chart-placeholder">
+          <div class="chart-header"><div class="chart-title">Jump History</div><div class="tag tag-neutral">8 Weeks</div></div>
+          <div class="chart-area">
+            <div class="chart-y-label" style="top: 0%;">36"</div><div class="chart-grid-line" style="top: 0%;"></div>
+            <div class="chart-y-label" style="top: 33%;">32"</div><div class="chart-grid-line" style="top: 33%;"></div>
+            <div class="chart-y-label" style="top: 66%;">28"</div><div class="chart-grid-line" style="top: 66%;"></div>
+            <div class="chart-y-label" style="top: 100%;">24"</div><div class="chart-grid-line" style="top: 100%;"></div>
+            <svg viewBox="0 0 300 140" style="position: absolute; left: 36px; right: 0; top: 0; bottom: 20px; width: calc(100% - 36px); height: calc(100% - 20px);">
+              <rect x="10" y="93" width="22" height="47" rx="4" fill="#E2DDD6"/>
+              <rect x="47" y="93" width="22" height="47" rx="4" fill="#E2DDD6"/>
+              <rect x="84" y="82" width="22" height="58" rx="4" fill="#E2DDD6"/>
+              <rect x="121" y="70" width="22" height="70" rx="4" fill="#E2DDD6"/>
+              <rect x="158" y="58" width="22" height="82" rx="4" fill="#E2DDD6"/>
+              <rect x="195" y="47" width="22" height="93" rx="4" fill="rgba(255,75,0,0.3)"/>
+              <rect x="232" y="35" width="22" height="105" rx="4" fill="rgba(255,75,0,0.5)"/>
+              <rect x="269" y="23" width="22" height="117" rx="4" fill="#FF4B00"/>
+              <text x="21" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W1</text>
+              <text x="58" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W2</text>
+              <text x="95" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W3</text>
+              <text x="132" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W4</text>
+              <text x="169" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W5</text>
+              <text x="206" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W6</text>
+              <text x="243" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#9A9690" letter-spacing="1">W7</text>
+              <text x="280" y="155" text-anchor="middle" font-family="'Barlow Condensed'" font-size="9" font-weight="700" fill="#FF4B00" letter-spacing="1">W8</text>
+            </svg>
+          </div>
+        </div>
+        <div class="section-label">Recent Milestones</div>
+        <div class="milestone-list">
+          <div class="milestone-item"><div class="milestone-icon" style="background: var(--gain-light); color: var(--gain);">&#9650;</div><div class="milestone-content"><div class="milestone-title">New Personal Best: 34"</div><div class="milestone-date">Mar 2, 2026</div></div><div class="tag tag-gain" style="font-size: 9px;">+2"</div></div>
+          <div class="milestone-item"><div class="milestone-icon" style="background: var(--apex-light); color: var(--apex);">&#9733;</div><div class="milestone-content"><div class="milestone-title">10-Day Training Streak</div><div class="milestone-date">Feb 28, 2026</div></div></div>
+          <div class="milestone-item"><div class="milestone-icon" style="background: var(--signal-light); color: var(--signal);">&#9670;</div><div class="milestone-content"><div class="milestone-title">Form Score: A-</div><div class="milestone-date">Feb 25, 2026</div></div><div class="tag tag-signal" style="font-size: 9px;">AI Graded</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════ AI COACH SCREEN ═══════ -->
+    <div id="screen-ai" class="screen">
+      <div class="screen-pad">
+
+        <!-- Header with grade ring -->
+        <div class="ai-coach-header">
+          <div class="ai-coach-header-top">
+            <div class="ai-coach-title-area">
+              <div class="ai-coach-screen-title">AI Coach</div>
+              <div class="ai-coach-subtitle">Last analyzed: Today, 8:14 AM</div>
+            </div>
+            <div class="ai-grade-ring">
+              <svg viewBox="0 0 72 72">
+                <circle class="ai-grade-ring-track" cx="36" cy="36" r="30"/>
+                <circle class="ai-grade-ring-fill" cx="36" cy="36" r="30"
+                  stroke-dasharray="188.5"
+                  stroke-dashoffset="28.3"/>
+              </svg>
+              <div class="ai-grade-center">
+                <div class="ai-grade-val">A-</div>
+                <div class="ai-grade-label">Form</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick stat chips -->
+          <div class="ai-stat-strip">
+            <div class="ai-stat-chip">
+              <div class="ai-stat-chip-val" style="color: var(--apex);">102°</div>
+              <div class="ai-stat-chip-label">Knee</div>
+            </div>
+            <div class="ai-stat-chip">
+              <div class="ai-stat-chip-val" style="color: var(--signal);">78°</div>
+              <div class="ai-stat-chip-label">Takeoff</div>
+            </div>
+            <div class="ai-stat-chip">
+              <div class="ai-stat-chip-val" style="color: var(--gain);">2.4x</div>
+              <div class="ai-stat-chip-label">Force</div>
+            </div>
+            <div class="ai-stat-chip">
+              <div class="ai-stat-chip-val" style="color: var(--ink);">3</div>
+              <div class="ai-stat-chip-label">Jumps</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="ai-action-row">
+          <button class="btn btn-signal" style="flex: 1; justify-content: center; font-size: 14px; padding: 12px 16px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 2px;"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+            Analyze Jump
+          </button>
+          <button class="btn btn-secondary" style="flex: 1; justify-content: center; font-size: 14px; padding: 12px 16px;">View History</button>
+        </div>
+
+        <!-- Analysis cards -->
+        <div class="section-label">Latest Analysis</div>
+        <div class="ai-insight-card">
+          <div class="ai-insight-label">Takeoff Mechanics</div>
+          <div class="ai-insight-text">Your knee angle at takeoff is 102° — the optimal range is 85-95°. You're extending too early, which bleeds power before you leave the ground. Focus on staying loaded longer through the penultimate step.</div>
+          <div class="ai-insight-metric">
+            <div class="ai-metric-item"><div class="ai-metric-val" style="color: var(--apex);">102°</div><div class="ai-metric-label">Current</div></div>
+            <div class="ai-metric-item"><div class="ai-metric-val" style="color: var(--gain);">85-95°</div><div class="ai-metric-label">Optimal</div></div>
+            <div class="ai-metric-item"><div class="ai-metric-val" style="color: var(--signal);">+2-3"</div><div class="ai-metric-label">Potential</div></div>
+          </div>
+        </div>
+        <div class="ai-insight-card" style="border-left-color: var(--gain);">
+          <div class="ai-insight-label" style="color: var(--gain);">Arm Swing</div>
+          <div class="ai-insight-text">Your arm swing timing is within optimal range. Peak arm velocity occurs 40ms before takeoff — this is correct. No changes needed here.</div>
+          <div style="margin-top: 10px;"><div class="tag tag-gain">Optimal</div></div>
+        </div>
+
+        <!-- Recommendations -->
+        <div class="section-label" style="margin-top: 20px;">AI Recommendations</div>
+        <div class="ai-feedback-item"><div class="ai-feedback-num">01</div><div><div class="ai-feedback-title">Fix knee angle at takeoff</div><div class="ai-feedback-desc">Add pause squats (3x5 at 70%) to build strength in the deeper position. Your program has been updated.</div></div></div>
+        <div class="ai-feedback-item"><div class="ai-feedback-num">02</div><div><div class="ai-feedback-title">Increase penultimate step length</div><div class="ai-feedback-desc">Your second-to-last step is 6" shorter than ideal. Practice approach work with floor markers at 4.5ft spacing.</div></div></div>
+        <div class="ai-feedback-item"><div class="ai-feedback-num">03</div><div><div class="ai-feedback-title">Record more jumps for accuracy</div><div class="ai-feedback-desc">AI accuracy improves with more data. Record at least 3 jump attempts per session for best results.</div></div></div>
+        <div style="margin-top: 20px; margin-bottom: 24px;"><button class="btn btn-signal btn-full">Record New Jump</button></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Sticky Session Button (Train screen only) -->
+  <div class="sticky-cta" id="sticky-cta" style="display: none;">
+    <button class="btn btn-primary btn-full" style="box-shadow: 0 -4px 20px rgba(0,0,0,0.08);">Start Session</button>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <div class="bottom-nav">
+    <div class="bottom-nav-inner">
+      <button class="nav-tab active" data-screen="home">
+        <div class="nav-tab-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+        <span class="nav-tab-label">Home</span>
+        <div class="nav-tab-dot"></div>
+      </button>
+      <button class="nav-tab" data-screen="train">
+        <div class="nav-tab-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+        <span class="nav-tab-label">Train</span>
+        <div class="nav-tab-dot"></div>
+      </button>
+      <button class="nav-tab" data-screen="progress">
+        <div class="nav-tab-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></div>
+        <span class="nav-tab-label">Progress</span>
+        <div class="nav-tab-dot"></div>
+      </button>
+      <button class="nav-tab" data-screen="ai">
+        <div class="nav-tab-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z"/><line x1="12" y1="2" x2="12" y2="0"/><line x1="8" y1="3" x2="7" y2="1"/><line x1="16" y1="3" x2="17" y2="1"/></svg></div>
+        <span class="nav-tab-label">AI Coach</span>
+        <div class="nav-tab-dot"></div>
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    const target = tab.dataset.screen;
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + target).classList.add('active');
+    document.querySelector('.content-area').scrollTop = 0;
+
+    // Show/hide week strip (only on home)
+    document.getElementById('week-strip').style.display = target === 'home' ? 'flex' : 'none';
+    document.getElementById('top-logo').style.display = target === 'home' ? 'block' : 'none';
+    document.getElementById('sticky-cta').style.display = target === 'train' ? 'block' : 'none';
+  });
+});
+
+function goToTab(target) {
+  document.querySelectorAll('.nav-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.screen === target);
+  });
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + target).classList.add('active');
+  document.querySelector('.content-area').scrollTop = 0;
+  document.getElementById('week-strip').style.display = target === 'home' ? 'flex' : 'none';
+  document.getElementById('top-logo').style.display = target === 'home' ? 'block' : 'none';
+  document.getElementById('sticky-cta').style.display = target === 'train' ? 'block' : 'none';
+}
+
+let calOpen = false;
+function toggleCalendar() {
+  calOpen = !calOpen;
+  document.getElementById('week-view').style.display = calOpen ? 'none' : 'flex';
+  document.getElementById('month-view').style.display = calOpen ? 'block' : 'none';
+  document.getElementById('cal-chevron').classList.toggle('open', calOpen);
+}
+
+function shareProgress() {
+  const text = 'Check out my vertical jump progress on VertAI! Current best: 34" (+6" gained)';
+  if (navigator.share) {
+    navigator.share({ title: 'My VertAI Progress', text }).catch(() => {});
+  } else {
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('#screen-progress .btn-secondary');
+      const orig = btn.innerHTML;
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!';
+      setTimeout(() => { btn.innerHTML = orig; }, 2000);
+    });
+  }
+}
+</script>
+
+</body>
+</html>
