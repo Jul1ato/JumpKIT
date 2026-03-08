@@ -1,20 +1,21 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   SafeAreaView,
   Image,
+  Animated,
+  Easing,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { colors, fonts, spacing, radii } from "../../constants/theme";
 import StepContainer from "../../components/onboarding/StepContainer";
 import SelectionCard from "../../components/onboarding/SelectionCard";
 import ChipSelect from "../../components/onboarding/ChipSelect";
-import NumericInput from "../../components/onboarding/NumericInput";
+import RulerSlider from "../../components/onboarding/RulerSlider";
 import ScrollPicker from "../../components/onboarding/ScrollPicker";
 import { onboardUser } from "../../services/api";
 import {
@@ -23,9 +24,18 @@ import {
   saveUserId,
 } from "../../services/storage";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, {
+  Circle,
+  Line,
+  Path,
+  Polygon,
+  Polyline,
+  Rect,
+  Ellipse,
+} from "react-native-svg";
 import type { AthleteProfile } from "../../services/types";
 
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 10;
 
 /* ─── Welcome slide data ─── */
 const WELCOME_SLIDES = [
@@ -53,29 +63,39 @@ const WELCOME_SLIDES = [
 ];
 
 const EQUIPMENT_OPTIONS = [
-  { value: "full_gym", label: "Full Gym" },
-  { value: "dumbbells_only", label: "Dumbbells Only" },
-  { value: "bodyweight_only", label: "Bodyweight Only" },
-  { value: "resistance_bands", label: "Resistance Bands" },
-  { value: "pull_up_bar", label: "Pull-up Bar" },
-  { value: "outdoor_field", label: "Outdoor / Field" },
+  { value: "barbell_rack", label: "Barbell & Rack" },
+  { value: "dumbbells", label: "Dumbbells" },
+  { value: "plyo_box", label: "Plyo Box" },
+  { value: "bands", label: "Bands" },
+  { value: "kettlebells", label: "Kettlebells" },
+  { value: "open_space", label: "Open Space" },
 ];
 
 const SPORT_OPTIONS = [
   "Basketball",
   "Volleyball",
+  "Track & Field",
   "Football",
   "Soccer",
-  "Track & Field",
-  "General Athletics",
+  "General Fitness",
 ];
 
-const LOADING_MESSAGES = [
-  "Analyzing your profile...",
-  "Designing your periodization...",
-  "Building week-by-week exercises...",
-  "Optimizing for your goals...",
-  "Finalizing your program...",
+const INJURY_CHIPS = [
+  { value: "knee_pain", label: "Knee pain" },
+  { value: "ankle_sprains", label: "Ankle sprains" },
+  { value: "lower_back", label: "Lower back" },
+  { value: "shin_splints", label: "Shin splints" },
+  { value: "achilles", label: "Achilles" },
+  { value: "hip_tightness", label: "Hip tightness" },
+  { value: "shoulder", label: "Shoulder" },
+  { value: "none", label: "None" },
+];
+
+const GENERATING_STEPS = [
+  "Analyzing your profile",
+  "Setting periodization",
+  "Programming exercises",
+  "Calibrating load & volume",
 ];
 
 // Birthday picker data
@@ -88,17 +108,251 @@ const currentYear = new Date().getFullYear();
 const YEARS = Array.from({ length: 60 }, (_, i) => String(currentYear - 10 - i));
 
 /* ═══════════════════════════════════════════
+   SVG Icon Components
+   ═══════════════════════════════════════════ */
+
+function MaleIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={5} r={3} stroke={color} strokeWidth={2} />
+      <Line x1={12} y1={8} x2={12} y2={20} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={12} y1={17} x2={8} y2={13} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={12} y1={17} x2={16} y2={13} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function FemaleIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={5} r={3} stroke={color} strokeWidth={2} />
+      <Line x1={12} y1={8} x2={12} y2={20} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={9} y1={14} x2={15} y2={14} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function OtherIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={4} stroke={color} strokeWidth={2} />
+      <Line x1={12} y1={2} x2={12} y2={8} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={12} y1={16} x2={12} y2={22} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={6} y1={6} x2={9} y2={9} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={15} y1={15} x2={18} y2={18} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function BeginnerIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 22c4-2 8-6 8-12a8 8 0 0 0-16 0c0 6 4 10 8 12z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={12} cy={10} r={3} stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function IntermediateIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function AdvancedIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 2L2 7l10 5 10-5-10-5z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M2 17l10 5 10-5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M2 12l10 5 10-5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function BasketballIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Path d="M4.93 4.93l14.14 14.14" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10" stroke={color} strokeWidth={2} />
+      <Path d="M12 2a15.3 15.3 0 0 0-4 10 15.3 15.3 0 0 0 4 10" stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function VolleyballIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Path d="M12 2a8 8 0 0 0 0 10" stroke={color} strokeWidth={2} />
+      <Path d="M12 12a8 8 0 0 1 8-2" stroke={color} strokeWidth={2} />
+      <Path d="M12 12a8 8 0 0 0-8-2" stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function TrackIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={17} cy={4} r={2} stroke={color} strokeWidth={2} />
+      <Path d="M13 7l-3 5h6l-4 7" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M6 12l-3 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M19 17l2 3" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function FootballIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Ellipse cx={12} cy={12} rx={10} ry={7} stroke={color} strokeWidth={2} />
+      <Path d="M7 12h10" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M12 5v14" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function SoccerIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Path d="M12 2l3 7h-6l3-7z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function FitnessIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function BarbellIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={2} y={10} width={4} height={4} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={18} y={10} width={4} height={4} rx={1} stroke={color} strokeWidth={2} />
+      <Line x1={6} y1={12} x2={18} y2={12} stroke={color} strokeWidth={2} />
+      <Rect x={7} y={8} width={3} height={8} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={14} y={8} width={3} height={8} rx={1} stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function DumbbellIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={8} cy={16} r={3} stroke={color} strokeWidth={2} />
+      <Circle cx={16} cy={16} r={3} stroke={color} strokeWidth={2} />
+      <Line x1={8} y1={13} x2={8} y2={6} stroke={color} strokeWidth={2} />
+      <Line x1={16} y1={13} x2={16} y2={6} stroke={color} strokeWidth={2} />
+      <Path d="M6 6h4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M14 6h4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function PlyoBoxIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={4} y={8} width={16} height={12} rx={2} stroke={color} strokeWidth={2} />
+      <Path d="M12 8V4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M8 8V6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M16 8V6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function BandsIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 20c2-4 4-14 8-14s6 10 8 14" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Line x1={4} y1={20} x2={20} y2={20} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function KettlebellIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 3a5 5 0 0 1 5 5v2a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8a5 5 0 0 1 5-5z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Line x1={12} y1={13} x2={12} y2={21} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function OpenSpaceIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={3} y={6} width={18} height={12} rx={2} stroke={color} strokeWidth={2} />
+      <Line x1={3} y1={12} x2={21} y2={12} stroke={color} strokeWidth={2} />
+      <Line x1={12} y1={6} x2={12} y2={18} stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function ShieldIcon({ color = colors.signal }: { color?: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function BoltIcon({ color = colors.apex, size = 28 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function CheckIcon({ color = colors.gain, size = 24 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Polyline points="20 6 9 17 4 12" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+const SPORT_ICONS: Record<string, (props: { color?: string }) => React.ReactNode> = {
+  "Basketball": BasketballIcon,
+  "Volleyball": VolleyballIcon,
+  "Track & Field": TrackIcon,
+  "Football": FootballIcon,
+  "Soccer": SoccerIcon,
+  "General Fitness": FitnessIcon,
+};
+
+const EQUIPMENT_ICONS: Record<string, (props: { color?: string }) => React.ReactNode> = {
+  "barbell_rack": BarbellIcon,
+  "dumbbells": DumbbellIcon,
+  "plyo_box": PlyoBoxIcon,
+  "bands": BandsIcon,
+  "kettlebells": KettlebellIcon,
+  "open_space": OpenSpaceIcon,
+};
+
+const EQUIPMENT_DESCS: Record<string, string> = {
+  "barbell_rack": "Squat rack, plates",
+  "dumbbells": "Adjustable or fixed",
+  "plyo_box": "12\"–30\" box",
+  "bands": "Resistance bands",
+  "kettlebells": "Any weight",
+  "open_space": "Court or field",
+};
+
+/* ═══════════════════════════════════════════
    Hero components for welcome screens
    ═══════════════════════════════════════════ */
 
-/** Screen 1: Photo hero — athlete jumping
- *  CSS ::before  inset, z1 → linear-gradient(180deg, rgba(bg,0) 40%, rgba(bg,0.3) 80%, rgba(bg,1) 100%)
- *  CSS ::after   bottom 120px, z2 → linear-gradient(to top, bg 10%, transparent)
- */
 function PhotoHero() {
   return (
     <View style={s.photoHero}>
-      {/* Image offset to mimic object-position: center 30% */}
       <View style={s.heroImageWrap}>
         <Image
           source={require("../../assets/images/onboarding/hero_1.jpeg")}
@@ -106,7 +360,6 @@ function PhotoHero() {
           resizeMode="cover"
         />
       </View>
-      {/* ::before — full-height fade: transparent 0-40%, 0.3 wash at 80%, solid at 100% */}
       <LinearGradient
         colors={[
           "rgba(247,245,240,0)",
@@ -117,7 +370,6 @@ function PhotoHero() {
         locations={[0, 0.4, 0.8, 1.0]}
         style={s.heroOverlayFull}
       />
-      {/* ::after — bottom 120px: solid bg 10% → transparent */}
       <LinearGradient
         colors={[colors.bg, colors.bg, "transparent"]}
         locations={[0, 0.1, 1.0]}
@@ -129,14 +381,9 @@ function PhotoHero() {
   );
 }
 
-/** Screen 2: Analysis hero — photo with floating angle labels + grade badge
- *  CSS ::before  inset, z1 → rgba(247,245,240,0.15) flat overlay
- *  CSS ::after   bottom 100px, z2 → linear-gradient(to top, bg 5%, transparent)
- */
 function AnalysisHero() {
   return (
     <View style={s.analysisHero}>
-      {/* Image offset to mimic object-position: center 20% */}
       <View style={s.heroImageWrap}>
         <Image
           source={require("../../assets/images/onboarding/hero_2.jpeg")}
@@ -144,11 +391,7 @@ function AnalysisHero() {
           resizeMode="cover"
         />
       </View>
-
-      {/* ::before — flat 15% warm wash */}
       <View style={[s.heroOverlayFull, { backgroundColor: "rgba(247,245,240,0.15)" }]} />
-
-      {/* ::after — bottom 100px: solid bg 5% → transparent */}
       <LinearGradient
         colors={[colors.bg, colors.bg, "transparent"]}
         locations={[0, 0.05, 1.0]}
@@ -156,8 +399,6 @@ function AnalysisHero() {
         end={{ x: 0.5, y: 0 }}
         style={[s.heroGradientBottom, { height: 100 }]}
       />
-
-      {/* Floating labels */}
       <View style={[s.aLabel, { top: "55%", left: "60%" }]}>
         <Text style={[s.aLabelVal, { color: colors.apex }]}>102°</Text>
         <Text style={s.aLabelName}>KNEE ANGLE</Text>
@@ -170,8 +411,6 @@ function AnalysisHero() {
         <Text style={[s.aLabelVal, { color: colors.gain }]}>2.4x</Text>
         <Text style={s.aLabelName}>EST. FORCE</Text>
       </View>
-
-      {/* Grade badge */}
       <View style={s.gradeBadge}>
         <Text style={s.gradeVal}>A-</Text>
         <Text style={s.gradeLbl}>FORM</Text>
@@ -180,18 +419,11 @@ function AnalysisHero() {
   );
 }
 
-/** Screen 3: Program card stack + AI nudge
- *  CSS: radial-gradient orange glow center-bottom + green glow upper-right + surface2
- *  CSS ::after: 120px bottom gradient same as intro-hero
- */
 function AdaptiveHero() {
   return (
     <View style={s.adaptiveHero}>
-      {/* Radial glow approximations */}
       <View style={s.glowOrange} />
       <View style={s.glowGreen} />
-
-      {/* Full-height fade matching PhotoHero ::before */}
       <LinearGradient
         colors={[
           "rgba(247,245,240,0)",
@@ -202,9 +434,7 @@ function AdaptiveHero() {
         locations={[0, 0.4, 0.8, 1.0]}
         style={s.heroOverlayFull}
       />
-
       <View style={s.cardsStack}>
-        {/* Program card */}
         <View style={s.miniCard}>
           <View style={s.miniCardHeader}>
             <View>
@@ -230,8 +460,6 @@ function AdaptiveHero() {
             </View>
           ))}
         </View>
-
-        {/* Nudge card */}
         <View style={[s.miniCard, s.nudgeCard]}>
           <View style={s.nudgeIcon}>
             <Text style={{ fontSize: 14 }}>🧠</Text>
@@ -246,8 +474,6 @@ function AdaptiveHero() {
           </View>
         </View>
       </View>
-
-      {/* ::after — bottom 120px fade */}
       <LinearGradient
         colors={[colors.bg, colors.bg, "transparent"]}
         locations={[0, 0.1, 1.0]}
@@ -260,6 +486,240 @@ function AdaptiveHero() {
 }
 
 /* ═══════════════════════════════════════════
+   Generating Screen
+   ═══════════════════════════════════════════ */
+
+function GeneratingScreen({
+  genStepIdx,
+  error,
+  onRetry,
+}: {
+  genStepIdx: number;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const spinAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.timing(spinAnim, {
+        toValue: 1,
+        duration: 2500,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [spinAnim]);
+
+  const spin = spinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "360deg"],
+  });
+
+  return (
+    <SafeAreaView style={s.genContainer}>
+      <View style={s.genContent}>
+        {/* Ring spinner */}
+        <View style={s.genRing}>
+          <Animated.View style={{ transform: [{ rotate: spin }] }}>
+            <Svg width={128} height={128} viewBox="0 0 128 128">
+              <Circle
+                cx={64}
+                cy={64}
+                r={56}
+                fill="none"
+                stroke={colors.surface2}
+                strokeWidth={5}
+              />
+              <Circle
+                cx={64}
+                cy={64}
+                r={56}
+                fill="none"
+                stroke={colors.apex}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeDasharray="88 264"
+              />
+            </Svg>
+          </Animated.View>
+          <View style={s.genRingCenter}>
+            <BoltIcon color={colors.apex} size={28} />
+          </View>
+        </View>
+
+        <Text style={s.genTitle}>Building your program...</Text>
+        <Text style={s.genSub}>
+          Designing an 8-week plan personalized to your goals and abilities.
+        </Text>
+
+        {/* Step progress list */}
+        <View style={s.genSteps}>
+          {GENERATING_STEPS.map((label, i) => {
+            const isDone = i < genStepIdx;
+            const isActive = i === genStepIdx;
+            return (
+              <View key={label} style={s.genStep}>
+                <View
+                  style={[
+                    s.genStepDot,
+                    isDone && s.genStepDone,
+                    isActive && s.genStepActive,
+                    !isDone && !isActive && s.genStepPending,
+                  ]}
+                >
+                  {isDone ? (
+                    <CheckIcon color={colors.gain} size={12} />
+                  ) : isActive ? (
+                    <BoltIcon color={colors.apex} size={12} />
+                  ) : (
+                    <Text style={s.genStepPendingNum}>{i + 1}</Text>
+                  )}
+                </View>
+                <Text
+                  style={[
+                    s.genStepText,
+                    !isDone && !isActive && s.genStepTextPending,
+                  ]}
+                >
+                  {label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {error && (
+          <View style={s.errorWrap}>
+            <Text style={s.errorText}>{error}</Text>
+            <TouchableOpacity onPress={onRetry} style={s.retryBtn}>
+              <Text style={s.retryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+/* ═══════════════════════════════════════════
+   Program Ready Screen
+   ═══════════════════════════════════════════ */
+
+function ProgramReadyScreen({
+  currentVert,
+  goalVert,
+  trainingDays,
+  injuryNotes,
+  onStart,
+}: {
+  currentVert: number;
+  goalVert: number;
+  trainingDays: number;
+  injuryNotes: string;
+  onStart: () => void;
+}) {
+  return (
+    <SafeAreaView style={s.readyContainer}>
+      <View style={s.readyScrollContent}>
+        {/* Header */}
+        <View style={s.readyHeader}>
+          <View style={s.readyCheckCircle}>
+            <CheckIcon color={colors.gain} size={24} />
+          </View>
+          <Text style={s.readyTitle}>Your program is ready</Text>
+          <Text style={s.readySub}>Built by AI, personalized for you</Text>
+        </View>
+
+        {/* Program card */}
+        <View style={s.readyCard}>
+          <View style={s.readyCardTop}>
+            <View>
+              <Text style={s.eyebrow}>Your Program</Text>
+              <Text style={s.readyCardTitle}>Explosive Vertical</Text>
+            </View>
+            <View style={s.tagApex}>
+              <Text style={s.tagApexText}>AI GENERATED</Text>
+            </View>
+          </View>
+          <View style={s.readyStatGrid}>
+            <View style={s.readyStat}>
+              <Text style={s.readyStatVal}>8</Text>
+              <Text style={s.readyStatLabel}>WEEKS</Text>
+            </View>
+            <View style={s.readyStat}>
+              <Text style={s.readyStatVal}>{trainingDays}</Text>
+              <Text style={s.readyStatLabel}>DAYS/WK</Text>
+            </View>
+            <View style={s.readyStat}>
+              <Text style={s.readyStatVal}>~35</Text>
+              <Text style={s.readyStatLabel}>MIN/DAY</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Journey bar */}
+        <View style={s.journeyCard}>
+          <View style={s.journeyVal}>
+            <Text style={[s.journeyNum, { color: colors.ink3 }]}>
+              {currentVert || "?"}"
+            </Text>
+            <Text style={s.journeyLabel}>START</Text>
+          </View>
+          <View style={s.journeyTrack}>
+            <View style={s.journeyBar}>
+              <View style={s.journeyBarFill} />
+            </View>
+          </View>
+          <View style={s.journeyVal}>
+            <Text style={[s.journeyNum, { color: colors.ink }]}>
+              {goalVert}"
+            </Text>
+            <Text style={s.journeyLabel}>GOAL</Text>
+          </View>
+        </View>
+
+        {/* Info note */}
+        {injuryNotes.length > 0 && (
+          <View style={s.readyNote}>
+            <View style={s.readyNoteIcon}>
+              <ShieldIcon color={colors.signal} />
+            </View>
+            <Text style={s.readyNoteText}>
+              <Text style={{ color: colors.ink, fontFamily: fonts.bodySemiBold }}>
+                Injury caution noted.
+              </Text>{" "}
+              The AI avoided risky exercises. Your program adapts as you record jumps.
+            </Text>
+          </View>
+        )}
+
+        <View style={{ flex: 1 }} />
+
+        {/* CTAs */}
+        <View style={s.readyCtas}>
+          <TouchableOpacity
+            onPress={onStart}
+            style={s.ctaBtn}
+            activeOpacity={0.85}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <BoltIcon color={colors.white} size={16} />
+              <Text style={s.ctaBtnText}>Start Day 1</Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.ctaSecondary} activeOpacity={0.7}>
+            <Text style={s.ctaSecondaryText}>View Full Program</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+/* ═══════════════════════════════════════════
    Main screen
    ═══════════════════════════════════════════ */
 
@@ -268,6 +728,9 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [welcomePage, setWelcomePage] = useState(0);
 
+  // Gender state
+  const [gender, setGender] = useState<"male" | "female" | "other" | "">("");
+
   // Birthday state
   const [birthMonth, setBirthMonth] = useState(0);
   const [birthDay, setBirthDay] = useState(14);
@@ -275,31 +738,34 @@ export default function OnboardingScreen() {
 
   // Form state
   const [useMetric, setUseMetric] = useState(false);
-  const [heightFt, setHeightFt] = useState("");
-  const [heightIn, setHeightIn] = useState("");
-  const [heightCm, setHeightCm] = useState("");
-  const [weight, setWeight] = useState("");
-  const [currentVert, setCurrentVert] = useState("");
+  const [heightValue, setHeightValue] = useState(73); // inches (6'1")
+  const [weightValue, setWeightValue] = useState(175); // lbs
+  const [currentVert, setCurrentVert] = useState(28);
   const [vertUnknown, setVertUnknown] = useState(false);
-  const [goalVert, setGoalVert] = useState("");
+  const [goalVert, setGoalVert] = useState(38);
+  const [goalSkipped, setGoalSkipped] = useState(false);
   const [experience, setExperience] = useState<
     "beginner" | "intermediate" | "advanced" | ""
   >("");
-  const [trainingDays, setTrainingDays] = useState(3);
+  const [trainingDays, setTrainingDays] = useState(5);
   const [equipment, setEquipment] = useState<string[]>([]);
+  const [injuries, setInjuries] = useState<string[]>([]);
   const [injuryNotes, setInjuryNotes] = useState("");
-  const [noInjuries, setNoInjuries] = useState(true);
   const [sport, setSport] = useState("");
 
-  // Loading state
+  // Loading & ready state
   const [loading, setLoading] = useState(false);
-  const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
+  const [programReady, setProgramReady] = useState(false);
+  const [genStepIdx, setGenStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading) return;
     const interval = setInterval(() => {
-      setLoadingMsgIdx((i) => (i + 1) % LOADING_MESSAGES.length);
+      setGenStepIdx((i) => {
+        if (i < GENERATING_STEPS.length - 1) return i + 1;
+        return i;
+      });
     }, 3000);
     return () => clearInterval(interval);
   }, [loading]);
@@ -319,28 +785,28 @@ export default function OnboardingScreen() {
     switch (step) {
       case 0:
         return true;
-      case 1: {
+      case 1:
+        return gender !== "";
+      case 2: {
         const a = computeAge();
         return a >= 10 && a <= 80;
       }
-      case 2: {
-        const hv = useMetric
-          ? heightCm.length > 0 && parseFloat(heightCm) > 0
-          : heightFt.length > 0 && parseInt(heightFt) > 0;
-        return hv && weight.length > 0 && parseFloat(weight) > 0;
-      }
       case 3:
-        return (
-          (vertUnknown || (currentVert.length > 0 && parseFloat(currentVert) > 0)) &&
-          goalVert.length > 0 &&
-          parseFloat(goalVert) > 0
-        );
+        return heightValue > 0;
       case 4:
-        return experience !== "";
+        return weightValue > 0;
       case 5:
-        return sport !== "";
+        return experience !== "";
       case 6:
+        return sport !== "";
+      case 7:
+        return vertUnknown || currentVert > 0;
+      case 8:
+        return goalSkipped || goalVert > 0;
+      case 9:
         return equipment.length > 0;
+      case 10:
+        return true; // injuries are optional
       default:
         return false;
     }
@@ -348,21 +814,22 @@ export default function OnboardingScreen() {
 
   function buildProfile(): AthleteProfile {
     const totalInches = useMetric
-      ? parseFloat(heightCm || "0") / 2.54
-      : parseInt(heightFt || "0") * 12 + parseInt(heightIn || "0");
+      ? heightValue / 2.54
+      : heightValue;
     const weightLbs = useMetric
-      ? parseFloat(weight || "0") * 2.20462
-      : parseFloat(weight || "0");
+      ? weightValue * 2.20462
+      : weightValue;
     return {
+      gender: gender as "male" | "female" | "other",
       age: computeAge(),
       height_inches: Math.round(totalInches * 10) / 10,
       weight_lbs: Math.round(weightLbs * 10) / 10,
-      current_vertical_inches: vertUnknown ? null : parseFloat(currentVert),
-      vertical_goal_inches: parseFloat(goalVert),
+      current_vertical_inches: vertUnknown ? null : currentVert,
+      vertical_goal_inches: goalSkipped ? null : goalVert,
       experience_level: experience as "beginner" | "intermediate" | "advanced",
       training_days_per_week: trainingDays,
       equipment,
-      injury_notes: noInjuries ? "" : injuryNotes.trim(),
+      injury_notes: injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes.trim() : ""),
       sport,
     };
   }
@@ -370,14 +837,15 @@ export default function OnboardingScreen() {
   async function handleSubmit() {
     setLoading(true);
     setError(null);
-    setLoadingMsgIdx(0);
+    setGenStepIdx(0);
     const profile = buildProfile();
     try {
       const { user_id } = await onboardUser(profile);
       await saveProfile(profile);
       await saveUserId(user_id);
       await setOnboardingComplete();
-      router.replace("/(tabs)");
+      setLoading(false);
+      setProgramReady(true);
     } catch (err: any) {
       setError(err.message || "Something went wrong");
       setLoading(false);
@@ -385,15 +853,23 @@ export default function OnboardingScreen() {
   }
 
   function handleNext() {
-    if (step === TOTAL_STEPS - 1) {
+    if (step === TOTAL_STEPS) {
       handleSubmit();
     } else {
+      // When advancing to the goal step, ensure goalVert >= currentVert
+      if (step === 7 && !vertUnknown && goalVert < currentVert) {
+        setGoalVert(currentVert + 4);
+      }
       setStep((prev) => prev + 1);
     }
   }
 
   function handleBack() {
-    if (step > 0) setStep((prev) => prev - 1);
+    if (step > 1) setStep((prev) => prev - 1);
+  }
+
+  function handleSkip() {
+    handleNext();
   }
 
   function toggleEquipment(val: string) {
@@ -402,24 +878,40 @@ export default function OnboardingScreen() {
     );
   }
 
-  // ─── Loading screen ───
+  function toggleInjury(val: string) {
+    if (val === "none") {
+      setInjuries(["none"]);
+      return;
+    }
+    setInjuries((prev) => {
+      const filtered = prev.filter((v) => v !== "none");
+      return filtered.includes(val)
+        ? filtered.filter((v) => v !== val)
+        : [...filtered, val];
+    });
+  }
+
+  // ─── Program Ready ───
+  if (programReady) {
+    return (
+      <ProgramReadyScreen
+        currentVert={vertUnknown ? 0 : currentVert}
+        goalVert={goalSkipped ? 0 : goalVert}
+        trainingDays={trainingDays}
+        injuryNotes={injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes : "")}
+        onStart={() => router.replace("/(tabs)")}
+      />
+    );
+  }
+
+  // ─── Loading/Generating screen ───
   if (loading) {
     return (
-      <SafeAreaView style={s.loadingContainer}>
-        <View style={s.loadingLogoWrap}>
-          <View style={s.loadingTriangle} />
-        </View>
-        <ActivityIndicator size="large" color={colors.apex} style={{ marginTop: 24 }} />
-        <Text style={s.loadingMsg}>{LOADING_MESSAGES[loadingMsgIdx]}</Text>
-        {error && (
-          <View style={s.errorWrap}>
-            <Text style={s.errorText}>{error}</Text>
-            <TouchableOpacity onPress={handleSubmit} style={s.retryBtn}>
-              <Text style={s.retryText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </SafeAreaView>
+      <GeneratingScreen
+        genStepIdx={genStepIdx}
+        error={error}
+        onRetry={handleSubmit}
+      />
     );
   }
 
@@ -427,24 +919,18 @@ export default function OnboardingScreen() {
   if (step === 0) {
     const slide = WELCOME_SLIDES[welcomePage];
     const isLastSlide = welcomePage === WELCOME_SLIDES.length - 1;
-
     const heroes = [<PhotoHero key={0} />, <AnalysisHero key={1} />, <AdaptiveHero key={2} />];
 
     return (
       <View style={s.welcomeContainer}>
-        {/* Hero area — 55% of screen */}
         {heroes[welcomePage]}
-
-        {/* Lower text + CTA */}
         <View style={s.introLower}>
           <Text style={s.introTitle}>
             {slide.titleParts[0]}
             <Text style={{ color: slide.titleAccent }}>{slide.titleParts[1]}</Text>
           </Text>
           <Text style={s.introSubtitle}>{slide.subtitle}</Text>
-
           <View style={s.introBottom}>
-            {/* Dots */}
             <View style={s.dotsRow}>
               {[0, 1, 2].map((i: number) => {
                 const isActive = i === welcomePage;
@@ -461,8 +947,6 @@ export default function OnboardingScreen() {
                 );
               })}
             </View>
-
-            {/* CTA button */}
             <TouchableOpacity
               onPress={() => {
                 if (isLastSlide) handleNext();
@@ -471,10 +955,8 @@ export default function OnboardingScreen() {
               style={s.ctaBtn}
               activeOpacity={0.85}
             >
-              <Text style={s.ctaText}>{slide.cta}</Text>
+              <Text style={s.ctaBtnText}>{slide.cta}</Text>
             </TouchableOpacity>
-
-            {/* Sign in link */}
             <TouchableOpacity>
               <Text style={s.textLink}>
                 Already have an account?{" "}
@@ -487,10 +969,40 @@ export default function OnboardingScreen() {
     );
   }
 
-  // ─── Steps 1-6 ───
+  // ─── Steps 1-10 ───
   const stepContent = () => {
     switch (step) {
       case 1:
+        return (
+          <View style={s.selectGrid}>
+            <SelectionCard
+              label="Male"
+              description="Baseline metrics calibrated for male physiology."
+              selected={gender === "male"}
+              onPress={() => setGender("male")}
+              icon={<MaleIcon color={gender === "male" ? colors.apex : colors.ink3} />}
+              iconSize="lg"
+            />
+            <SelectionCard
+              label="Female"
+              description="Baseline metrics calibrated for female physiology."
+              selected={gender === "female"}
+              onPress={() => setGender("female")}
+              icon={<FemaleIcon color={gender === "female" ? colors.apex : colors.ink3} />}
+              iconSize="lg"
+            />
+            <SelectionCard
+              label="Other"
+              description="Metrics will be determined from your performance data."
+              selected={gender === "other"}
+              onPress={() => setGender("other")}
+              icon={<OtherIcon color={gender === "other" ? colors.apex : colors.ink3} />}
+              iconSize="lg"
+            />
+          </View>
+        );
+
+      case 2:
         return (
           <View style={s.pickerRow}>
             <View style={s.pickerColumn}>
@@ -523,198 +1035,257 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 2:
-        return (
-          <>
-            <View style={s.unitToggleRow}>
-              <TouchableOpacity
-                onPress={() => setUseMetric(false)}
-                style={[s.unitBtn, !useMetric && s.unitBtnActive]}
-              >
-                <Text style={[s.unitBtnText, !useMetric && s.unitBtnTextActive]}>
-                  ft / lbs
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setUseMetric(true)}
-                style={[s.unitBtn, useMetric && s.unitBtnActive]}
-              >
-                <Text style={[s.unitBtnText, useMetric && s.unitBtnTextActive]}>
-                  cm / kg
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {useMetric ? (
-              <NumericInput
-                value={heightCm}
-                onChangeText={setHeightCm}
-                placeholder="178"
-                unit="cm"
-                label="Height"
-              />
-            ) : (
-              <View style={s.heightRow}>
-                <View style={{ flex: 1 }}>
-                  <NumericInput
-                    value={heightFt}
-                    onChangeText={setHeightFt}
-                    placeholder="5"
-                    unit="ft"
-                    label="Height"
-                  />
-                </View>
-                <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                  <NumericInput
-                    value={heightIn}
-                    onChangeText={setHeightIn}
-                    placeholder="10"
-                    unit="in"
-                    label=" "
-                  />
-                </View>
-              </View>
-            )}
-            <NumericInput
-              value={weight}
-              onChangeText={setWeight}
-              placeholder={useMetric ? "80" : "175"}
-              unit={useMetric ? "kg" : "lbs"}
-              label="Weight"
-            />
-          </>
-        );
-
       case 3:
         return (
           <>
-            <Text style={s.sectionLabel}>Current Vertical</Text>
-            {!vertUnknown && (
-              <NumericInput
-                value={currentVert}
-                onChangeText={setCurrentVert}
-                placeholder="28"
-                unit="inches"
-              />
-            )}
-            <TouchableOpacity
-              onPress={() => {
-                setVertUnknown(!vertUnknown);
-                if (!vertUnknown) setCurrentVert("");
+            <View style={s.unitToggle}>
+              <TouchableOpacity
+                onPress={() => setUseMetric(true)}
+                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
+                  CM
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setUseMetric(false)}
+                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
+                  FT / IN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <RulerSlider
+              min={useMetric ? 120 : 48}
+              max={useMetric ? 220 : 84}
+              step={1}
+              value={heightValue}
+              onChange={setHeightValue}
+              formatValue={(v) => {
+                if (useMetric) return String(v);
+                const ft = Math.floor(v / 12);
+                const inches = v % 12;
+                return `${ft}'${inches}"`;
               }}
-              style={[s.toggleBtn, vertUnknown && s.toggleActive]}
-            >
-              <Text style={[s.toggleText, vertUnknown && s.toggleTextActive]}>
-                I don't know my vertical
-              </Text>
-            </TouchableOpacity>
-            <View style={s.divider} />
-            <Text style={s.sectionLabel}>Goal Vertical</Text>
-            <NumericInput
-              value={goalVert}
-              onChangeText={setGoalVert}
-              placeholder="36"
-              unit="inches"
+              unit={useMetric ? "cm" : "Feet & Inches"}
             />
-            <Text style={s.hint}>
-              Average NBA vertical: 28-34" | Elite: 36-46"
-            </Text>
           </>
         );
 
       case 4:
         return (
           <>
-            <SelectionCard
-              label="Beginner"
-              description="New to jump training or less than 6 months of experience"
-              selected={experience === "beginner"}
-              onPress={() => setExperience("beginner")}
-            />
-            <SelectionCard
-              label="Intermediate"
-              description="6 months to 2 years of structured training"
-              selected={experience === "intermediate"}
-              onPress={() => setExperience("intermediate")}
-            />
-            <SelectionCard
-              label="Advanced"
-              description="2+ years of dedicated vertical jump training"
-              selected={experience === "advanced"}
-              onPress={() => setExperience("advanced")}
+            <View style={s.unitToggle}>
+              <TouchableOpacity
+                onPress={() => setUseMetric(true)}
+                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
+                  KG
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setUseMetric(false)}
+                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
+                  LBS
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <RulerSlider
+              min={useMetric ? 40 : 80}
+              max={useMetric ? 150 : 330}
+              step={1}
+              value={weightValue}
+              onChange={setWeightValue}
+              formatValue={(v) => String(v)}
+              unit={useMetric ? "Kilograms" : "Pounds"}
             />
           </>
         );
 
       case 5:
         return (
-          <>
-            <Text style={s.sectionLabel}>Training Days Per Week</Text>
-            <View style={s.daysRow}>
-              {[3, 4, 5, 6].map((d) => (
-                <TouchableOpacity
-                  key={d}
-                  onPress={() => setTrainingDays(d)}
-                  style={[s.dayBtn, trainingDays === d && s.dayBtnActive]}
-                >
-                  <Text style={[s.dayNum, trainingDays === d && s.dayNumActive]}>
-                    {d}
-                  </Text>
-                  <Text style={[s.dayLabel, trainingDays === d && s.dayLabelActive]}>
-                    days
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={s.divider} />
-            <Text style={s.sectionLabel}>Sport</Text>
-            <View style={s.sportGrid}>
-              {SPORT_OPTIONS.map((sp) => (
-                <TouchableOpacity
-                  key={sp}
-                  onPress={() => setSport(sp)}
-                  style={[s.sportChip, sport === sp && s.sportChipActive]}
-                >
-                  <Text style={[s.sportChipText, sport === sp && s.sportChipTextActive]}>
-                    {sp}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </>
+          <View style={s.selectGrid}>
+            <SelectionCard
+              label="Beginner"
+              description="New to jump training or structured workouts. Less than 6 months of experience."
+              selected={experience === "beginner"}
+              onPress={() => setExperience("beginner")}
+              icon={<BeginnerIcon color={experience === "beginner" ? colors.apex : colors.ink3} />}
+            />
+            <SelectionCard
+              label="Intermediate"
+              description="Consistent training for 6+ months. Familiar with plyometrics and lifting."
+              selected={experience === "intermediate"}
+              onPress={() => setExperience("intermediate")}
+              icon={<IntermediateIcon color={experience === "intermediate" ? colors.apex : colors.ink3} />}
+            />
+            <SelectionCard
+              label="Advanced"
+              description="2+ years of structured jump and strength training. Competitive athlete."
+              selected={experience === "advanced"}
+              onPress={() => setExperience("advanced")}
+              icon={<AdvancedIcon color={experience === "advanced" ? colors.apex : colors.ink3} />}
+            />
+          </View>
         );
 
       case 6:
         return (
+          <View style={s.twoColGrid}>
+            {SPORT_OPTIONS.map((sp) => {
+              const IconComp = SPORT_ICONS[sp];
+              const isSelected = sport === sp;
+              return (
+                <View key={sp} style={s.twoColItem}>
+                  <SelectionCard
+                    label={sp}
+                    selected={isSelected}
+                    onPress={() => setSport(sp)}
+                    icon={IconComp ? <IconComp color={isSelected ? colors.apex : colors.ink3} /> : undefined}
+                    iconSize="sm"
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 7:
+        return (
           <>
-            <Text style={s.sectionLabel}>Equipment</Text>
-            <ChipSelect
-              options={EQUIPMENT_OPTIONS}
-              selected={equipment}
-              onToggle={toggleEquipment}
-            />
-            <View style={{ marginTop: spacing.lg }}>
-              <Text style={s.sectionLabel}>Injuries / Limitations</Text>
+            <View style={s.unitToggle}>
               <TouchableOpacity
-                onPress={() => {
-                  setNoInjuries(!noInjuries);
-                  if (!noInjuries) setInjuryNotes("");
-                }}
-                style={[s.toggleBtn, noInjuries && s.toggleActive]}
+                onPress={() => setUseMetric(true)}
+                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
               >
-                <Text style={[s.toggleText, noInjuries && s.toggleTextActive]}>
-                  No injuries
+                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
+                  CM
                 </Text>
               </TouchableOpacity>
-              {!noInjuries && (
-                <TextInput
-                  style={[s.textInput, { marginTop: spacing.sm }]}
-                  value={injuryNotes}
-                  onChangeText={setInjuryNotes}
-                  placeholder="Describe any injuries or limitations..."
-                  placeholderTextColor={colors.ink3}
-                  multiline
-                />
-              )}
+              <TouchableOpacity
+                onPress={() => setUseMetric(false)}
+                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
+                  IN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {!vertUnknown && (
+              <RulerSlider
+                min={useMetric ? 20 : 8}
+                max={useMetric ? 120 : 48}
+                step={1}
+                value={currentVert}
+                onChange={setCurrentVert}
+                formatValue={(v) => String(v)}
+                unit={useMetric ? "cm" : "Current Vertical"}
+                unitLabel="Current Vertical"
+              />
+            )}
+            <TouchableOpacity
+              onPress={() => setVertUnknown(!vertUnknown)}
+              style={s.notSureLink}
+            >
+              <Text style={s.notSureLinkText}>I'm not sure</Text>
+            </TouchableOpacity>
+          </>
+        );
+
+      case 8:
+        return (
+          <>
+            <View style={s.unitToggle}>
+              <TouchableOpacity
+                onPress={() => setUseMetric(true)}
+                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
+                  CM
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setUseMetric(false)}
+                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
+                  IN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {!goalSkipped && (
+              <RulerSlider
+                min={vertUnknown ? (useMetric ? 40 : 16) : currentVert}
+                max={useMetric ? 150 : 60}
+                step={1}
+                value={goalVert}
+                onChange={setGoalVert}
+                formatValue={(v) => String(v)}
+                unit={useMetric ? "cm" : "Target Vertical"}
+                unitLabel="Target Vertical"
+              />
+            )}
+            <TouchableOpacity
+              onPress={() => setGoalSkipped(!goalSkipped)}
+              style={s.notSureLink}
+            >
+              <Text style={s.notSureLinkText}>I'll decide later</Text>
+            </TouchableOpacity>
+          </>
+        );
+
+      case 9:
+        return (
+          <View style={s.twoColGrid}>
+            {EQUIPMENT_OPTIONS.map((eq) => {
+              const IconComp = EQUIPMENT_ICONS[eq.value];
+              const isSelected = equipment.includes(eq.value);
+              return (
+                <View key={eq.value} style={s.twoColItem}>
+                  <SelectionCard
+                    label={eq.label}
+                    description={EQUIPMENT_DESCS[eq.value]}
+                    selected={isSelected}
+                    onPress={() => toggleEquipment(eq.value)}
+                    icon={IconComp ? <IconComp color={isSelected ? colors.apex : colors.ink3} /> : undefined}
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 10:
+        return (
+          <>
+            <Text style={s.sectionLabel}>COMMON ISSUES</Text>
+            <ChipSelect
+              options={INJURY_CHIPS}
+              selected={injuries}
+              onToggle={toggleInjury}
+            />
+            <Text style={[s.sectionLabel, { marginTop: 22 }]}>NOTES (OPTIONAL)</Text>
+            <TextInput
+              style={s.textArea}
+              value={injuryNotes}
+              onChangeText={setInjuryNotes}
+              placeholder="e.g. Had ACL surgery in 2024..."
+              placeholderTextColor={colors.borderDark}
+              multiline
+            />
+            <View style={s.infoBanner}>
+              <View style={s.infoBannerIcon}>
+                <ShieldIcon color={colors.signal} />
+              </View>
+              <Text style={s.infoBannerText}>
+                The AI will never program exercises that conflict with your injuries. It's not a doctor — consult one for active issues.
+              </Text>
             </View>
           </>
         );
@@ -725,23 +1296,45 @@ export default function OnboardingScreen() {
   };
 
   const stepTitles: Record<number, { title: string; subtitle?: string }> = {
-    1: { title: "When were you born?", subtitle: "Scroll to select your birthday." },
-    2: { title: "Height & Weight" },
+    1: {
+      title: "What is your gender?",
+      subtitle: "The AI adjusts baseline strength metrics and training benchmarks accordingly.",
+    },
+    2: {
+      title: "Date of birth",
+      subtitle: "The AI adjusts exercise selection, intensity, and recovery based on your age.",
+    },
     3: {
-      title: "Your vertical jump",
-      subtitle: "Where you are now and where you want to be.",
+      title: "How tall are you?",
+      subtitle: "The AI uses your height to calibrate jump measurement from video.",
     },
     4: {
-      title: "Experience level",
-      subtitle: "This helps us calibrate your program intensity.",
+      title: "What's your weight?",
+      subtitle: "The AI uses this to scale training loads and estimate force output.",
     },
     5: {
-      title: "Schedule & Sport",
-      subtitle: "We'll design your program around your life.",
+      title: "Training experience?",
+      subtitle: "The AI sets intensity and exercise complexity based on where you are.",
     },
     6: {
-      title: "Equipment & Injuries",
-      subtitle: "We'll only prescribe exercises you can do safely.",
+      title: "What's your sport?",
+      subtitle: "The AI tailors your program to movement patterns specific to your sport.",
+    },
+    7: {
+      title: "Current jump height?",
+      subtitle: "Not sure? Skip for now — the AI will measure it from your first recording.",
+    },
+    8: {
+      title: "Set your goal",
+      subtitle: "The AI designs your program to close this gap as fast as safely possible.",
+    },
+    9: {
+      title: "What do you have?",
+      subtitle: "The AI only programs exercises your equipment supports.",
+    },
+    10: {
+      title: "Anything the AI should know?",
+      subtitle: "The AI will avoid risky exercises and progress you safely.",
     },
   };
 
@@ -756,8 +1349,10 @@ export default function OnboardingScreen() {
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
         onBack={step > 1 ? handleBack : undefined}
-        nextLabel={step === TOTAL_STEPS - 1 ? "Generate My Program" : "Next"}
+        onSkip={step === 7 || step === 10 ? handleSkip : undefined}
+        nextLabel={step === TOTAL_STEPS ? "Build My Program" : "Continue"}
         nextDisabled={!canProceed()}
+        fillContent={step === 3 || step === 4 || step === 7 || step === 8}
       >
         {stepContent()}
       </StepContainer>
@@ -826,17 +1421,38 @@ const s = StyleSheet.create({
   ctaBtn: {
     width: "100%",
     paddingVertical: 16,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: colors.apex,
     alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "rgba(240,78,0,1)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  ctaText: {
+  ctaBtnText: {
     fontFamily: fonts.display,
     fontSize: 16,
     fontWeight: "800",
     letterSpacing: 0.5,
     color: colors.white,
     textTransform: "uppercase",
+  },
+  ctaSecondary: {
+    width: "100%",
+    paddingVertical: 14,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ctaSecondaryText: {
+    fontFamily: fonts.display700,
+    fontSize: 15,
+    color: colors.ink,
   },
   textLink: {
     fontFamily: fonts.body,
@@ -1084,7 +1700,19 @@ const s = StyleSheet.create({
     lineHeight: 19,
   },
 
-  // ─── Birthday picker ───
+  // ─── Form steps ───
+  selectGrid: {
+    gap: 10,
+    marginBottom: 12,
+  },
+  twoColGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  twoColItem: {
+    width: "48%",
+  },
   pickerRow: {
     flexDirection: "row",
     justifyContent: "center",
@@ -1104,186 +1732,193 @@ const s = StyleSheet.create({
   },
 
   // ─── Unit toggle ───
-  unitToggleRow: {
+  unitToggle: {
     flexDirection: "row",
-    marginBottom: spacing.lg,
-    gap: spacing.sm,
+    backgroundColor: colors.surface2,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 12,
+    overflow: "hidden",
+    alignSelf: "center",
+    marginBottom: 20,
   },
-  unitBtn: {
-    flex: 1,
+  unitToggleBtn: {
     paddingVertical: 10,
-    borderRadius: radii.full,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    paddingHorizontal: 28,
+  },
+  unitToggleBtnActive: {
     backgroundColor: colors.surface,
-    alignItems: "center",
+    borderRadius: 10,
+    margin: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 1,
   },
-  unitBtnActive: {
-    borderColor: colors.apex,
-    backgroundColor: colors.apexLight,
-  },
-  unitBtnText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.ink3,
-  },
-  unitBtnTextActive: {
-    color: colors.apex,
-    fontFamily: fonts.bodySemiBold,
-  },
-
-  // ─── Inputs ───
-  textInput: {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    paddingHorizontal: spacing.md,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 18,
-    color: colors.ink,
-  },
-  heightRow: {
-    flexDirection: "row",
-  },
-  hint: {
-    fontFamily: fonts.body,
+  unitToggleBtnText: {
+    fontFamily: fonts.display700,
     fontSize: 13,
     color: colors.ink3,
-    marginTop: spacing.sm,
   },
+  unitToggleBtnTextActive: {
+    color: colors.ink,
+  },
+
+  // ─── Not sure link ───
+  notSureLink: {
+    marginTop: "auto",
+    marginBottom: 8,
+    padding: 8,
+    alignSelf: "center",
+  },
+  notSureLinkText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink3,
+    textDecorationLine: "underline",
+    textDecorationColor: colors.border,
+  },
+
+  // ─── Section label ───
   sectionLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.ink2,
-    marginBottom: spacing.sm,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: spacing.lg,
-  },
-
-  // ─── Toggle ───
-  toggleBtn: {
-    marginTop: spacing.md,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: radii.full,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignSelf: "flex-start",
-  },
-  toggleActive: {
-    borderColor: colors.apex,
-    backgroundColor: colors.apexLight,
-  },
-  toggleText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
-    color: colors.ink2,
-  },
-  toggleTextActive: {
-    color: colors.apex,
-    fontFamily: fonts.bodySemiBold,
-  },
-
-  // ─── Training days ───
-  daysRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  dayBtn: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    paddingVertical: 20,
-    alignItems: "center",
-  },
-  dayBtnActive: {
-    borderColor: colors.apex,
-    backgroundColor: colors.apexLight,
-  },
-  dayNum: {
     fontFamily: fonts.data,
-    fontSize: 32,
-    color: colors.ink,
-  },
-  dayNumActive: {
-    color: colors.apex,
-  },
-  dayLabel: {
-    fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 4,
     color: colors.ink3,
-    marginTop: 2,
-  },
-  dayLabelActive: {
-    color: colors.apex,
+    marginBottom: 10,
   },
 
-  // ─── Sport grid ───
-  sportGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  sportChip: {
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: radii.full,
+  // ─── Textarea ───
+  textArea: {
+    width: "100%",
+    padding: 14,
+    paddingHorizontal: 16,
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  sportChipActive: {
-    borderColor: colors.apex,
-    backgroundColor: colors.apexLight,
-  },
-  sportChipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: colors.ink2,
-  },
-  sportChipTextActive: {
-    color: colors.apex,
-    fontFamily: fonts.bodySemiBold,
+    borderRadius: 14,
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink,
+    minHeight: 100,
+    lineHeight: 22,
+    textAlignVertical: "top",
   },
 
-  // ─── Loading ───
-  loadingContainer: {
+  // ─── Info banner ───
+  infoBanner: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "flex-start",
+    backgroundColor: colors.signalLight,
+    borderWidth: 1,
+    borderColor: "rgba(45,91,255,0.1)",
+    borderRadius: 14,
+    padding: 14,
+    paddingHorizontal: 16,
+    marginTop: 16,
+  },
+  infoBannerIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: "rgba(45,91,255,0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  infoBannerText: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink2,
+    lineHeight: 19,
+    flex: 1,
+  },
+
+  // ─── Generating screen ───
+  genContainer: {
     flex: 1,
     backgroundColor: colors.bg,
-    justifyContent: "center",
+  },
+  genContent: {
+    flex: 1,
     alignItems: "center",
-    paddingHorizontal: spacing.lg,
-  },
-  loadingLogoWrap: {
-    width: 60,
-    height: 60,
     justifyContent: "center",
+    paddingHorizontal: 30,
+  },
+  genRing: {
+    width: 128,
+    height: 128,
+    position: "relative",
+    marginBottom: 36,
     alignItems: "center",
+    justifyContent: "center",
   },
-  loadingTriangle: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 25,
-    borderRightWidth: 25,
-    borderBottomWidth: 44,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderBottomColor: colors.apex,
+  genRingCenter: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    marginTop: -14,
+    marginLeft: -14,
   },
-  loadingMsg: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 16,
-    color: colors.ink2,
-    marginTop: spacing.lg,
+  genTitle: {
+    fontFamily: fonts.display,
+    fontSize: 22,
+    fontWeight: "800",
+    color: colors.ink,
+    marginBottom: 8,
     textAlign: "center",
+  },
+  genSub: {
+    fontFamily: fonts.body,
+    fontSize: 13.5,
+    color: colors.ink3,
+    lineHeight: 21,
+    textAlign: "center",
+    maxWidth: 260,
+  },
+  genSteps: {
+    marginTop: 40,
+    gap: 16,
+    width: "100%",
+    maxWidth: 260,
+  },
+  genStep: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  genStepDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  genStepDone: {
+    backgroundColor: colors.gainLight,
+  },
+  genStepActive: {
+    backgroundColor: colors.apexLight,
+  },
+  genStepPending: {
+    backgroundColor: colors.surface2,
+  },
+  genStepPendingNum: {
+    fontFamily: fonts.data,
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.ink3,
+  },
+  genStepText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  genStepTextPending: {
+    color: colors.ink3,
   },
   errorWrap: {
     marginTop: spacing.xl,
@@ -1306,5 +1941,168 @@ const s = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 16,
     color: colors.white,
+  },
+
+  // ─── Program Ready screen ───
+  readyContainer: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  readyScrollContent: {
+    flex: 1,
+    padding: 20,
+    paddingTop: 12,
+  },
+  readyHeader: {
+    alignItems: "center",
+    marginBottom: 24,
+    marginTop: 12,
+  },
+  readyCheckCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.gainLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  readyTitle: {
+    fontFamily: fonts.display,
+    fontSize: 24,
+    fontWeight: "800",
+    color: colors.ink,
+    marginBottom: 4,
+  },
+  readySub: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink3,
+  },
+  readyCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 18,
+    padding: 22,
+    marginBottom: 14,
+  },
+  readyCardTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 14,
+  },
+  readyCardTitle: {
+    fontFamily: fonts.display,
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.ink,
+    marginTop: 4,
+  },
+  readyStatGrid: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 16,
+  },
+  readyStat: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 12,
+    backgroundColor: colors.surface2,
+    borderRadius: 12,
+  },
+  readyStatVal: {
+    fontFamily: fonts.displayBold,
+    fontSize: 24,
+    color: colors.ink,
+  },
+  readyStatLabel: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 2,
+    color: colors.ink3,
+    marginTop: 2,
+  },
+  journeyCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 18,
+    padding: 20,
+    paddingHorizontal: 22,
+    marginBottom: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+  },
+  journeyVal: {
+    alignItems: "center",
+  },
+  journeyNum: {
+    fontFamily: fonts.displayBold,
+    fontSize: 30,
+    lineHeight: 30,
+  },
+  journeyLabel: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 2,
+    color: colors.ink3,
+    marginTop: 4,
+  },
+  journeyTrack: {
+    flex: 1,
+    alignItems: "center",
+    gap: 6,
+  },
+  journeyBar: {
+    width: "100%",
+    height: 6,
+    backgroundColor: colors.surface2,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  journeyBarFill: {
+    height: "100%",
+    width: "0%",
+    borderRadius: 8,
+  },
+  readyNote: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 16,
+    paddingHorizontal: 18,
+    borderLeftWidth: 3,
+    borderLeftColor: "rgba(45,91,255,0.35)",
+    flexDirection: "row",
+    gap: 14,
+    alignItems: "flex-start",
+    marginBottom: 14,
+  },
+  readyNoteIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: colors.signalLight,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  readyNoteText: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink2,
+    lineHeight: 19,
+    flex: 1,
+  },
+  readyCtas: {
+    paddingTop: 16,
+    paddingBottom: 44,
+    gap: 10,
   },
 });

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>VertAI — Profile Builder (Redesigned)</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800&family=Barlow+Condensed:wght@400;500;600;700;800;900&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#F5F3EE;--surface:#FFFFFF;--surface-2:#EDEAE4;--surface-3:#E5E1DA;
+  --border:#DDD8D0;--border-dark:#C4BEB4;
+  --ink:#111110;--ink-2:#3D3B37;--ink-3:#8A8680;
+  --apex:#F04E00;--apex-soft:#FF6A26;--apex-light:#FFF2ED;--apex-bg:rgba(240,78,0,0.06);
+  --signal:#2D5BFF;--signal-light:#EEF2FF;
+  --gain:#0DA760;--gain-light:#EDFAF3;
+  --f-display:'Exo 2',sans-serif;--f-data:'Barlow Condensed',sans-serif;--f-body:'Manrope',sans-serif;
+}
+body {
+  background:#E0DCD5;font-family:var(--f-body);font-size:15px;line-height:1.7;color:var(--ink);
+  display:flex;justify-content:center;align-items:flex-start;min-height:100vh;
+  padding:48px 24px;gap:32px;flex-wrap:wrap;
+}
+.phone-frame {
+  width:393px;height:852px;background:var(--bg);border-radius:50px;overflow:hidden;position:relative;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.5),0 0 0 1.5px #B8B2A8,0 1px 2px rgba(0,0,0,0.06),0 8px 24px rgba(0,0,0,0.08),0 24px 64px rgba(0,0,0,0.1);
+  display:flex;flex-direction:column;flex-shrink:0;
+}
+.phone-frame::before {
+  content:'';position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  width:126px;height:36px;background:#111;border-radius:20px;z-index:50;
+}
+.screen-label {
+  position:absolute;top:-34px;left:50%;transform:translateX(-50%);
+  font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:3px;
+  text-transform:uppercase;color:#999;white-space:nowrap;
+}
+.status-bar {height:58px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 8px;flex-shrink:0;z-index:10}
+.status-time{font-family:var(--f-display);font-size:15px;font-weight:700;color:var(--ink)}
+.status-icons{display:flex;gap:5px;align-items:center}
+.status-icons span{font-size:12px;color:var(--ink-2)}
+.step-bar{height:3px;background:var(--surface-2);margin:0 24px;border-radius:3px;overflow:hidden}
+.step-fill{height:100%;background:linear-gradient(90deg,var(--apex),var(--apex-soft));border-radius:3px}
+.step-header{display:flex;align-items:center;justify-content:space-between;padding:10px 24px 0;flex-shrink:0}
+.step-back{width:38px;height:38px;border-radius:50%;background:var(--surface);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink-2)}
+.step-num{font-family:var(--f-data);font-size:12px;font-weight:700;letter-spacing:3px;color:var(--ink-3)}
+.step-skip{font-family:var(--f-display);font-size:13px;font-weight:600;color:var(--ink-3);background:none;border:none;cursor:pointer}
+.spacer-38{width:38px}
+.screen-body{flex:1;display:flex;flex-direction:column;padding:20px 24px 0;overflow:hidden}
+.screen-title{font-family:var(--f-display);font-size:26px;font-weight:900;letter-spacing:-0.5px;color:var(--ink);line-height:1.15;margin-bottom:4px}
+.screen-sub{font-family:var(--f-body);font-size:13px;color:var(--ink-3);line-height:1.6;margin-bottom:20px}
+.screen-bottom{padding:16px 24px 44px;flex-shrink:0}
+.btn-cta{width:100%;padding:16px;border-radius:16px;border:none;cursor:pointer;text-align:center;background:var(--apex);color:#fff;font-family:var(--f-display);font-size:16px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;box-shadow:0 2px 8px rgba(240,78,0,0.2),0 1px 2px rgba(240,78,0,0.15)}
+.btn-cta-secondary{width:100%;padding:14px;border-radius:16px;background:var(--surface);color:var(--ink);font-family:var(--f-display);font-size:15px;font-weight:700;border:1.5px solid var(--border);cursor:pointer;text-align:center}
+
+/* PICKER */
+.picker-row{flex:1;display:flex;align-items:center;justify-content:center;gap:0}
+.picker-col{display:flex;flex-direction:column;align-items:center;flex:1}
+.picker-col-label{font-family:var(--f-data);font-size:10px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:var(--ink-3);margin-bottom:14px}
+.picker{display:flex;flex-direction:column;align-items:center;position:relative}
+.picker-item{font-family:var(--f-display);font-weight:700;text-align:center;line-height:1;padding:9px 0}
+.picker-item.far{font-size:22px;color:var(--border);opacity:0.5}
+.picker-item.near{font-size:30px;color:var(--ink-3);opacity:0.55}
+.picker-item.selected{font-size:44px;font-weight:900;color:var(--ink);opacity:1}
+.picker-band{position:absolute;top:50%;left:-20px;right:-20px;height:54px;transform:translateY(-50%);background:var(--surface);border-radius:14px;border:1.5px solid var(--border);z-index:-1;box-shadow:0 1px 4px rgba(0,0,0,0.04)}
+.picker-divider{width:1px;height:120px;background:var(--border);margin:24px 0 0}
+
+/* RULER */
+.ruler-area{flex:1;display:flex;align-items:center;justify-content:center;position:relative;padding:10px 0}
+.ruler-wrap{position:absolute;left:0;top:50%;transform:translateY(-50%);width:72px;height:300px}
+.ruler-track{position:absolute;right:0;top:0;bottom:0;width:48px;display:flex;flex-direction:column;justify-content:space-between}
+.ruler-tick{height:1.5px;border-radius:1px}
+.ruler-tick.major{background:var(--border-dark);width:48px}
+.ruler-tick.minor{background:var(--border);width:28px;margin-left:20px}
+.ruler-tick.micro{background:var(--border);width:14px;margin-left:34px;opacity:0.5}
+.ruler-wrap::before,.ruler-wrap::after{content:'';position:absolute;left:0;right:0;height:80px;z-index:2;pointer-events:none}
+.ruler-wrap::before{top:0;background:linear-gradient(to bottom,var(--bg),transparent)}
+.ruler-wrap::after{bottom:0;background:linear-gradient(to top,var(--bg),transparent)}
+.ruler-pointer{position:absolute;left:48px;width:28px;top:50%;transform:translateY(-50%);height:3px;background:var(--apex);border-radius:2px;z-index:3}
+.ruler-pointer::after{content:'';position:absolute;right:-5px;top:-3.5px;width:10px;height:10px;border-radius:50%;background:var(--apex)}
+.ruler-labels{position:absolute;left:2px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-between;padding:6px 0}
+.ruler-labels span{font-family:var(--f-data);font-size:10px;font-weight:700;letter-spacing:1px}
+.ruler-labels .rl-dim{color:var(--border)}
+.ruler-labels .rl-mid{color:var(--border-dark)}
+.ruler-labels .rl-focus{color:var(--ink-3)}
+.ruler-value-area{display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:4}
+.ruler-value{font-family:var(--f-display);font-size:80px;font-weight:900;color:var(--ink);line-height:1}
+.ruler-value .rv-unit{font-size:38px;font-weight:700;color:var(--ink-3)}
+.ruler-value-unit{font-family:var(--f-data);font-size:14px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:var(--ink-3);margin-top:8px}
+.unit-toggle{display:flex;background:var(--surface-2);border:1.5px solid var(--border);border-radius:12px;overflow:hidden;align-self:center;margin-bottom:20px}
+.unit-toggle-btn{padding:10px 28px;font-family:var(--f-display);font-size:13px;font-weight:700;color:var(--ink-3);background:none;border:none;cursor:pointer}
+.unit-toggle-btn.active{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,0.06);border-radius:10px;margin:2px}
+.not-sure-link{font-family:var(--f-body);font-size:14px;font-weight:500;color:var(--ink-3);background:none;border:none;cursor:pointer;padding:8px 16px;margin-top:auto;margin-bottom:8px;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:3px}
+
+/* SELECT CARDS */
+.select-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.select-grid.two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.select-grid.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.select-card{background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:16px 18px;cursor:pointer;position:relative;overflow:hidden}
+.select-card.selected{border-color:var(--apex);background:var(--apex-light);box-shadow:0 0 0 1px var(--apex),0 2px 8px rgba(240,78,0,0.08)}
+.select-card.selected::after{content:'';position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;background:var(--apex);background-image:url("data:image/svg+xml,%3Csvg width='10' height='8' viewBox='0 0 10 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 4L3.5 6.5L9 1' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:10px}
+.select-card::before{content:'';position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;border:2px solid var(--border);background:var(--surface)}
+.select-card.selected::before{display:none}
+.select-card-title{font-family:var(--f-display);font-size:15px;font-weight:700;color:var(--ink);margin-bottom:3px}
+.select-card-desc{font-family:var(--f-body);font-size:11.5px;color:var(--ink-3);line-height:1.55}
+.select-card.compact{padding:14px 14px;text-align:center}
+.select-card.compact .select-card-title{font-size:13px}
+.select-card.compact::before,.select-card.compact::after{display:none}
+.select-card.compact.selected{border-width:2px}
+
+/* ICONS */
+.card-icon{width:44px;height:44px;border-radius:12px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;margin-bottom:10px;color:var(--ink-3)}
+.select-card.selected .card-icon{background:rgba(240,78,0,0.1);color:var(--apex)}
+.card-icon svg{width:22px;height:22px}
+.card-icon-sm{width:36px;height:36px;border-radius:10px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;margin:0 auto 8px;color:var(--ink-3)}
+.select-card.selected .card-icon-sm{background:rgba(240,78,0,0.1);color:var(--apex)}
+.card-icon-sm svg{width:18px;height:18px}
+.card-icon-lg{width:56px;height:56px;border-radius:16px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;margin-bottom:12px;color:var(--ink-3)}
+.select-card.selected .card-icon-lg{background:rgba(240,78,0,0.1);color:var(--apex)}
+.card-icon-lg svg{width:26px;height:26px}
+
+/* CHIPS */
+.chip-grid{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{padding:10px 18px;border-radius:50px;background:var(--surface);border:1.5px solid var(--border);font-family:var(--f-display);font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.chip.selected{background:var(--apex);border-color:var(--apex);color:#fff;box-shadow:0 2px 8px rgba(240,78,0,0.2)}
+
+/* DAYS */
+.day-select-row{display:flex;gap:8px;justify-content:center;margin-bottom:24px}
+.day-circle{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0;font-family:var(--f-display);font-size:15px;font-weight:700;color:var(--ink-3);cursor:pointer;background:var(--surface)}
+.day-circle.selected{background:var(--apex);border-color:var(--apex);color:#fff;box-shadow:0 2px 8px rgba(240,78,0,0.2)}
+.day-circle-label{font-family:var(--f-data);font-size:7px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.65;margin-bottom:-1px}
+
+/* TEXTAREA */
+.textarea-field{width:100%;padding:14px 16px;background:var(--surface);border:1.5px solid var(--border);border-radius:14px;font-family:var(--f-body);font-size:14px;color:var(--ink);outline:none;resize:none;min-height:100px;line-height:1.6}
+.textarea-field:focus{border-color:var(--apex);box-shadow:0 0 0 3px rgba(240,78,0,0.06)}
+.textarea-field::placeholder{color:var(--border-dark)}
+
+/* INFO BANNER */
+.info-banner{display:flex;gap:12px;align-items:flex-start;background:var(--signal-light);border:1px solid rgba(45,91,255,0.1);border-radius:14px;padding:14px 16px;margin-top:16px}
+.info-banner-icon{width:30px;height:30px;border-radius:10px;background:rgba(45,91,255,0.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--signal)}
+.info-banner-text{font-family:var(--f-body);font-size:12px;color:var(--ink-2);line-height:1.6}
+
+/* TAGS */
+.tag{display:inline-flex;align-items:center;padding:4px 12px;font-family:var(--f-data);font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border-radius:20px}
+.tag-apex{background:var(--apex-light);color:var(--apex);border:1px solid rgba(240,78,0,0.15)}
+.eyebrow{font-family:var(--f-data);font-size:10px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:var(--ink-3)}
+.section-label{font-family:var(--f-data);font-size:10px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:var(--ink-3);margin-bottom:10px}
+
+/* GOAL */
+.goal-visual{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0 4px;padding:20px 0;background:var(--surface);border:1.5px solid var(--border);border-radius:18px}
+.goal-val{text-align:center}
+.goal-val-num{font-family:var(--f-display);font-size:38px;font-weight:900;line-height:1}
+.goal-val-label{font-family:var(--f-data);font-size:9px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--ink-3);margin-top:4px}
+.goal-arrow{display:flex;flex-direction:column;align-items:center;gap:6px}
+.goal-arrow-line{width:36px;height:2px;background:var(--border-dark);position:relative}
+.goal-arrow-line::after{content:'';position:absolute;right:-3px;top:-4px;border:5px solid transparent;border-left-color:var(--border-dark)}
+.goal-gain-badge{font-family:var(--f-data);font-size:12px;font-weight:800;letter-spacing:1px;color:var(--gain);background:var(--gain-light);padding:3px 12px;border-radius:16px}
+
+/* GENERATING */
+.gen-content{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 30px;text-align:center}
+.gen-ring{width:128px;height:128px;position:relative;margin-bottom:36px}
+.gen-ring svg{width:128px;height:128px;animation:spin 2.5s linear infinite}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.gen-ring-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+.gen-title{font-family:var(--f-display);font-size:22px;font-weight:800;color:var(--ink);margin-bottom:8px}
+.gen-sub{font-family:var(--f-body);font-size:13.5px;color:var(--ink-3);line-height:1.6;max-width:260px}
+.gen-steps{margin-top:40px;display:flex;flex-direction:column;gap:16px;width:100%;max-width:260px}
+.gen-step{display:flex;align-items:center;gap:14px}
+.gen-step-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700}
+.gen-step-dot.done{background:var(--gain-light);color:var(--gain)}
+.gen-step-dot.active{background:var(--apex-light);color:var(--apex);animation:pulse 1.8s ease infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(240,78,0,0.15)}50%{box-shadow:0 0 0 8px rgba(240,78,0,0)}}
+.gen-step-dot.pending{background:var(--surface-2);color:var(--ink-3);font-family:var(--f-data);font-weight:700}
+.gen-step-text{font-family:var(--f-display);font-size:14px;font-weight:600;color:var(--ink)}
+.gen-step-text.pending{color:var(--ink-3)}
+
+/* PROGRAM READY */
+.ready-card{background:var(--surface);border:1.5px solid var(--border);border-radius:18px;padding:22px;margin-bottom:14px}
+.ready-stat-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:16px}
+.ready-stat{text-align:center;padding:12px 0;background:var(--surface-2);border-radius:12px}
+.ready-stat-val{font-family:var(--f-display);font-size:24px;font-weight:900;color:var(--ink)}
+.ready-stat-label{font-family:var(--f-data);font-size:9px;font-weight:700;letter-spacing:2px;color:var(--ink-3);text-transform:uppercase;margin-top:2px}
+.ready-journey{background:var(--surface);border:1.5px solid var(--border);border-radius:18px;padding:20px 22px;margin-bottom:14px;display:flex;align-items:center;gap:16px}
+.journey-val{text-align:center}
+.journey-num{font-family:var(--f-display);font-size:30px;font-weight:900;line-height:1}
+.journey-label{font-family:var(--f-data);font-size:9px;font-weight:700;letter-spacing:2px;color:var(--ink-3);text-transform:uppercase;margin-top:4px}
+.journey-track{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+.journey-bar{width:100%;height:6px;background:var(--surface-2);border-radius:8px;overflow:hidden}
+.journey-bar-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--apex),var(--apex-soft));border-radius:8px}
+.ready-note{background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:16px 18px;border-left:3px solid rgba(45,91,255,0.35);display:flex;gap:14px;align-items:flex-start;margin-bottom:14px}
+</style>
+</head>
+<body>
+
+<!-- 1 — GENDER -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">1 — Gender</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:10%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 1 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">What is your gender?</div>
+    <div class="screen-sub">The AI adjusts baseline strength metrics and training benchmarks accordingly.</div>
+    <div class="select-grid" style="flex:1;justify-content:center">
+      <div class="select-card selected">
+        <div class="card-icon-lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="8" x2="12" y2="20"/><line x1="12" y1="17" x2="8" y2="13"/><line x1="12" y1="17" x2="16" y2="13"/></svg></div>
+        <div class="select-card-title">Male</div>
+        <div class="select-card-desc">Baseline metrics calibrated for male physiology.</div>
+      </div>
+      <div class="select-card">
+        <div class="card-icon-lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="8" x2="12" y2="20"/><line x1="9" y1="14" x2="15" y2="14"/></svg></div>
+        <div class="select-card-title">Female</div>
+        <div class="select-card-desc">Baseline metrics calibrated for female physiology.</div>
+      </div>
+      <div class="select-card">
+        <div class="card-icon-lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="8"/><line x1="12" y1="16" x2="12" y2="22"/><line x1="6" y1="6" x2="9" y2="9"/><line x1="15" y1="15" x2="18" y2="18"/></svg></div>
+        <div class="select-card-title">Other</div>
+        <div class="select-card-desc">Metrics will be determined from your performance data.</div>
+      </div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 2 — DATE OF BIRTH -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">2 — Date of Birth</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:20%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 2 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">Date of birth</div>
+    <div class="screen-sub">The AI adjusts exercise selection, intensity, and recovery based on your age.</div>
+    <div class="picker-row">
+      <div class="picker-col">
+        <div class="picker-col-label">Month</div>
+        <div class="picker" style="position:relative"><div class="picker-band"></div>
+          <div class="picker-item far">Apr</div><div class="picker-item near">May</div>
+          <div class="picker-item selected">Jun</div>
+          <div class="picker-item near">Jul</div><div class="picker-item far">Aug</div>
+        </div>
+      </div>
+      <div class="picker-divider"></div>
+      <div class="picker-col">
+        <div class="picker-col-label">Day</div>
+        <div class="picker" style="position:relative"><div class="picker-band"></div>
+          <div class="picker-item far">12</div><div class="picker-item near">13</div>
+          <div class="picker-item selected">14</div>
+          <div class="picker-item near">15</div><div class="picker-item far">16</div>
+        </div>
+      </div>
+      <div class="picker-divider"></div>
+      <div class="picker-col">
+        <div class="picker-col-label">Year</div>
+        <div class="picker" style="position:relative"><div class="picker-band"></div>
+          <div class="picker-item far">2005</div><div class="picker-item near">2006</div>
+          <div class="picker-item selected">2007</div>
+          <div class="picker-item near">2008</div><div class="picker-item far">2009</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 3 — HEIGHT -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">3 — Height</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:30%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 3 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">How tall are you?</div>
+    <div class="screen-sub">The AI uses your height to calibrate jump measurement from video.</div>
+    <div class="unit-toggle"><button class="unit-toggle-btn">CM</button><button class="unit-toggle-btn active">FT / IN</button></div>
+    <div class="ruler-area">
+      <div class="ruler-wrap">
+        <div class="ruler-track"><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div></div>
+        <div class="ruler-labels"><span class="rl-dim">5'8</span><span class="rl-dim">5'10</span><span class="rl-mid">6'0</span><span class="rl-focus">6'1</span><span class="rl-mid">6'2</span><span class="rl-dim">6'4</span></div>
+        <div class="ruler-pointer"></div>
+      </div>
+      <div class="ruler-value-area"><div class="ruler-value">6'1"</div><div class="ruler-value-unit">Feet & Inches</div></div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 4 — WEIGHT -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">4 — Weight</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:40%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 4 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">What's your weight?</div>
+    <div class="screen-sub">The AI uses this to scale training loads and estimate force output.</div>
+    <div class="unit-toggle"><button class="unit-toggle-btn">KG</button><button class="unit-toggle-btn active">LBS</button></div>
+    <div class="ruler-area">
+      <div class="ruler-wrap">
+        <div class="ruler-track"><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div></div>
+        <div class="ruler-labels"><span class="rl-dim">150</span><span class="rl-dim">160</span><span class="rl-mid">170</span><span class="rl-focus">175</span><span class="rl-mid">180</span><span class="rl-dim">190</span></div>
+        <div class="ruler-pointer"></div>
+      </div>
+      <div class="ruler-value-area"><div class="ruler-value">175</div><div class="ruler-value-unit">Pounds</div></div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 5 — EXPERIENCE -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">5 — Experience</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:50%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 5 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">Training experience?</div>
+    <div class="screen-sub">The AI sets intensity and exercise complexity based on where you are.</div>
+    <div class="select-grid" style="flex:1;justify-content:center">
+      <div class="select-card">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4-2 8-6 8-12a8 8 0 0 0-16 0c0 6 4 10 8 12z"/><circle cx="12" cy="10" r="3"/></svg></div>
+        <div class="select-card-title">Beginner</div>
+        <div class="select-card-desc">New to jump training or structured workouts. Less than 6 months of experience.</div>
+      </div>
+      <div class="select-card selected">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+        <div class="select-card-title">Intermediate</div>
+        <div class="select-card-desc">Consistent training for 6+ months. Familiar with plyometrics and lifting.</div>
+      </div>
+      <div class="select-card">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></div>
+        <div class="select-card-title">Advanced</div>
+        <div class="select-card-desc">2+ years of structured jump and strength training. Competitive athlete.</div>
+      </div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 6 — SPORT -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">6 — Sport</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:60%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 6 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">What's your sport?</div>
+    <div class="screen-sub">The AI tailors your program to movement patterns specific to your sport.</div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center">
+      <div class="select-grid two-col">
+        <div class="select-card compact selected"><div class="card-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M4.93 4.93l14.14 14.14"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/><path d="M12 2a15.3 15.3 0 0 0-4 10 15.3 15.3 0 0 0 4 10"/></svg></div><div class="select-card-title">Basketball</div></div>
+        <div class="select-card compact"><div class="card-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a8 8 0 0 0 0 10"/><path d="M12 12a8 8 0 0 1 8-2"/><path d="M12 12a8 8 0 0 0-8-2"/></svg></div><div class="select-card-title">Volleyball</div></div>
+        <div class="select-card compact"><div class="card-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="4" r="2"/><path d="M13 7l-3 5h6l-4 7"/><path d="M6 12l-3 5"/><path d="M19 17l2 3"/></svg></div><div class="select-card-title">Track & Field</div></div>
+        <div class="select-card compact"><div class="card-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="10" ry="7"/><path d="M7 12h10"/><path d="M12 5v14"/></svg></div><div class="select-card-title">Football</div></div>
+        <div class="select-card compact"><div class="card-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2l3 7h-6l3-7z"/><path d="M5 9l5 4-2 7H5z"/><path d="M19 9l-5 4 2 7h3z"/></svg></div><div class="select-card-title">Soccer</div></div>
+        <div class="select-card compact"><div class="card-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg></div><div class="select-card-title">General Fitness</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 7 — CURRENT VERTICAL -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">7 — Current Vertical</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:70%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 7 OF 10</div><button class="step-skip">Skip</button></div>
+  <div class="screen-body">
+    <div class="screen-title">Current jump height?</div>
+    <div class="screen-sub">Not sure? Skip for now — the AI will measure it from your first recording.</div>
+    <div class="unit-toggle"><button class="unit-toggle-btn">CM</button><button class="unit-toggle-btn active">IN</button></div>
+    <div class="ruler-area">
+      <div class="ruler-wrap">
+        <div class="ruler-track"><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div></div>
+        <div class="ruler-labels"><span class="rl-dim">18</span><span class="rl-dim">22</span><span class="rl-mid">26</span><span class="rl-focus">28</span><span class="rl-mid">30</span><span class="rl-dim">34</span></div>
+        <div class="ruler-pointer"></div>
+      </div>
+      <div class="ruler-value-area"><div class="ruler-value">28<span class="rv-unit">in</span></div><div class="ruler-value-unit">Current Vertical</div></div>
+    </div>
+    <button class="not-sure-link">I'm not sure</button>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 8 — GOAL -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">8 — Goal</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:80%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 8 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">Set your goal</div>
+    <div class="screen-sub">The AI designs your program to close this gap as fast as safely possible.</div>
+    <div class="unit-toggle"><button class="unit-toggle-btn">CM</button><button class="unit-toggle-btn active">IN</button></div>
+    <div class="goal-visual">
+      <div class="goal-val"><div class="goal-val-num" style="color:var(--ink-3)">28"</div><div class="goal-val-label">Now</div></div>
+      <div class="goal-arrow"><div class="goal-gain-badge">+10"</div><div class="goal-arrow-line"></div></div>
+      <div class="goal-val"><div class="goal-val-num" style="color:var(--ink)">38"</div><div class="goal-val-label">Goal</div></div>
+    </div>
+    <div class="ruler-area">
+      <div class="ruler-wrap">
+        <div class="ruler-track"><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div><div class="ruler-tick micro"></div><div class="ruler-tick minor"></div><div class="ruler-tick micro"></div><div class="ruler-tick major"></div></div>
+        <div class="ruler-labels"><span class="rl-dim">30</span><span class="rl-dim">34</span><span class="rl-mid">36</span><span class="rl-focus">38</span><span class="rl-mid">40</span><span class="rl-dim">44</span></div>
+        <div class="ruler-pointer"></div>
+      </div>
+      <div class="ruler-value-area"><div class="ruler-value">38<span class="rv-unit">in</span></div><div class="ruler-value-unit">Target Vertical</div></div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+<!-- 10 — EQUIPMENT -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">9 — Equipment</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:90%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 9 OF 10</div><div class="spacer-38"></div></div>
+  <div class="screen-body">
+    <div class="screen-title">What do you have?</div>
+    <div class="screen-sub">The AI only programs exercises your equipment supports.</div>
+    <div class="select-grid two-col">
+      <div class="select-card selected"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="10" width="4" height="4" rx="1"/><rect x="18" y="10" width="4" height="4" rx="1"/><line x1="6" y1="12" x2="18" y2="12"/><rect x="7" y="8" width="3" height="8" rx="1"/><rect x="14" y="8" width="3" height="8" rx="1"/></svg></div><div class="select-card-title">Barbell & Rack</div><div class="select-card-desc">Squat rack, plates</div></div>
+      <div class="select-card selected"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3"/><circle cx="16" cy="16" r="3"/><line x1="8" y1="13" x2="8" y2="6"/><line x1="16" y1="13" x2="16" y2="6"/><path d="M6 6h4"/><path d="M14 6h4"/></svg></div><div class="select-card-title">Dumbbells</div><div class="select-card-desc">Adjustable or fixed</div></div>
+      <div class="select-card selected"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><path d="M8 8V6"/><path d="M16 8V6"/></svg></div><div class="select-card-title">Plyo Box</div><div class="select-card-desc">12"–30" box</div></div>
+      <div class="select-card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c2-4 4-14 8-14s6 10 8 14"/><line x1="4" y1="20" x2="20" y2="20"/></svg></div><div class="select-card-title">Bands</div><div class="select-card-desc">Resistance bands</div></div>
+      <div class="select-card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a5 5 0 0 1 5 5v2a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8a5 5 0 0 1 5-5z"/><line x1="12" y1="13" x2="12" y2="21"/></svg></div><div class="select-card-title">Kettlebells</div><div class="select-card-desc">Any weight</div></div>
+      <div class="select-card selected"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="6" x2="12" y2="18"/></svg></div><div class="select-card-title">Open Space</div><div class="select-card-desc">Court or field</div></div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Continue</button></div>
+</div>
+
+<!-- 11 — INJURIES -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">10 — Injuries</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div class="step-bar"><div class="step-fill" style="width:100%"></div></div>
+  <div class="step-header"><div class="step-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></div><div class="step-num">STEP 10 OF 10</div><button class="step-skip">Skip</button></div>
+  <div class="screen-body" style="overflow-y:auto">
+    <div class="screen-title">Anything the AI should know?</div>
+    <div class="screen-sub">The AI will avoid risky exercises and progress you safely.</div>
+    <div class="section-label">Common Issues</div>
+    <div class="chip-grid" style="margin-bottom:22px"><div class="chip selected">Knee pain</div><div class="chip">Ankle sprains</div><div class="chip">Lower back</div><div class="chip">Shin splints</div><div class="chip">Achilles</div><div class="chip">Hip tightness</div><div class="chip">Shoulder</div><div class="chip">None</div></div>
+    <div class="section-label">Notes (Optional)</div>
+    <textarea class="textarea-field" placeholder="e.g. Had ACL surgery in 2024...">Had ACL surgery on left knee in 2024, fully recovered but cautious with deep landings.</textarea>
+    <div class="info-banner">
+      <div class="info-banner-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <div class="info-banner-text">The AI will never program exercises that conflict with your injuries. It's not a doctor — consult one for active issues.</div>
+    </div>
+  </div>
+  <div class="screen-bottom"><button class="btn-cta">Build My Program</button></div>
+</div>
+
+<!-- 12 — AI GENERATING -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">11 — AI Generating</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div style="flex:1;display:flex;flex-direction:column">
+    <div class="gen-content">
+      <div class="gen-ring"><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="56" fill="none" stroke="var(--surface-2)" stroke-width="5"/><circle cx="64" cy="64" r="56" fill="none" stroke="var(--apex)" stroke-width="5" stroke-linecap="round" stroke-dasharray="88 264" transform="rotate(-90 64 64)"/></svg><div class="gen-ring-center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--apex)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div></div>
+      <div class="gen-title">Building your program...</div>
+      <div class="gen-sub">Designing an 8-week plan personalized to your goals and abilities.</div>
+      <div class="gen-steps">
+        <div class="gen-step"><div class="gen-step-dot done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div><div class="gen-step-text">Analyzing your profile</div></div>
+        <div class="gen-step"><div class="gen-step-dot done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div><div class="gen-step-text">Setting periodization</div></div>
+        <div class="gen-step"><div class="gen-step-dot active"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div><div class="gen-step-text">Programming exercises</div></div>
+        <div class="gen-step"><div class="gen-step-dot pending">4</div><div class="gen-step-text pending">Calibrating load & volume</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 13 — PROGRAM READY -->
+<div class="phone-frame" style="position:relative">
+  <div class="screen-label">12 — Program Ready</div>
+  <div class="status-bar"><div class="status-time">9:41</div><div class="status-icons"><span>●●●●○</span><span style="font-family:var(--f-data);font-size:11px;font-weight:700;letter-spacing:1px">5G</span><span>🔋</span></div></div>
+  <div style="flex:1;display:flex;flex-direction:column;padding:20px 20px 0;overflow-y:auto">
+    <div style="text-align:center;margin-bottom:24px;margin-top:12px">
+      <div style="width:56px;height:56px;border-radius:50%;background:var(--gain-light);display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--gain)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <div style="font-family:var(--f-display);font-size:24px;font-weight:800;color:var(--ink);margin-bottom:4px">Your program is ready</div>
+      <div style="font-family:var(--f-body);font-size:13px;color:var(--ink-3)">Built by AI, personalized for you</div>
+    </div>
+    <div class="ready-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px"><div><div class="eyebrow" style="margin-bottom:4px">Your Program</div><div style="font-family:var(--f-display);font-size:20px;font-weight:800;color:var(--ink)">Explosive Vertical</div></div><span class="tag tag-apex">AI Generated</span></div>
+      <div class="ready-stat-grid">
+        <div class="ready-stat"><div class="ready-stat-val">8</div><div class="ready-stat-label">Weeks</div></div>
+        <div class="ready-stat"><div class="ready-stat-val">5</div><div class="ready-stat-label">Days/wk</div></div>
+        <div class="ready-stat"><div class="ready-stat-val">~35</div><div class="ready-stat-label">Min/day</div></div>
+      </div>
+    </div>
+    <div class="ready-journey">
+      <div class="journey-val"><div class="journey-num" style="color:var(--ink-3)">28"</div><div class="journey-label">Start</div></div>
+      <div class="journey-track"><div class="journey-bar"><div class="journey-bar-fill"></div></div></div>
+      <div class="journey-val"><div class="journey-num" style="color:var(--ink)">38"</div><div class="journey-label">Goal</div></div>
+    </div>
+    <div class="ready-note">
+      <div style="width:30px;height:30px;border-radius:10px;background:var(--signal-light);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--signal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <div style="font-family:var(--f-body);font-size:12px;color:var(--ink-2);line-height:1.6"><strong style="color:var(--ink)">Knee caution noted.</strong> The AI avoided deep landing drills. Box height progresses gradually. Your program adapts as you record jumps.</div>
+    </div>
+    <div style="flex:1"></div>
+    <div style="padding:16px 0 44px;display:flex;flex-direction:column;gap:10px">
+      <button class="btn-cta" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Start Day 1</button>
+      <button class="btn-cta-secondary">View Full Program</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,6 +1,6 @@
 import React from "react";
 import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
-import { colors, fonts, spacing, radii } from "../../constants/theme";
+import { colors, fonts, spacing } from "../../constants/theme";
 
 interface ChipSelectProps {
   options: { value: string; label: string }[];
@@ -22,6 +22,7 @@ export default function ChipSelect({
             key={opt.value}
             onPress={() => onToggle(opt.value)}
             style={[styles.chip, active && styles.chipActive]}
+            activeOpacity={0.7}
           >
             <Text style={[styles.chipText, active && styles.chipTextActive]}>
               {opt.label}
@@ -37,27 +38,32 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing.sm,
+    gap: 8,
+    marginBottom: 12,
   },
   chip: {
     paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: radii.full,
+    paddingHorizontal: 18,
+    borderRadius: 50,
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
   },
   chipActive: {
+    backgroundColor: colors.apex,
     borderColor: colors.apex,
-    backgroundColor: colors.apexLight,
+    shadowColor: "rgba(240,78,0,1)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
   },
   chipText: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 14,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 13,
     color: colors.ink2,
   },
   chipTextActive: {
-    color: colors.apex,
-    fontFamily: fonts.bodySemiBold,
+    color: colors.white,
   },
 });

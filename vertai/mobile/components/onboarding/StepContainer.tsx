@@ -8,7 +8,9 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
-import { colors, fonts, spacing, radii } from "../../constants/theme";
+import { LinearGradient } from "expo-linear-gradient";
+import { colors, fonts, spacing } from "../../constants/theme";
+import Svg, { Polyline } from "react-native-svg";
 
 interface StepContainerProps {
   title: string;
@@ -16,10 +18,13 @@ interface StepContainerProps {
   children: React.ReactNode;
   onNext: () => void;
   onBack?: () => void;
+  onSkip?: () => void;
   nextLabel?: string;
   nextDisabled?: boolean;
   step: number;
   totalSteps: number;
+  /** When true, children fill remaining space via flex instead of being inside a ScrollView */
+  fillContent?: boolean;
 }
 
 export default function StepContainer({
@@ -28,11 +33,27 @@ export default function StepContainer({
   children,
   onNext,
   onBack,
-  nextLabel = "Next",
+  onSkip,
+  nextLabel = "Continue",
   nextDisabled = false,
   step,
   totalSteps,
+  fillContent = false,
 }: StepContainerProps) {
+  const progress = ((step) / totalSteps) * 100;
+
+  const bodyContent = (
+    <>
+      <Text style={styles.title}>{title}</Text>
+      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+      {fillContent ? (
+        <View style={styles.contentFill}>{children}</View>
+      ) : (
+        <View style={styles.content}>{children}</View>
+      )}
+    </>
+  );
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -40,41 +61,64 @@ export default function StepContainer({
     >
       {/* Progress bar */}
       <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            { width: `${((step + 1) / totalSteps) * 100}%` },
-          ]}
+        <LinearGradient
+          colors={[colors.apex, "#FF6A26"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.progressFill, { width: `${progress}%` }]}
         />
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.title}>{title}</Text>
-        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-
-        <View style={styles.content}>{children}</View>
-      </ScrollView>
-
-      {/* Navigation */}
-      <View style={styles.nav}>
+      {/* Step header */}
+      <View style={styles.stepHeader}>
         {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-            <Text style={styles.backText}>Back</Text>
+          <TouchableOpacity onPress={onBack} style={styles.backCircle}>
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+              <Polyline
+                points="15 18 9 12 15 6"
+                stroke={colors.ink2}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
           </TouchableOpacity>
         ) : (
-          <View />
+          <View style={styles.spacer38} />
         )}
+        <Text style={styles.stepNum}>
+          STEP {step} OF {totalSteps}
+        </Text>
+        {onSkip ? (
+          <TouchableOpacity onPress={onSkip}>
+            <Text style={styles.skipText}>Skip</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.spacer38} />
+        )}
+      </View>
 
+      {fillContent ? (
+        <View style={styles.bodyFill}>{bodyContent}</View>
+      ) : (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {bodyContent}
+        </ScrollView>
+      )}
+
+      {/* Bottom CTA */}
+      <View style={styles.bottomArea}>
         <TouchableOpacity
           onPress={onNext}
           disabled={nextDisabled}
-          style={[styles.nextBtn, nextDisabled && styles.nextDisabled]}
+          style={[styles.ctaBtn, nextDisabled && styles.ctaDisabled]}
+          activeOpacity={0.85}
         >
-          <Text style={styles.nextText}>{nextLabel}</Text>
+          <Text style={styles.ctaText}>{nextLabel}</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -87,66 +131,109 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   progressTrack: {
-    height: 4,
-    backgroundColor: colors.border,
+    height: 3,
+    backgroundColor: colors.surface2,
+    marginHorizontal: 24,
+    borderRadius: 3,
+    overflow: "hidden",
   },
   progressFill: {
-    height: 4,
-    backgroundColor: colors.apex,
-    borderRadius: 2,
+    height: 3,
+    borderRadius: 3,
+  },
+  stepHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 24,
+    paddingTop: 10,
+  },
+  backCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepNum: {
+    fontFamily: fonts.data,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 3,
+    color: colors.ink3,
+  },
+  skipText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 13,
+    color: colors.ink3,
+  },
+  spacer38: {
+    width: 38,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    padding: spacing.lg,
-    paddingTop: 40,
+    padding: 24,
+    paddingTop: 20,
+  },
+  bodyFill: {
+    flex: 1,
+    padding: 24,
+    paddingTop: 20,
   },
   title: {
-    fontFamily: fonts.display,
-    fontSize: 28,
+    fontFamily: fonts.displayBold,
+    fontSize: 26,
+    letterSpacing: -0.5,
     color: colors.ink,
-    marginBottom: spacing.sm,
+    lineHeight: 30,
+    marginBottom: 4,
   },
   subtitle: {
     fontFamily: fonts.body,
-    fontSize: 15,
+    fontSize: 13,
     color: colors.ink3,
-    marginBottom: spacing.lg,
-    lineHeight: 22,
+    lineHeight: 21,
+    marginBottom: 20,
   },
   content: {
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
-  nav: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 36,
-    paddingTop: spacing.md,
+  contentFill: {
+    flex: 1,
+    marginTop: spacing.sm,
   },
-  backBtn: {
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
+  bottomArea: {
+    paddingHorizontal: 24,
+    paddingBottom: 44,
+    paddingTop: 16,
   },
-  backText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 16,
-    color: colors.ink3,
-  },
-  nextBtn: {
+  ctaBtn: {
+    width: "100%",
+    paddingVertical: 16,
+    borderRadius: 16,
     backgroundColor: colors.apex,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: radii.full,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "rgba(240,78,0,1)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  nextDisabled: {
+  ctaDisabled: {
     opacity: 0.4,
   },
-  nextText: {
-    fontFamily: fonts.bodySemiBold,
+  ctaText: {
+    fontFamily: fonts.display,
     fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: 0.5,
     color: colors.white,
+    textTransform: "uppercase",
   },
 });
