@@ -20,6 +20,7 @@ export const colors = {
 export const fonts = {
   display: 'Exo2_800ExtraBold',
   displayBold: 'Exo2_900Black',
+  display700: 'Exo2_700Bold',
   displaySemiBold: 'Exo2_600SemiBold',
   displayMedium: 'Exo2_500Medium',
   data: 'BarlowCondensed_700Bold',

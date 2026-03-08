@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   // Chart
   chartCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 20 },
   chartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  chartTitle: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: colors.ink },
+  chartTitle: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink },
   tagNeutral: { backgroundColor: colors.surface2, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1, borderColor: colors.border },
   tagNeutralText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 3, textTransform: 'uppercase', color: colors.ink3 },
   chartArea: { flexDirection: 'row', height: 180 },
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   milestoneIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   milestoneIconText: { fontSize: 16 },
   milestoneContent: { flex: 1 },
-  milestoneTitle: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+  milestoneTitle: { fontFamily: fonts.display700, fontSize: 14, color: colors.ink },
   milestoneDate: { fontSize: 12, color: colors.ink3, marginTop: 2 },
   milestoneTag: { borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 },
   milestoneTagText: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase' },

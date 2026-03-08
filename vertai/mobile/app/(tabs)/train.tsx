@@ -53,11 +53,11 @@ function WeekSelector() {
   );
 }
 
-type ExerciseRowProps = { name: string; desc: string; sets: string };
+type ExerciseRowProps = { name: string; desc: string; sets: string; isLast?: boolean };
 
-function ExerciseRow({ name, desc, sets }: ExerciseRowProps) {
+function ExerciseRow({ name, desc, sets, isLast }: ExerciseRowProps) {
   return (
-    <View style={styles.exerciseRow}>
+    <View style={[styles.exerciseRow, isLast && { borderBottomWidth: 0 }]}>
       <View style={{ flex: 1 }}>
         <Text style={styles.exerciseRowName}>{name}</Text>
         <Text style={styles.exerciseRowDesc}>{desc}</Text>
@@ -88,7 +88,7 @@ function WorkoutBlock({ title, tag, exercises }: WorkoutBlockProps) {
       )}
       <View style={styles.workoutBlockBody}>
         {exercises.map((ex, i) => (
-          <ExerciseRow key={i} {...ex} />
+          <ExerciseRow key={i} {...ex} isLast={i === exercises.length - 1} />
         ))}
       </View>
     </View>
@@ -160,13 +160,14 @@ function MonthGrid() {
       {weeks.map((week, wi) => (
         <View key={wi} style={styles.monthRow}>
           {week.map((cell, ci) => (
-            <View key={ci} style={[
-              styles.monthCell,
-              cell.status === 'today' && styles.monthCellToday,
-              cell.status === 'done' && styles.monthCellDone,
-              cell.status === 'rest' && styles.monthCellRest,
-              cell.status === 'train' && styles.monthCellTrain,
-            ]}>
+            <View key={ci} style={styles.monthCell}>
+              <View style={[
+                styles.monthCellInner,
+                cell.status === 'today' && styles.monthCellInnerToday,
+                cell.status === 'done' && styles.monthCellInnerDone,
+                cell.status === 'rest' && styles.monthCellInnerRest,
+                cell.status === 'train' && styles.monthCellInnerTrain,
+              ]} />
               <Text style={[
                 styles.monthCellText,
                 cell.status === 'dim' && { color: colors.borderDark },
@@ -190,7 +191,7 @@ const styles = StyleSheet.create({
   // Program Header
   programHeader: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 20 },
   programWeek: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 6 },
-  programName: { fontFamily: fonts.displaySemiBold, fontSize: 22, color: colors.ink, marginBottom: 14 },
+  programName: { fontFamily: fonts.display700, fontSize: 22, color: colors.ink, marginBottom: 14 },
   progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   eyebrow: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3 },
   progressPct: { fontFamily: fonts.data, fontSize: 12, color: colors.apex },
@@ -199,7 +200,7 @@ const styles = StyleSheet.create({
 
   // Calendar Toggle
   calHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
-  calMonth: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: colors.ink },
+  calMonth: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink },
 
   // Day Selector
   daySelector: { marginBottom: 20 },
@@ -218,7 +219,7 @@ const styles = StyleSheet.create({
   // Workout Block
   workoutBlock: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, marginBottom: 12, overflow: 'hidden' },
   workoutBlockHeader: { paddingVertical: 14, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.border },
-  workoutBlockTitle: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: colors.ink },
+  workoutBlockTitle: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink },
   tagApex: { backgroundColor: colors.apexLight, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1, borderColor: 'rgba(255,75,0,0.2)' },
   tagApexText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 3, textTransform: 'uppercase', color: colors.apex },
   workoutBlockBody: { paddingHorizontal: 18, paddingVertical: 4 },
@@ -230,19 +231,20 @@ const styles = StyleSheet.create({
   exerciseRowSets: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 2, color: colors.ink3 },
 
   // Sticky CTA
-  stickyCta: { paddingHorizontal: 20, paddingVertical: 12, paddingBottom: 0 },
-  startSessionBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
+  stickyCta: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingVertical: 12, paddingBottom: 0, backgroundColor: colors.bg },
+  startSessionBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   startSessionText: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: '#fff' },
 
   // Month Grid
-  monthGridWrap: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 14, marginBottom: 20 },
+  monthGridWrap: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 12, marginBottom: 20 },
   monthDayHeaders: { flexDirection: 'row', marginBottom: 8 },
   monthDayHeader: { flex: 1, textAlign: 'center', fontFamily: fonts.data, fontSize: 10, letterSpacing: 1, color: colors.ink3 },
   monthRow: { flexDirection: 'row', gap: 4, marginBottom: 4 },
-  monthCell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 100 },
-  monthCellText: { fontFamily: fonts.displaySemiBold, fontSize: 13, color: colors.ink },
-  monthCellToday: { backgroundColor: colors.apex },
-  monthCellDone: { borderWidth: 2, borderColor: '#7DCBA8' },
-  monthCellRest: { borderWidth: 1.5, borderColor: colors.border, borderStyle: 'dashed' },
-  monthCellTrain: { borderWidth: 1.5, borderColor: colors.border },
+  monthCell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  monthCellInner: { position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderRadius: 100 },
+  monthCellInnerToday: { backgroundColor: colors.apex },
+  monthCellInnerDone: { borderWidth: 2, borderColor: '#7DCBA8' },
+  monthCellInnerRest: { borderWidth: 1.5, borderColor: colors.border, borderStyle: 'dashed' },
+  monthCellInnerTrain: { borderWidth: 1.5, borderColor: colors.border },
+  monthCellText: { fontFamily: fonts.display700, fontSize: 13, color: colors.ink, zIndex: 1 },
 });

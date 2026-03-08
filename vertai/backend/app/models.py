@@ -49,6 +49,14 @@ class Recommendation(BaseModel):
     description: str
 
 
+class ProgramDelta(BaseModel):
+    action: str  # modify | add | remove
+    exercise_id: str
+    new_sets: Optional[int] = None
+    new_reps: Optional[int] = None
+    rationale: Optional[str] = None
+
+
 class CoachingOutput(BaseModel):
     id: str
     session_id: str
@@ -56,7 +64,7 @@ class CoachingOutput(BaseModel):
     form_score: float
     analysis: list[AnalysisItem]
     recommendations: list[Recommendation]
-    program_deltas: Optional[list] = None
+    program_deltas: Optional[list[ProgramDelta]] = None
     nudge_text: Optional[str] = None
     model_used: Optional[str] = None
     prompt_version: Optional[str] = None
@@ -133,6 +141,26 @@ class ProgressData(BaseModel):
     total_gain: float
     jump_history: list[dict]
     milestones: list[Milestone]
+
+
+# --- Onboarding ---
+class OnboardingRequest(BaseModel):
+    name: str = "Athlete"
+    age: int
+    height_inches: float
+    weight_lbs: float
+    current_vertical_inches: Optional[float] = None
+    vertical_goal_inches: float
+    experience_level: str  # beginner | intermediate | advanced
+    training_days_per_week: int  # 3-6
+    equipment: list[str]
+    injury_notes: Optional[str] = None
+    sport: str
+
+
+class OnboardingResponse(BaseModel):
+    user_id: str
+    program_id: str
 
 
 # --- Upload response ---

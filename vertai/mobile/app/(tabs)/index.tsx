@@ -55,15 +55,9 @@ function HeroGrid() {
   const router = useRouter();
   return (
     <View style={styles.heroGrid}>
-      <Pressable style={styles.heroLeft} onPress={() => router.push('/coach')}>
+      <Pressable style={({ pressed }) => [styles.heroLeft, pressed && { transform: [{ scale: 0.98 }] }]} onPress={() => router.push('/coach')}>
         <View style={styles.heroLeftTop}>
           <Text style={styles.eyebrow}>Current Vertical</Text>
-          <View style={styles.heroMeasureLink}>
-            <Text style={styles.heroMeasureText}>Measure</Text>
-            <Svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke={colors.borderDark} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points="9 18 15 12 9 6" />
-            </Svg>
-          </View>
         </View>
         <View style={styles.heroLeftCenter}>
           <Text style={styles.heroNumber}>34"</Text>
@@ -78,6 +72,12 @@ function HeroGrid() {
             <View style={[styles.progressFill, { width: '89%' }]} />
           </View>
         </View>
+        <Pressable style={styles.heroMeasureBtn} onPress={() => router.push('/coach')}>
+          <Text style={styles.heroMeasureBtnText}>Measure</Text>
+          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <Polyline points="9 18 15 12 9 6" />
+          </Svg>
+        </Pressable>
       </Pressable>
       <View style={styles.heroRight}>
         <View style={styles.streakRow}>
@@ -85,7 +85,7 @@ function HeroGrid() {
           <Text style={styles.streakText}>12 days</Text>
         </View>
         <View style={styles.ringWrap}>
-          <Svg width={70} height={70} viewBox="0 0 108 108" style={{ transform: [{ rotate: '-90deg' }] }}>
+          <Svg width={90} height={90} viewBox="0 0 108 108" style={{ transform: [{ rotate: '-90deg' }] }}>
             <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.surface2} strokeWidth={7} />
             <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.apex} strokeWidth={7} strokeLinecap="round" strokeDasharray={289.03} strokeDashoffset={144.51} />
             <Circle cx={54} cy={54} r={36} fill="none" stroke={colors.surface2} strokeWidth={7} />
@@ -100,7 +100,7 @@ function HeroGrid() {
         <Text style={styles.heroRightMeta}>4 exercises · ~20 min</Text>
         <Pressable style={styles.heroRightBtn}>
           <Text style={styles.heroRightBtnText}>Continue</Text>
-          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
             <Polyline points="9 18 15 12 9 6" />
           </Svg>
         </Pressable>
@@ -227,11 +227,11 @@ const styles = StyleSheet.create({
 
   // Hero Grid
   heroGrid: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  heroLeft: { flex: 1, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16 },
+  heroLeft: { flex: 1, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16, overflow: 'hidden' },
   heroLeftTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 },
   eyebrow: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3 },
-  heroMeasureLink: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  heroMeasureText: { fontFamily: fonts.dataSemiBold, fontSize: 9, letterSpacing: 1, color: colors.borderDark },
+  heroMeasureBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 10 },
+  heroMeasureBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 12, color: colors.ink3 },
   heroLeftCenter: { flex: 1, justifyContent: 'center' },
   heroNumber: { fontFamily: fonts.displayBold, fontSize: 54, color: colors.apex, lineHeight: 58 },
   heroDelta: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#7DCBA8', marginTop: 4 },
@@ -244,21 +244,21 @@ const styles = StyleSheet.create({
   progressFill: { height: '100%', backgroundColor: colors.apex, borderRadius: 8 },
 
   // Hero Right
-  heroRight: { flex: 1, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 14, alignItems: 'center' },
+  heroRight: { flex: 1, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 12, alignItems: 'center' },
   streakRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 },
   streakEmoji: { fontSize: 11 },
   streakText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: colors.apexMid },
-  ringWrap: { width: 70, height: 70, marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
+  ringWrap: { width: 90, height: 90, marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
   ringCenter: { position: 'absolute', alignItems: 'center' },
   ringCenterVal: { fontFamily: fonts.displayBold, fontSize: 18, color: colors.ink },
   ringCenterLabel: { fontFamily: fonts.data, fontSize: 8, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3, marginTop: 2 },
   heroRightName: { fontFamily: fonts.display, fontSize: 13, color: colors.ink, marginBottom: 1, textAlign: 'center' },
   heroRightMeta: { fontFamily: fonts.body, fontSize: 10, color: colors.ink3, marginBottom: 8 },
-  heroRightBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%', paddingVertical: 9, paddingHorizontal: 14, backgroundColor: colors.apex, borderRadius: 10 },
-  heroRightBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 12, color: '#fff' },
+  heroRightBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 'auto' },
+  heroRightBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 12, color: colors.ink3 },
 
   // AI Nudge
-  aiNudge: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16, marginBottom: 14, flexDirection: 'row', gap: 14, alignItems: 'flex-start', borderLeftWidth: 3, borderLeftColor: 'rgba(26,79,255,0.45)' },
+  aiNudge: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 14, flexDirection: 'row', gap: 14, alignItems: 'flex-start', borderLeftWidth: 3, borderLeftColor: 'rgba(26,79,255,0.45)' },
   aiNudgeIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.signalLight, alignItems: 'center', justifyContent: 'center' },
   aiNudgeContent: { flex: 1 },
   aiNudgeLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, color: 'rgba(26,79,255,0.7)', marginBottom: 4 },
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   logCardIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   logCardContent: { flex: 1 },
   logCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 },
-  logCardName: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: colors.ink, lineHeight: 18, flex: 1 },
+  logCardName: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, lineHeight: 18, flex: 1 },
   logCardTimeBadge: { backgroundColor: colors.surface2, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginLeft: 8 },
   logCardTime: { fontFamily: fonts.dataSemiBold, fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: colors.ink3 },
   logCardStat: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.ink, marginBottom: 8 },

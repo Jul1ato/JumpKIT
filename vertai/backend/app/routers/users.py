@@ -1,23 +1,99 @@
+import uuid
+from datetime import datetime, timedelta, date
+
 from fastapi import APIRouter, HTTPException
+
 from app.mock_data import (
     USER, DEMO_USER_ID, SESSIONS, MEASUREMENTS, COACHING,
     PROGRAM, WORKOUT_LOGS, MILESTONES,
 )
-from app.models import DashboardData, ProgressData
-from datetime import datetime, timedelta, date
+from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse
+from app.program_gen import generate_program, ProgramGenError
+from app import store
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+@router.post("/onboard", response_model=OnboardingResponse)
+def onboard_user(req: OnboardingRequest):
+    user_id = str(uuid.uuid4())
+
+    user = {
+        "id": user_id,
+        "email": "",
+        "name": req.name,
+        "height_inches": req.height_inches,
+        "weight_lbs": req.weight_lbs,
+        "age": req.age,
+        "experience_level": req.experience_level,
+        "injury_notes": req.injury_notes or "",
+        "vertical_goal_inches": req.vertical_goal_inches,
+        "created_at": datetime.now().isoformat(),
+    }
+
+    try:
+        program_data = generate_program(req.model_dump())
+    except ProgramGenError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+    program_id = str(uuid.uuid4())
+    program = {
+        "id": program_id,
+        "user_id": user_id,
+        "name": program_data.get("program_name", "Vertical Jump Program"),
+        "total_weeks": 8,
+        "current_week": 1,
+        "exercises_json": {"weeks": program_data.get("weeks", {})},
+        "created_by": "ai",
+        "active": True,
+    }
+
+    store.USERS[user_id] = user
+    store.PROGRAMS[user_id] = program
+
+    return OnboardingResponse(user_id=user_id, program_id=program_id)
+
+
+def _get_user(user_id: str) -> dict:
+    """Look up user from store, falling back to demo data."""
+    if user_id in store.USERS:
+        return store.USERS[user_id]
+    if user_id == DEMO_USER_ID:
+        return USER
+    raise HTTPException(status_code=404, detail="User not found")
+
+
+def _get_program(user_id: str) -> dict:
+    """Look up program from store, falling back to demo data."""
+    if user_id in store.PROGRAMS:
+        return store.PROGRAMS[user_id]
+    if user_id == DEMO_USER_ID:
+        return PROGRAM
+    return {}
+
+
 @router.get("/{user_id}/dashboard", response_model=DashboardData)
 def get_dashboard(user_id: str):
-    if user_id != DEMO_USER_ID:
-        raise HTTPException(status_code=404, detail="User not found")
+    user = _get_user(user_id)
+    program = _get_program(user_id)
 
-    latest_coaching = COACHING["aaaa1111-0000-0000-0000-000000000003"]
+    # For new users, use defaults; for demo user, use mock coaching
+    if user_id == DEMO_USER_ID:
+        latest_coaching = COACHING["aaaa1111-0000-0000-0000-000000000003"]
+        form_grade = latest_coaching["form_grade"]
+        form_score = latest_coaching["form_score"]
+        nudge_text = latest_coaching["nudge_text"]
+        current_vertical = 34.0
+        streak_days = 12
+    else:
+        form_grade = "—"
+        form_score = 0.0
+        nudge_text = "Welcome! Record your first jump to get AI coaching feedback."
+        current_vertical = user.get("current_vertical_inches") or 0.0
+        streak_days = 0
 
     today = date.today()
-    weekday = today.weekday()  # 0=Mon
+    weekday = today.weekday()
     week_calendar = []
     day_labels = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
     for i in range(7):
@@ -29,23 +105,25 @@ def get_dashboard(user_id: str):
             "status": status,
         })
 
-    recent_activity = [
-        {"type": "workout", "title": "Power Day completed", "subtitle": "65 min · High intensity", "time": "2 days ago"},
-        {"type": "analysis", "title": "Jump Analysis: A-", "subtitle": "34\" vertical · 2.4x force", "time": "Yesterday"},
-        {"type": "milestone", "title": "New PR: 34 inches", "subtitle": "Up 2\" from starting measurement", "time": "Yesterday"},
-    ]
+    recent_activity = []
+    if user_id == DEMO_USER_ID:
+        recent_activity = [
+            {"type": "workout", "title": "Power Day completed", "subtitle": "65 min · High intensity", "time": "2 days ago"},
+            {"type": "analysis", "title": "Jump Analysis: A-", "subtitle": "34\" vertical · 2.4x force", "time": "Yesterday"},
+            {"type": "milestone", "title": "New PR: 34 inches", "subtitle": "Up 2\" from starting measurement", "time": "Yesterday"},
+        ]
 
     return DashboardData(
-        user=USER,
-        current_vertical_inches=34.0,
-        vertical_goal_inches=38.0,
-        streak_days=12,
-        form_grade=latest_coaching["form_grade"],
-        form_score=latest_coaching["form_score"],
-        program_name=PROGRAM["name"],
-        program_week=PROGRAM["current_week"],
-        program_day="Day 2",
-        nudge_text=latest_coaching["nudge_text"],
+        user=user,
+        current_vertical_inches=current_vertical,
+        vertical_goal_inches=user.get("vertical_goal_inches", 0.0),
+        streak_days=streak_days,
+        form_grade=form_grade,
+        form_score=form_score,
+        program_name=program.get("name", "No program"),
+        program_week=program.get("current_week", 1),
+        program_day="Day 1",
+        nudge_text=nudge_text,
         week_calendar=week_calendar,
         recent_activity=recent_activity,
     )
@@ -53,26 +131,36 @@ def get_dashboard(user_id: str):
 
 @router.get("/{user_id}/progress", response_model=ProgressData)
 def get_progress(user_id: str):
-    if user_id != DEMO_USER_ID:
-        raise HTTPException(status_code=404, detail="User not found")
+    _get_user(user_id)  # validates user exists
 
-    jump_history = [
-        {"week": 1, "vertical_inches": 32.0, "form_grade": "B-", "date": (datetime.now() - timedelta(days=14)).isoformat()},
-        {"week": 2, "vertical_inches": 33.0, "form_grade": "B", "date": (datetime.now() - timedelta(days=7)).isoformat()},
-        {"week": 3, "vertical_inches": 34.0, "form_grade": "A-", "date": (datetime.now() - timedelta(days=1)).isoformat()},
-    ]
+    if user_id == DEMO_USER_ID:
+        jump_history = [
+            {"week": 1, "vertical_inches": 32.0, "form_grade": "B-", "date": (datetime.now() - timedelta(days=14)).isoformat()},
+            {"week": 2, "vertical_inches": 33.0, "form_grade": "B", "date": (datetime.now() - timedelta(days=7)).isoformat()},
+            {"week": 3, "vertical_inches": 34.0, "form_grade": "A-", "date": (datetime.now() - timedelta(days=1)).isoformat()},
+        ]
+        return ProgressData(
+            personal_best=34.0,
+            starting_measurement=32.0,
+            total_gain=2.0,
+            jump_history=jump_history,
+            milestones=MILESTONES,
+        )
 
+    # New user — no data yet
     return ProgressData(
-        personal_best=34.0,
-        starting_measurement=32.0,
-        total_gain=2.0,
-        jump_history=jump_history,
-        milestones=MILESTONES,
+        personal_best=0.0,
+        starting_measurement=0.0,
+        total_gain=0.0,
+        jump_history=[],
+        milestones=[],
     )
 
 
 @router.get("/{user_id}/program")
 def get_program(user_id: str):
-    if user_id != DEMO_USER_ID:
-        raise HTTPException(status_code=404, detail="User not found")
-    return PROGRAM
+    user = _get_user(user_id)
+    program = _get_program(user_id)
+    if not program:
+        raise HTTPException(status_code=404, detail="No program found")
+    return program

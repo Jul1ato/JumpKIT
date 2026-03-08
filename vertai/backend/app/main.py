@@ -1,6 +1,8 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers import users, sessions, programs, workouts
+from app.config import UPLOAD_DIR
 
 app = FastAPI(
     title="VertAI API",
@@ -20,6 +22,11 @@ app.include_router(users.router)
 app.include_router(sessions.router)
 app.include_router(programs.router)
 app.include_router(workouts.router)
+
+
+@app.on_event("startup")
+def startup():
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 @app.get("/")

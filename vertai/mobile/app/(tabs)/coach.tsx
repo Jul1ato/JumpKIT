@@ -1,12 +1,29 @@
-import { StyleSheet, ScrollView, View, Text, Pressable } from 'react-native';
+import { useState, useEffect } from 'react';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Polygon, Path } from 'react-native-svg';
+import Svg, { Circle, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
+import { uploadVideo, pollSession, getSession, type CoachingOutput, type JumpSession } from '@/services/api';
 
-function GradeRing() {
-  const circumference = 2 * Math.PI * 30; // r=30
-  const score = 0.85; // A- = 85%
-  const offset = circumference * (1 - score);
+// Lazy-load expo-image-picker to avoid crash if native module isn't available
+let ImagePicker: typeof import('expo-image-picker') | null = null;
+try {
+  ImagePicker = require('expo-image-picker');
+} catch {
+  // Native module not available (e.g. Expo Go mismatch)
+}
+
+// Hardcoded demo user — matches mock_data.py
+const DEMO_USER_ID = "11111111-1111-1111-1111-111111111111";
+// Latest demo session for initial load
+const DEMO_SESSION_ID = "aaaa1111-0000-0000-0000-000000000003";
+
+// ---------- Sub-components ----------
+
+function GradeRing({ grade, score }: { grade: string; score: number }) {
+  const circumference = 2 * Math.PI * 30;
+  const pct = Math.min(score, 100) / 100;
+  const offset = circumference * (1 - pct);
   return (
     <View style={styles.gradeRing}>
       <Svg width={72} height={72} viewBox="0 0 72 72" style={{ transform: [{ rotate: '-90deg' }] }}>
@@ -14,19 +31,20 @@ function GradeRing() {
         <Circle cx={36} cy={36} r={30} fill="none" stroke={colors.signal} strokeWidth={5} strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={offset} />
       </Svg>
       <View style={styles.gradeCenter}>
-        <Text style={styles.gradeVal}>A-</Text>
+        <Text style={styles.gradeVal}>{grade}</Text>
         <Text style={styles.gradeLabel}>Form</Text>
       </View>
     </View>
   );
 }
 
-function StatStrip() {
+function StatStrip({ session }: { session: JumpSession | null }) {
+  const m = session?.measurements;
   const stats = [
-    { val: '102°', label: 'Knee', color: colors.apex },
-    { val: '78°', label: 'Takeoff', color: colors.signal },
-    { val: '2.4x', label: 'Force', color: colors.gain },
-    { val: '3', label: 'Jumps', color: colors.ink },
+    { val: m?.knee_angle != null ? `${Math.round(m.knee_angle)}°` : '--', label: 'Knee', color: colors.apex },
+    { val: m?.trunk_lean != null ? `${Math.round(m.trunk_lean)}°` : '--', label: 'Trunk', color: colors.signal },
+    { val: m?.force_multiplier != null ? `${m.force_multiplier.toFixed(1)}x` : '--', label: 'Force', color: colors.gain },
+    { val: m?.vertical_inches != null ? `${Math.round(m.vertical_inches)}"` : '--', label: 'Vert', color: colors.ink },
   ];
   return (
     <View style={styles.statStrip}>
@@ -85,7 +103,92 @@ function FeedbackItem({ num, title, desc }: { num: string; title: string; desc: 
   );
 }
 
+// ---------- Helpers ----------
+
+function statusColor(status: string): string {
+  if (status === 'optimal') return colors.gain;
+  if (status === 'critical') return colors.apex;
+  return colors.signal; // needs_work
+}
+
+// ---------- Main Screen ----------
+
 export default function CoachScreen() {
+  const [session, setSession] = useState<JumpSession | null>(null);
+  const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMsg, setLoadingMsg] = useState('');
+
+  // Load demo session on mount
+  useEffect(() => {
+    getSession(DEMO_SESSION_ID)
+      .then((s) => {
+        setSession(s);
+        setCoaching(s.coaching ?? null);
+      })
+      .catch(() => {
+        // Backend not running — show empty state
+      });
+  }, []);
+
+  const handleAnalyzeJump = async () => {
+    try {
+      if (!ImagePicker) {
+        Alert.alert('Not available', 'Video picker requires a development build. Run: npx expo run:ios');
+        return;
+      }
+
+      // Request camera/video permissions
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission needed', 'Media library access is required to select a jump video.');
+        return;
+      }
+
+      // Open video picker
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        quality: 0.8,
+        videoMaxDuration: 15,
+      });
+
+      if (result.canceled || !result.assets?.[0]) return;
+
+      const videoUri = result.assets[0].uri;
+      setLoading(true);
+      setLoadingMsg('Uploading video...');
+
+      // Upload
+      const { session_id } = await uploadVideo(videoUri, DEMO_USER_ID);
+      setLoadingMsg('Analyzing jump mechanics...');
+
+      // Poll until complete
+      const completed = await pollSession(session_id);
+
+      if (completed.status === 'failed') {
+        Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
+        setLoading(false);
+        return;
+      }
+
+      setSession(completed);
+      setCoaching(completed.coaching ?? null);
+      setLoading(false);
+
+      if (!completed.coaching) {
+        Alert.alert('Partial Results', 'Measurements captured but AI coaching is unavailable right now.');
+      }
+    } catch (err: any) {
+      setLoading(false);
+      Alert.alert('Error', err.message || 'Something went wrong');
+    }
+  };
+
+  const grade = coaching?.form_grade ?? '--';
+  const score = coaching?.form_score ?? 0;
+  const analysis = coaching?.analysis ?? [];
+  const recommendations = coaching?.recommendations ?? [];
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -93,56 +196,104 @@ export default function CoachScreen() {
         <View style={styles.headerTop}>
           <View style={styles.titleArea}>
             <Text style={styles.screenTitle}>AI Coach</Text>
-            <Text style={styles.subtitle}>Last analyzed: Today, 8:14 AM</Text>
+            <Text style={styles.subtitle}>
+              {session?.recorded_at
+                ? `Last analyzed: ${new Date(session.recorded_at).toLocaleDateString()}`
+                : 'No analysis yet'}
+            </Text>
           </View>
-          <GradeRing />
+          <GradeRing grade={grade} score={score} />
         </View>
 
-        <StatStrip />
+        <StatStrip session={session} />
 
         {/* Action Buttons */}
         <View style={styles.actionRow}>
-          <Pressable style={styles.analyzeBtn}>
-            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <Circle cx={12} cy={12} r={10} />
-              <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
-            </Svg>
-            <Text style={styles.analyzeBtnText}>Analyze Jump</Text>
+          <Pressable style={styles.analyzeBtn} onPress={handleAnalyzeJump} disabled={loading}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx={12} cy={12} r={10} />
+                <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
+              </Svg>
+            )}
+            <Text style={styles.analyzeBtnText}>{loading ? loadingMsg : 'Analyze Jump'}</Text>
           </Pressable>
           <Pressable style={styles.historyBtn}>
             <Text style={styles.historyBtnText}>View History</Text>
           </Pressable>
         </View>
 
-        {/* Analysis */}
-        <Text style={styles.sectionLabel}>Latest Analysis</Text>
-        <InsightCard
-          label="TAKEOFF MECHANICS"
-          labelColor={colors.signal}
-          borderColor={colors.signal}
-          text="Your knee angle at takeoff is 102° — the optimal range is 85-95°. You're extending too early, which bleeds power before you leave the ground. Focus on staying loaded longer through the penultimate step."
-          metrics={[
-            { val: '102°', label: 'Current', color: colors.apex },
-            { val: '85-95°', label: 'Optimal', color: colors.gain },
-            { val: '+2-3"', label: 'Potential', color: colors.signal },
-          ]}
-        />
-        <InsightCard
-          label="ARM SWING"
-          labelColor={colors.gain}
-          borderColor={colors.gain}
-          text="Your arm swing timing is within optimal range. Peak arm velocity occurs 40ms before takeoff — this is correct. No changes needed here."
-          tagText="Optimal"
-        />
+        {/* Loading state */}
+        {loading && (
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="large" color={colors.signal} />
+            <Text style={styles.loadingText}>{loadingMsg}</Text>
+            <Text style={styles.loadingSubtext}>This usually takes 10-20 seconds</Text>
+          </View>
+        )}
+
+        {/* Analysis — driven by real coaching data */}
+        {!loading && analysis.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>Latest Analysis</Text>
+            {analysis.map((item, i) => (
+              <InsightCard
+                key={i}
+                label={item.category.toUpperCase()}
+                labelColor={statusColor(item.status)}
+                borderColor={statusColor(item.status)}
+                text={item.narrative}
+                metrics={
+                  item.status !== 'optimal'
+                    ? [
+                        { val: `${item.current_value}`, label: 'Current', color: colors.apex },
+                        { val: item.optimal_range, label: 'Optimal', color: colors.gain },
+                        { val: item.estimated_gain_inches > 0 ? `+${item.estimated_gain_inches}"` : '--', label: 'Potential', color: colors.signal },
+                      ]
+                    : undefined
+                }
+                tagText={item.status === 'optimal' ? 'Optimal' : undefined}
+              />
+            ))}
+          </>
+        )}
 
         {/* Recommendations */}
-        <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
-        <FeedbackItem num="01" title="Fix knee angle at takeoff" desc="Add pause squats (3x5 at 70%) to build strength in the deeper position. Your program has been updated." />
-        <FeedbackItem num="02" title="Increase penultimate step length" desc='Your second-to-last step is 6" shorter than ideal. Practice approach work with floor markers at 4.5ft spacing.' />
-        <FeedbackItem num="03" title="Record more jumps for accuracy" desc="AI accuracy improves with more data. Record at least 3 jump attempts per session for best results." />
+        {!loading && recommendations.length > 0 && (
+          <>
+            <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
+            {recommendations.map((rec) => (
+              <FeedbackItem
+                key={rec.priority}
+                num={String(rec.priority).padStart(2, '0')}
+                title={rec.title}
+                desc={rec.description}
+              />
+            ))}
+          </>
+        )}
 
-        <Pressable style={styles.recordBtn}>
-          <Text style={styles.recordBtnText}>Record New Jump</Text>
+        {/* Nudge text */}
+        {!loading && coaching?.nudge_text && (
+          <View style={styles.nudgeCard}>
+            <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
+          </View>
+        )}
+
+        {/* Empty state */}
+        {!loading && !coaching && (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No analysis yet</Text>
+            <Text style={styles.emptyDesc}>
+              Tap "Analyze Jump" to select a jump video and get AI-powered coaching feedback.
+            </Text>
+          </View>
+        )}
+
+        <Pressable style={styles.recordBtn} onPress={handleAnalyzeJump} disabled={loading}>
+          <Text style={styles.recordBtnText}>{loading ? 'Processing...' : 'Record New Jump'}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>
@@ -197,8 +348,22 @@ const styles = StyleSheet.create({
   // Feedback
   feedbackItem: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 16, paddingHorizontal: 18, marginBottom: 8, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
   feedbackNum: { fontFamily: fonts.displayBold, fontSize: 20, color: colors.apex, lineHeight: 22, minWidth: 28 },
-  feedbackTitle: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink, marginBottom: 4 },
+  feedbackTitle: { fontFamily: fonts.display700, fontSize: 14, color: colors.ink, marginBottom: 4 },
   feedbackDesc: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, lineHeight: 20 },
+
+  // Loading
+  loadingCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 32, alignItems: 'center', marginBottom: 20 },
+  loadingText: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: colors.ink, marginTop: 16 },
+  loadingSubtext: { fontFamily: fonts.body, fontSize: 12, color: colors.ink3, marginTop: 4 },
+
+  // Nudge
+  nudgeCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.signal, borderRadius: 16, padding: 16, marginTop: 16 },
+  nudgeText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22, fontStyle: 'italic' },
+
+  // Empty state
+  emptyState: { alignItems: 'center', paddingVertical: 40 },
+  emptyTitle: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink, marginBottom: 8 },
+  emptyDesc: { fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', lineHeight: 22, paddingHorizontal: 20 },
 
   // Record Button
   recordBtn: { backgroundColor: colors.signal, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 24 },
