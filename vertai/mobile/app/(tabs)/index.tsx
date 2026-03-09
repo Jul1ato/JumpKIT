@@ -5,9 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { fetchDashboard } from '@/services/api';
+import { fetchDashboard, restoreUser } from '@/services/api';
 import type { DashboardData } from '@/services/api';
-import { getUserId, getProfile } from '@/services/storage';
+import { getUserId, getProfile, getProgramData } from '@/services/storage';
 
 function VertLogo() {
   return (
@@ -203,15 +203,32 @@ export default function HomeScreen() {
         try {
           const data = await fetchDashboard(userId);
           setDashboard(data);
-        } catch {
-          // Backend unreachable — build fallback from cached profile
+        } catch (err: any) {
+          const isNotFound = err?.message?.includes('404');
           const profile = await getProfile();
+
+          // Server is up but user was lost (in-memory store reset) — restore from cache
+          if (isNotFound && profile) {
+            try {
+              const cachedProgram = await getProgramData();
+              if (cachedProgram) {
+                await restoreUser(userId, profile, cachedProgram);
+                const data = await fetchDashboard(userId);
+                setDashboard(data);
+                return;
+              }
+            } catch {
+              // Restore failed — fall through to offline fallback
+            }
+          }
+
+          // Backend truly offline — build fallback from cached profile
           if (profile) {
             const today = new Date();
             const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
             const weekday = (today.getDay() + 6) % 7; // Mon=0
             setDashboard({
-              user: { id: userId, email: '', name: 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
+              user: { id: userId, email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
               current_vertical_inches: profile.current_vertical_inches ?? 0,
               vertical_goal_inches: profile.vertical_goal_inches ?? 0,
               streak_days: 0,

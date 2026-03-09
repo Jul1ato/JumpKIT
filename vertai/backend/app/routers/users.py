@@ -7,7 +7,7 @@ from app.mock_data import (
     USER, DEMO_USER_ID, SESSIONS, MEASUREMENTS, COACHING,
     PROGRAM, WORKOUT_LOGS, MILESTONES,
 )
-from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse
+from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse, RestoreRequest
 from app.program_gen import generate_program, ProgramGenError
 from app import store
 
@@ -54,6 +54,32 @@ def onboard_user(req: OnboardingRequest):
     store.PROGRAMS[user_id] = program
 
     return OnboardingResponse(user_id=user_id, program_id=program_id)
+
+
+@router.post("/restore")
+def restore_user(req: RestoreRequest):
+    """Re-register a user + program from cached mobile data. No LLM call."""
+    user_id = req.user_id
+
+    user = {
+        "id": user_id,
+        "email": "",
+        "name": req.profile.name,
+        "gender": req.profile.gender,
+        "height_inches": req.profile.height_inches,
+        "weight_lbs": req.profile.weight_lbs,
+        "age": req.profile.age,
+        "experience_level": req.profile.experience_level,
+        "injury_notes": req.profile.injury_notes or "",
+        "vertical_goal_inches": req.profile.vertical_goal_inches,
+        "current_vertical_inches": req.profile.current_vertical_inches,
+        "created_at": datetime.now().isoformat(),
+    }
+
+    store.USERS[user_id] = user
+    store.PROGRAMS[user_id] = req.program
+
+    return {"status": "restored"}
 
 
 def _get_user(user_id: str) -> dict:

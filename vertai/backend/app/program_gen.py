@@ -12,7 +12,7 @@ from app.config import ANTHROPIC_API_KEY, OPENAI_API_KEY
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "v1.0"
-CLAUDE_MODEL_ID = "claude-3-haiku-20240307"
+CLAUDE_MODEL_ID = "claude-haiku-4-5-20251001"
 OPENAI_MODEL_ID = "gpt-4o"
 
 
@@ -310,7 +310,7 @@ def _generate_with_claude(system_prompt: str, user_prompt: str) -> dict:
 
     response = client.messages.create(
         model=CLAUDE_MODEL_ID,
-        max_tokens=4096,
+        max_tokens=16000,
         system=system_prompt,
         messages=[{"role": "user", "content": user_prompt}],
         tools=[PROGRAM_TOOL],

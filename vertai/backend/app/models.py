@@ -164,6 +164,12 @@ class OnboardingResponse(BaseModel):
     program_id: str
 
 
+class RestoreRequest(BaseModel):
+    user_id: str
+    profile: OnboardingRequest
+    program: dict
+
+
 # --- Upload response ---
 class UploadResponse(BaseModel):
     session_id: str

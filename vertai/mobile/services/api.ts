@@ -173,6 +173,24 @@ export async function onboardUser(
   return res.json();
 }
 
+/** Restore a user + program to the backend without calling LLM. */
+export async function restoreUser(
+  userId: string,
+  profile: import("./types").AthleteProfile,
+  program: Program,
+): Promise<{ status: string }> {
+  const res = await fetch(`${API_BASE}/users/restore`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId, profile, program }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Restore failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
 /** Upload a jump video. Returns session_id + status. */
 export async function uploadVideo(
   videoUri: string,

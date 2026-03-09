@@ -4,9 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { fetchProgram } from '@/services/api';
+import { fetchProgram, restoreUser } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
-import { getUserId, getProgramData, saveProgramData } from '@/services/storage';
+import { getUserId, getProgramData, saveProgramData, getProfile } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 function formatSets(ex: ProgramExercise): string {
@@ -189,8 +189,25 @@ export default function TrainScreen() {
           setProgram(fresh);
           setSelectedWeek(fresh.current_week ?? 1);
           await saveProgramData(fresh);
-        } catch {
-          // Backend may be down — use cached data if available
+        } catch (err: any) {
+          // If 404, backend lost the user (in-memory store reset) — restore from cache
+          const isNotFound = err?.message?.includes('404');
+          if (isNotFound && cached) {
+            try {
+              const profile = await getProfile();
+              if (profile) {
+                await restoreUser(userId, profile, cached);
+                // After restore, fetch fresh to confirm
+                const fresh = await fetchProgram(userId);
+                setProgram(fresh);
+                setSelectedWeek(fresh.current_week ?? 1);
+                await saveProgramData(fresh);
+              }
+            } catch {
+              // Restore failed — keep using cached data
+            }
+          }
+          // Otherwise backend is down — cached data is already set above
         }
       }
     } catch {

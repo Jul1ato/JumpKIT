@@ -98,6 +98,8 @@ const GENERATING_STEPS = [
   "Setting periodization",
   "Programming exercises",
   "Calibrating load & volume",
+  "Optimizing rest intervals",
+  "Finalizing your program",
 ];
 
 // Birthday picker data
@@ -560,21 +562,17 @@ function GeneratingScreen({
         {/* Step progress list */}
         <View style={s.genSteps}>
           {GENERATING_STEPS.map((label, i) => {
-            const isDone = i < genStepIdx;
             const isActive = i === genStepIdx;
             return (
               <View key={label} style={s.genStep}>
                 <View
                   style={[
                     s.genStepDot,
-                    isDone && s.genStepDone,
                     isActive && s.genStepActive,
-                    !isDone && !isActive && s.genStepPending,
+                    !isActive && s.genStepPending,
                   ]}
                 >
-                  {isDone ? (
-                    <CheckIcon color={colors.gain} size={12} />
-                  ) : isActive ? (
+                  {isActive ? (
                     <BoltIcon color={colors.apex} size={12} />
                   ) : (
                     <Text style={s.genStepPendingNum}>{i + 1}</Text>
@@ -583,7 +581,7 @@ function GeneratingScreen({
                 <Text
                   style={[
                     s.genStepText,
-                    !isDone && !isActive && s.genStepTextPending,
+                    !isActive && s.genStepTextPending,
                   ]}
                 >
                   {label}
@@ -764,11 +762,8 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (!loading) return;
     const interval = setInterval(() => {
-      setGenStepIdx((i) => {
-        if (i < GENERATING_STEPS.length - 1) return i + 1;
-        return i;
-      });
-    }, 3000);
+      setGenStepIdx((i) => (i + 1) % GENERATING_STEPS.length);
+    }, 4000);
     return () => clearInterval(interval);
   }, [loading]);
 
