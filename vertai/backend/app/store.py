@@ -2,3 +2,4 @@
 
 USERS: dict[str, dict] = {}
 PROGRAMS: dict[str, dict] = {}
+WORKOUT_LOGS: dict[str, list[dict]] = {}  # keyed by user_id

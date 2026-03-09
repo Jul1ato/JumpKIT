@@ -1,17 +1,19 @@
 """LLM program generation: athlete profile → 8-week periodized training plan."""
 
+import json
 import logging
 import uuid
 from datetime import datetime
 
 import anthropic
 
-from app.config import ANTHROPIC_API_KEY
+from app.config import ANTHROPIC_API_KEY, OPENAI_API_KEY
 
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "v1.0"
-MODEL_ID = "claude-sonnet-4-5-20250514"
+CLAUDE_MODEL_ID = "claude-3-haiku-20240307"
+OPENAI_MODEL_ID = "gpt-4o"
 
 
 # ---------- Exceptions ----------
@@ -43,7 +45,7 @@ PROGRAM_TOOL = {
                         "properties": {
                             "days": {
                                 "type": "object",
-                                "description": "Keys are day numbers (e.g. '1', '2', '3'). Count must match athlete's training_days_per_week.",
+                                "description": "Keys '1' through '7' for Monday through Sunday. ALWAYS include all 7 days. Training days have warmup and blocks. Rest days have name set to 'Rest Day' or 'Active Recovery' with an empty blocks array (optionally include light mobility in warmup).",
                                 "additionalProperties": {
                                     "type": "object",
                                     "required": ["name", "blocks"],
@@ -63,6 +65,15 @@ PROGRAM_TOOL = {
                                                     "duration": {"type": "string"},
                                                     "sets": {"type": "integer"},
                                                     "reps": {},
+                                                    "instructions": {
+                                                        "type": "string",
+                                                        "description": "Step-by-step how-to: setup, execution cues, and common mistakes to avoid. 2-4 sentences.",
+                                                    },
+                                                    "muscle_groups": {
+                                                        "type": "array",
+                                                        "items": {"type": "string"},
+                                                        "description": "Primary muscle groups targeted, e.g. ['quadriceps', 'glutes'].",
+                                                    },
                                                 },
                                             },
                                         },
@@ -101,6 +112,15 @@ PROGRAM_TOOL = {
                                                                     "type": "string",
                                                                     "description": "Coaching cues or form notes.",
                                                                 },
+                                                                "instructions": {
+                                                                    "type": "string",
+                                                                    "description": "Step-by-step how-to: setup, execution cues, and common mistakes to avoid. 2-4 sentences.",
+                                                                },
+                                                                "muscle_groups": {
+                                                                    "type": "array",
+                                                                    "items": {"type": "string"},
+                                                                    "description": "Primary muscle groups targeted, e.g. ['quadriceps', 'glutes', 'calves'].",
+                                                                },
                                                             },
                                                         },
                                                     },
@@ -117,6 +137,13 @@ PROGRAM_TOOL = {
             },
         },
     },
+}
+
+# OpenAI function-calling equivalent of PROGRAM_TOOL
+OPENAI_FUNCTION = {
+    "name": "training_program",
+    "description": PROGRAM_TOOL["description"],
+    "parameters": PROGRAM_TOOL["input_schema"],
 }
 
 
@@ -160,17 +187,28 @@ Select exercises based on available equipment:
 
 ## Day Structure
 
-Each training day must include:
+CRITICAL: Every week MUST have exactly 7 days (keys '1' through '7', representing Monday through Sunday). The athlete's training_days_per_week determines how many are training days vs rest days.
+
+**Training days** must include:
 1. **warmup**: 3-5 activities (mobility, activation, light cardio)
 2. **blocks**: 2-4 training blocks, each with 2-4 exercises
 
-Day types should follow this pattern (adjust for training_days_per_week):
+**Rest days** must include:
+1. **name**: "Rest Day" or "Active Recovery"
+2. **blocks**: empty array `[]`
+3. **warmup**: optional — can include light mobility/stretching (foam rolling, walking, light yoga) or be empty
+
+Spread training days and rest days intelligently across the week — avoid stacking all training days consecutively. Example layouts:
+- 3 training days: Train / Rest / Train / Rest / Train / Rest / Rest
+- 4 training days: Train / Train / Rest / Train / Train / Rest / Rest
+- 5 training days: Train / Train / Train / Rest / Train / Train / Rest
+- 6 training days: Train / Train / Train / Train / Train / Train / Rest
+
+Training day types should follow this pattern:
 - 3 days: Power / Speed / Recovery
 - 4 days: Power / Speed / Strength / Recovery
 - 5 days: Power / Speed / Strength / Plyometric / Recovery
 - 6 days: Power / Speed / Strength / Plyometric / Accessory / Recovery
-
-Always include at least one recovery/mobility day.
 
 ## Progressive Overload
 
@@ -199,8 +237,10 @@ Use consistent kebab-case IDs across weeks so the coaching system can track and 
 
 ## Output Requirements
 
-- Generate ALL 8 weeks with the exact number of training days matching training_days_per_week
+- Generate ALL 8 weeks, each with EXACTLY 7 days (keys '1' through '7'). Use training_days_per_week to determine how many are training vs rest days
 - Every exercise must have: id, name, sets, reps
+- Every exercise must include: instructions (2-4 sentence how-to with setup, execution, and common mistakes)
+- Every exercise must include: muscle_groups (array of primary muscles targeted)
 - Include rest_s for strength and plyometric exercises
 - Include load_pct for barbell/dumbbell strength exercises
 - Include notes with coaching cues for key exercises
@@ -213,6 +253,13 @@ def _build_user_prompt(profile: dict) -> str:
     lines = [
         "## Athlete Profile",
         f"Name: {profile.get('name')}",
+    ]
+
+    gender = profile.get("gender")
+    if gender:
+        lines.append(f"Gender: {gender}")
+
+    lines += [
         f"Age: {profile.get('age')}",
         f"Height: {profile.get('height_inches')}\"",
         f"Weight: {profile.get('weight_lbs')} lbs",
@@ -227,7 +274,11 @@ def _build_user_prompt(profile: dict) -> str:
     else:
         lines.append("Current vertical jump: Unknown (estimate based on profile)")
 
-    lines.append(f"Vertical jump goal: {profile.get('vertical_goal_inches')}\"")
+    goal_vert = profile.get("vertical_goal_inches")
+    if goal_vert is not None:
+        lines.append(f"Vertical jump goal: {goal_vert}\"")
+    else:
+        lines.append("Vertical jump goal: Not specified (set an appropriate target based on the athlete's profile, experience, and current ability)")
     lines.append("")
 
     lines.append(f"Training days per week: {profile.get('training_days_per_week')}")
@@ -249,39 +300,22 @@ def _build_user_prompt(profile: dict) -> str:
     return "\n".join(lines)
 
 
-# ---------- Main entry point ----------
+# ---------- Provider: Anthropic (Claude) ----------
 
-def generate_program(profile: dict) -> dict:
-    """Generate an 8-week training program from an athlete profile.
-
-    Returns a dict with keys: program_name, weeks.
-    Raises ProgramGenError on failure.
-    """
-    if not ANTHROPIC_API_KEY:
-        raise ProgramGenError("ANTHROPIC_API_KEY not configured")
-
+def _generate_with_claude(system_prompt: str, user_prompt: str) -> dict:
+    """Call Claude API. Returns program_data dict or raises."""
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=120.0)
 
-    system_prompt = _build_system_prompt()
-    user_prompt = _build_user_prompt(profile)
+    logger.info("Trying Claude (model=%s)", CLAUDE_MODEL_ID)
 
-    logger.info(
-        "Calling Claude for program generation (model=%s, prompt_version=%s)",
-        MODEL_ID,
-        PROMPT_VERSION,
+    response = client.messages.create(
+        model=CLAUDE_MODEL_ID,
+        max_tokens=4096,
+        system=system_prompt,
+        messages=[{"role": "user", "content": user_prompt}],
+        tools=[PROGRAM_TOOL],
+        tool_choice={"type": "tool", "name": "training_program"},
     )
-
-    try:
-        response = client.messages.create(
-            model=MODEL_ID,
-            max_tokens=16000,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_prompt}],
-            tools=[PROGRAM_TOOL],
-            tool_choice={"type": "tool", "name": "training_program"},
-        )
-    except anthropic.APIError as e:
-        raise ProgramGenError(f"Claude API error: {e}") from e
 
     tool_block = next(
         (b for b in response.content if b.type == "tool_use"),
@@ -290,12 +324,81 @@ def generate_program(profile: dict) -> dict:
     if tool_block is None:
         raise ProgramGenError("No tool_use block in Claude response")
 
-    program_data = tool_block.input
+    return tool_block.input
 
-    logger.info(
-        "Program generated: name=%s, weeks=%d",
-        program_data.get("program_name"),
-        len(program_data.get("weeks", {})),
+
+# ---------- Provider: OpenAI (GPT) ----------
+
+def _generate_with_openai(system_prompt: str, user_prompt: str) -> dict:
+    """Call OpenAI API as fallback. Returns program_data dict or raises."""
+    import openai
+
+    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=120.0)
+
+    logger.info("Trying OpenAI fallback (model=%s)", OPENAI_MODEL_ID)
+
+    response = client.chat.completions.create(
+        model=OPENAI_MODEL_ID,
+        max_tokens=16000,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        tools=[{"type": "function", "function": OPENAI_FUNCTION}],
+        tool_choice={"type": "function", "function": {"name": "training_program"}},
     )
 
-    return program_data
+    message = response.choices[0].message
+    if not message.tool_calls:
+        raise ProgramGenError("No tool call in OpenAI response")
+
+    arguments = message.tool_calls[0].function.arguments
+    return json.loads(arguments)
+
+
+# ---------- Main entry point ----------
+
+def generate_program(profile: dict) -> dict:
+    """Generate an 8-week training program from an athlete profile.
+
+    Tries Claude first, falls back to OpenAI if Claude fails.
+    Returns a dict with keys: program_name, weeks.
+    Raises ProgramGenError on failure.
+    """
+    system_prompt = _build_system_prompt()
+    user_prompt = _build_user_prompt(profile)
+
+    errors = []
+
+    # Try OpenAI first (GPT-4o — higher output token limit for full 8-week programs)
+    if OPENAI_API_KEY:
+        try:
+            program_data = _generate_with_openai(system_prompt, user_prompt)
+            logger.info(
+                "Program generated via OpenAI: name=%s, weeks=%d",
+                program_data.get("program_name"),
+                len(program_data.get("weeks", {})),
+            )
+            return program_data
+        except Exception as e:
+            logger.warning("OpenAI failed: %s — trying fallback", e)
+            errors.append(f"OpenAI: {e}")
+
+    # Fallback to Claude
+    if ANTHROPIC_API_KEY:
+        try:
+            program_data = _generate_with_claude(system_prompt, user_prompt)
+            logger.info(
+                "Program generated via Claude fallback: name=%s, weeks=%d",
+                program_data.get("program_name"),
+                len(program_data.get("weeks", {})),
+            )
+            return program_data
+        except Exception as e:
+            logger.warning("Claude fallback failed: %s", e)
+            errors.append(f"OpenAI: {e}")
+
+    if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
+        raise ProgramGenError("No API keys configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
+
+    raise ProgramGenError(f"All providers failed: {'; '.join(errors)}")

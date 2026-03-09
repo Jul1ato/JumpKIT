@@ -146,11 +146,12 @@ class ProgressData(BaseModel):
 # --- Onboarding ---
 class OnboardingRequest(BaseModel):
     name: str = "Athlete"
+    gender: Optional[str] = None
     age: int
     height_inches: float
     weight_lbs: float
     current_vertical_inches: Optional[float] = None
-    vertical_goal_inches: float
+    vertical_goal_inches: Optional[float] = None
     experience_level: str  # beginner | intermediate | advanced
     training_days_per_week: int  # 3-6
     equipment: list[str]

@@ -17,11 +17,13 @@ import SelectionCard from "../../components/onboarding/SelectionCard";
 import ChipSelect from "../../components/onboarding/ChipSelect";
 import RulerSlider from "../../components/onboarding/RulerSlider";
 import ScrollPicker from "../../components/onboarding/ScrollPicker";
-import { onboardUser } from "../../services/api";
+import { onboardUser, fetchProgram } from "../../services/api";
 import {
   setOnboardingComplete,
   saveProfile,
   saveUserId,
+  saveProgramId,
+  saveProgramData,
 } from "../../services/storage";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, {
@@ -840,14 +842,29 @@ export default function OnboardingScreen() {
     setGenStepIdx(0);
     const profile = buildProfile();
     try {
-      const { user_id } = await onboardUser(profile);
+      const { user_id, program_id } = await onboardUser(profile);
       await saveProfile(profile);
       await saveUserId(user_id);
+      await saveProgramId(program_id);
+      // Pre-cache the full program so Train screen loads instantly
+      try {
+        const program = await fetchProgram(user_id);
+        await saveProgramData(program);
+      } catch {
+        // Non-critical — Train screen will fetch on mount as fallback
+      }
       await setOnboardingComplete();
       setLoading(false);
       setProgramReady(true);
     } catch (err: any) {
-      setError(err.message || "Something went wrong");
+      const msg = err.message || "";
+      if (msg.includes("credit balance") || msg.includes("billing")) {
+        setError("Our servers are temporarily unavailable. Please try again later.");
+      } else if (msg.includes("Network request failed") || msg.includes("fetch")) {
+        setError("No internet connection. Check your network and try again.");
+      } else {
+        setError("Something went wrong building your program. Tap retry to try again.");
+      }
       setLoading(false);
     }
   }
@@ -905,7 +922,7 @@ export default function OnboardingScreen() {
   }
 
   // ─── Loading/Generating screen ───
-  if (loading) {
+  if (loading || error) {
     return (
       <GeneratingScreen
         genStepIdx={genStepIdx}

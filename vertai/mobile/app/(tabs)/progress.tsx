@@ -1,88 +1,107 @@
-import { StyleSheet, ScrollView, View, Text, Pressable } from 'react-native';
+import { useState, useEffect } from 'react';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect, Line, Polyline, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
+import { fetchProgress } from '@/services/api';
+import type { ProgressData, ProgressMilestone } from '@/services/api';
+import { getUserId, getProfile } from '@/services/storage';
 
-function HeroStat() {
+function HeroStat({ personalBest }: { personalBest: number }) {
   return (
     <View style={styles.heroStat}>
       <Text style={styles.eyebrow}>Vertical Jump</Text>
-      <Text style={styles.heroVal}>34"</Text>
+      <Text style={styles.heroVal}>{personalBest > 0 ? `${personalBest}"` : '—'}</Text>
       <View style={styles.heroTagRow}>
-        <View style={styles.tagGain}><Text style={styles.tagGainText}>Personal Best</Text></View>
+        <View style={styles.tagGain}><Text style={styles.tagGainText}>{personalBest > 0 ? 'Personal Best' : 'No Data Yet'}</Text></View>
       </View>
-      <Text style={styles.heroDate}>Measured Mar 2, 2026</Text>
+      {personalBest > 0 && <Text style={styles.heroDate}>Current best measurement</Text>}
     </View>
   );
 }
 
-function StatCards() {
+function StatCards({ starting, gain, goal }: { starting: number; gain: number; goal: number }) {
   return (
     <View style={styles.statGrid}>
       <View style={styles.statCard}>
         <Text style={styles.statCardLabel}>Started</Text>
-        <Text style={[styles.statCardVal, { color: colors.ink }]}>28"</Text>
+        <Text style={[styles.statCardVal, { color: colors.ink }]}>{starting > 0 ? `${starting}"` : '—'}</Text>
       </View>
       <View style={styles.statCard}>
         <Text style={styles.statCardLabel}>Gained</Text>
-        <Text style={[styles.statCardVal, { color: colors.gain }]}>+6"</Text>
+        <Text style={[styles.statCardVal, { color: colors.gain }]}>{gain > 0 ? `+${gain}"` : '—'}</Text>
       </View>
       <View style={styles.statCard}>
         <Text style={styles.statCardLabel}>Goal</Text>
-        <Text style={[styles.statCardVal, { color: colors.apex }]}>38"</Text>
+        <Text style={[styles.statCardVal, { color: colors.apex }]}>{goal > 0 ? `${goal}"` : '—'}</Text>
       </View>
     </View>
   );
 }
 
-function JumpChart() {
-  const barData = [
-    { week: 'W1', height: 47, color: colors.border },
-    { week: 'W2', height: 47, color: colors.border },
-    { week: 'W3', height: 58, color: colors.border },
-    { week: 'W4', height: 70, color: colors.border },
-    { week: 'W5', height: 82, color: colors.border },
-    { week: 'W6', height: 93, color: 'rgba(255,75,0,0.3)' },
-    { week: 'W7', height: 105, color: 'rgba(255,75,0,0.5)' },
-    { week: 'W8', height: 117, color: colors.apex },
-  ];
+function JumpChart({ history }: { history: ProgressData['jump_history'] }) {
+  if (history.length === 0) {
+    return (
+      <View style={styles.chartCard}>
+        <View style={styles.chartHeader}>
+          <Text style={styles.chartTitle}>Jump History</Text>
+        </View>
+        <View style={{ paddingVertical: 30, alignItems: 'center' }}>
+          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center' }}>
+            Record jumps to see your progress chart.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   const chartHeight = 140;
   const barWidth = 22;
-  const gap = 37;
+  const gap = Math.min(37, 280 / history.length);
   const startX = 10;
+
+  const maxVal = Math.max(...history.map(h => h.vertical_inches), 1);
+  const minVal = Math.min(...history.map(h => h.vertical_inches));
 
   return (
     <View style={styles.chartCard}>
       <View style={styles.chartHeader}>
         <Text style={styles.chartTitle}>Jump History</Text>
-        <View style={styles.tagNeutral}><Text style={styles.tagNeutralText}>8 Weeks</Text></View>
+        <View style={styles.tagNeutral}><Text style={styles.tagNeutralText}>{history.length} Weeks</Text></View>
       </View>
       <View style={styles.chartArea}>
         <View style={styles.chartYLabels}>
-          {['36"', '32"', '28"', '24"'].map((label, i) => (
-            <Text key={i} style={styles.chartYLabel}>{label}</Text>
+          {[maxVal, Math.round((maxVal + minVal) / 2), minVal].map((label, i) => (
+            <Text key={i} style={styles.chartYLabel}>{label}"</Text>
           ))}
         </View>
         <View style={styles.chartBars}>
           <Svg width={300} height={chartHeight + 20} viewBox={`0 0 300 ${chartHeight + 20}`}>
-            {[0, 0.33, 0.66, 1].map((pct, i) => (
+            {[0, 0.5, 1].map((pct, i) => (
               <Line key={i} x1={0} y1={chartHeight * pct} x2={300} y2={chartHeight * pct} stroke={colors.border} strokeWidth={1} />
             ))}
-            {barData.map((bar, i) => (
-              <Rect
-                key={i}
-                x={startX + i * gap}
-                y={chartHeight - bar.height}
-                width={barWidth}
-                height={bar.height}
-                rx={4}
-                fill={bar.color}
-              />
-            ))}
+            {history.map((item, i) => {
+              const normalized = maxVal > minVal
+                ? (item.vertical_inches - minVal) / (maxVal - minVal)
+                : 0.5;
+              const barHeight = Math.max(normalized * chartHeight * 0.8 + chartHeight * 0.15, 10);
+              const isLast = i === history.length - 1;
+              return (
+                <Rect
+                  key={i}
+                  x={startX + i * gap}
+                  y={chartHeight - barHeight}
+                  width={barWidth}
+                  height={barHeight}
+                  rx={4}
+                  fill={isLast ? colors.apex : 'rgba(255,75,0,0.3)'}
+                />
+              );
+            })}
           </Svg>
           <View style={styles.chartXLabels}>
-            {barData.map((bar, i) => (
-              <Text key={i} style={[styles.chartXLabel, i === 7 && { color: colors.apex }]}>{bar.week}</Text>
+            {history.map((item, i) => (
+              <Text key={i} style={[styles.chartXLabel, i === history.length - 1 && { color: colors.apex }]}>W{item.week}</Text>
             ))}
           </View>
         </View>
@@ -112,7 +131,48 @@ function MilestoneItem({ icon, iconBg, iconColor, title, date, tag, tagStyle }: 
   );
 }
 
+function milestoneIcon(type: string): { icon: string; iconBg: string; iconColor: string; tagStyle?: 'gain' | 'signal' } {
+  if (type === 'pr') return { icon: '▲', iconBg: colors.gainLight, iconColor: colors.gain, tagStyle: 'gain' };
+  if (type === 'form_grade') return { icon: '◆', iconBg: colors.signalLight, iconColor: colors.signal, tagStyle: 'signal' };
+  return { icon: '★', iconBg: colors.apexLight, iconColor: colors.apex };
+}
+
 export default function ProgressScreen() {
+  const [data, setData] = useState<ProgressData | null>(null);
+  const [goal, setGoal] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadProgress();
+  }, []);
+
+  async function loadProgress() {
+    try {
+      const [userId, profile] = await Promise.all([getUserId(), getProfile()]);
+      if (profile?.vertical_goal_inches) setGoal(profile.vertical_goal_inches);
+      if (userId) {
+        const progress = await fetchProgress(userId);
+        setData(progress);
+      }
+    } catch {
+      // Silently fail
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color={colors.apex} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const progress = data ?? { personal_best: 0, starting_measurement: 0, total_gain: 0, jump_history: [], milestones: [] };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -128,14 +188,44 @@ export default function ProgressScreen() {
           </Pressable>
         </View>
 
-        <HeroStat />
-        <StatCards />
-        <JumpChart />
+        <HeroStat personalBest={progress.personal_best} />
+        <StatCards starting={progress.starting_measurement} gain={progress.total_gain} goal={goal} />
+        <JumpChart history={progress.jump_history} />
 
-        <Text style={styles.sectionLabel}>Recent Milestones</Text>
-        <MilestoneItem icon="▲" iconBg={colors.gainLight} iconColor={colors.gain} title='New Personal Best: 34"' date="Mar 2, 2026" tag='+2"' tagStyle="gain" />
-        <MilestoneItem icon="★" iconBg={colors.apexLight} iconColor={colors.apex} title="10-Day Training Streak" date="Feb 28, 2026" />
-        <MilestoneItem icon="◆" iconBg={colors.signalLight} iconColor={colors.signal} title="Form Score: A-" date="Feb 25, 2026" tag="AI Graded" tagStyle="signal" />
+        {progress.milestones.length > 0 ? (
+          <>
+            <Text style={styles.sectionLabel}>Recent Milestones</Text>
+            {progress.milestones.map((m) => {
+              const mi = milestoneIcon(m.type);
+              const dateStr = m.achieved_at
+                ? new Date(m.achieved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                : '';
+              return (
+                <MilestoneItem
+                  key={m.id}
+                  icon={mi.icon}
+                  iconBg={mi.iconBg}
+                  iconColor={mi.iconColor}
+                  title={m.description || m.value}
+                  date={dateStr}
+                  tag={m.type === 'pr' ? m.value : m.type === 'form_grade' ? 'AI Graded' : undefined}
+                  tagStyle={mi.tagStyle}
+                />
+              );
+            })}
+          </>
+        ) : (
+          <>
+            <Text style={styles.sectionLabel}>Milestones</Text>
+            <View style={styles.milestoneItem}>
+              <View style={styles.milestoneContent}>
+                <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 8 }}>
+                  Record jumps and train to unlock milestones.
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

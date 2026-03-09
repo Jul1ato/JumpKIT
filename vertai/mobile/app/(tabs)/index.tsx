@@ -1,8 +1,13 @@
-import { StyleSheet, ScrollView, View, Text, Pressable } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
+import { fetchDashboard } from '@/services/api';
+import type { DashboardData } from '@/services/api';
+import { getUserId, getProfile } from '@/services/storage';
 
 function VertLogo() {
   return (
@@ -17,19 +22,10 @@ function VertLogo() {
   );
 }
 
-function WeekStrip() {
-  const days = [
-    { label: 'S', num: 1, status: 'completed' },
-    { label: 'M', num: 2, status: 'completed' },
-    { label: 'T', num: 3, status: 'completed' },
-    { label: 'W', num: 4, status: 'completed' },
-    { label: 'T', num: 5, status: 'rest' },
-    { label: 'F', num: 6, status: 'today' },
-    { label: 'S', num: 7, status: 'upcoming' },
-  ];
+function WeekStrip({ calendar }: { calendar: DashboardData['week_calendar'] }) {
   return (
     <View style={styles.weekStrip}>
-      {days.map((d, i) => (
+      {calendar.map((d, i) => (
         <View key={i} style={styles.weekDay}>
           <Text style={[styles.weekDayLabel, d.status === 'today' && styles.weekDayLabelToday]}>{d.label}</Text>
           <View style={[
@@ -41,7 +37,7 @@ function WeekStrip() {
             <Text style={[
               styles.weekDayNum,
               d.status === 'rest' && { color: colors.ink3 },
-            ]}>{d.num}</Text>
+            ]}>{d.date}</Text>
             {d.status === 'completed' && <View style={styles.weekDayCheck} />}
           </View>
           {d.status === 'today' && <View style={styles.weekDayDot} />}
@@ -51,8 +47,12 @@ function WeekStrip() {
   );
 }
 
-function HeroGrid() {
+function HeroGrid({ data }: { data: DashboardData }) {
   const router = useRouter();
+  const goal = data.vertical_goal_inches || 1;
+  const current = data.current_vertical_inches;
+  const progressPct = goal > 0 ? Math.min(Math.round((current / goal) * 100), 100) : 0;
+
   return (
     <View style={styles.heroGrid}>
       <Pressable style={({ pressed }) => [styles.heroLeft, pressed && { transform: [{ scale: 0.98 }] }]} onPress={() => router.push('/coach')}>
@@ -60,16 +60,16 @@ function HeroGrid() {
           <Text style={styles.eyebrow}>Current Vertical</Text>
         </View>
         <View style={styles.heroLeftCenter}>
-          <Text style={styles.heroNumber}>34"</Text>
+          <Text style={styles.heroNumber}>{current > 0 ? `${current}"` : '—'}</Text>
         </View>
-        <Text style={styles.heroDelta}>+4" this month</Text>
+        {current > 0 && <Text style={styles.heroDelta}>Goal: {goal}"</Text>}
         <View style={styles.heroLeftBottom}>
           <View style={styles.heroLeftBottomRow}>
-            <View style={styles.tagGain}><Text style={styles.tagGainText}>New PR</Text></View>
-            <Text style={styles.heroGoalText}>38"</Text>
+            {current > 0 && <View style={styles.tagGain}><Text style={styles.tagGainText}>Tracking</Text></View>}
+            <Text style={styles.heroGoalText}>{goal}"</Text>
           </View>
           <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: '89%' }]} />
+            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
           </View>
         </View>
         <Pressable style={styles.heroMeasureBtn} onPress={() => router.push('/coach')}>
@@ -82,24 +82,24 @@ function HeroGrid() {
       <View style={styles.heroRight}>
         <View style={styles.streakRow}>
           <Text style={styles.streakEmoji}>🔥</Text>
-          <Text style={styles.streakText}>12 days</Text>
+          <Text style={styles.streakText}>{data.streak_days} days</Text>
         </View>
         <View style={styles.ringWrap}>
           <Svg width={90} height={90} viewBox="0 0 108 108" style={{ transform: [{ rotate: '-90deg' }] }}>
             <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.surface2} strokeWidth={7} />
-            <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.apex} strokeWidth={7} strokeLinecap="round" strokeDasharray={289.03} strokeDashoffset={144.51} />
+            <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.apex} strokeWidth={7} strokeLinecap="round" strokeDasharray={289.03} strokeDashoffset={289.03} />
             <Circle cx={54} cy={54} r={36} fill="none" stroke={colors.surface2} strokeWidth={7} />
-            <Circle cx={54} cy={54} r={36} fill="none" stroke="#7DCBA8" strokeWidth={7} strokeLinecap="round" strokeDasharray={226.19} strokeDashoffset={32.31} />
+            <Circle cx={54} cy={54} r={36} fill="none" stroke="#7DCBA8" strokeWidth={7} strokeLinecap="round" strokeDasharray={226.19} strokeDashoffset={226.19} />
           </Svg>
           <View style={styles.ringCenter}>
-            <Text style={styles.ringCenterVal}>2/4</Text>
+            <Text style={styles.ringCenterVal}>0/0</Text>
             <Text style={styles.ringCenterLabel}>Done</Text>
           </View>
         </View>
-        <Text style={styles.heroRightName}>Plyometric Power</Text>
-        <Text style={styles.heroRightMeta}>4 exercises · ~20 min</Text>
+        <Text style={styles.heroRightName}>{data.program_name}</Text>
+        <Text style={styles.heroRightMeta}>Week {data.program_week} · {data.program_day}</Text>
         <Pressable style={styles.heroRightBtn}>
-          <Text style={styles.heroRightBtnText}>Continue</Text>
+          <Text style={styles.heroRightBtnText}>Start</Text>
           <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
             <Polyline points="9 18 15 12 9 6" />
           </Svg>
@@ -109,7 +109,7 @@ function HeroGrid() {
   );
 }
 
-function AiNudge() {
+function AiNudge({ text }: { text: string }) {
   return (
     <Pressable style={styles.aiNudge}>
       <View style={styles.aiNudgeIcon}>
@@ -123,9 +123,7 @@ function AiNudge() {
       </View>
       <View style={styles.aiNudgeContent}>
         <Text style={styles.aiNudgeLabel}>AI COACH</Text>
-        <Text style={styles.aiNudgeText}>
-          Knee angle at <Text style={styles.aiNudgeBold}>102°</Text> — correcting to 90° could add <Text style={styles.aiNudgeBold}>2-3"</Text>. Today's depth jumps target this.
-        </Text>
+        <Text style={styles.aiNudgeText}>{text}</Text>
       </View>
       <View style={styles.aiNudgeArrow}>
         <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -164,40 +162,140 @@ function LogCard({ icon, iconBg, title, time, stat, statColor, tags }: LogCardPr
   );
 }
 
+function ActivityIcon({ type }: { type: string }) {
+  if (type === 'analysis') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(26,79,255,0.7)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        <Path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
+        <Path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z" />
+      </Svg>
+    );
+  }
+  if (type === 'milestone') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+      </Svg>
+    );
+  }
+  // Default: workout
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </Svg>
+  );
+}
+
 export default function HomeScreen() {
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDashboard();
+    }, [])
+  );
+
+  async function loadDashboard() {
+    try {
+      const userId = await getUserId();
+      if (userId) {
+        try {
+          const data = await fetchDashboard(userId);
+          setDashboard(data);
+        } catch {
+          // Backend unreachable — build fallback from cached profile
+          const profile = await getProfile();
+          if (profile) {
+            const today = new Date();
+            const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+            const weekday = (today.getDay() + 6) % 7; // Mon=0
+            setDashboard({
+              user: { id: userId, email: '', name: 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
+              current_vertical_inches: profile.current_vertical_inches ?? 0,
+              vertical_goal_inches: profile.vertical_goal_inches ?? 0,
+              streak_days: 0,
+              form_grade: '—',
+              form_score: 0,
+              program_name: 'Your Program',
+              program_week: 1,
+              program_day: 'Day 1',
+              nudge_text: 'Backend is offline. Start the server to sync your data.',
+              week_calendar: dayLabels.map((label, i) => ({
+                label,
+                date: today.getDate() - weekday + i,
+                status: i === weekday ? 'today' : i < weekday ? 'completed' : 'upcoming',
+              })),
+              recent_activity: [],
+            });
+          }
+        }
+      }
+    } catch {
+      // No userId — truly not onboarded
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.logoPad}><VertLogo /></View>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color={colors.apex} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!dashboard) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.logoPad}><VertLogo /></View>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
+          <Text style={{ fontFamily: fonts.display700, fontSize: 18, color: colors.ink, textAlign: 'center' }}>Welcome to VertAI</Text>
+          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', marginTop: 8 }}>Complete onboarding to get started.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.logoPad}><VertLogo /></View>
-      <WeekStrip />
+      <WeekStrip calendar={dashboard.week_calendar} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <HeroGrid />
-        <AiNudge />
-        <Text style={styles.sectionLabel}>Recent Activity</Text>
-        <LogCard
-          icon={<Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></Svg>}
-          iconBg={colors.gainLight}
-          title="Plyometric Power"
-          time="Yesterday"
-          stat="✓ 4/4 completed"
-          tags={["⏱ 38 min", "⚡ High intensity"]}
-        />
-        <LogCard
-          icon={<Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><Circle cx={12} cy={12} r={10} /><Polyline points="12 6 12 12 16 14" /></Svg>}
-          iconBg={colors.gainLight}
-          title="Strength · Lower Body"
-          time="Wed"
-          stat="✓ 5/5 completed"
-          tags={["⏱ 42 min", "⚡ Medium"]}
-        />
-        <LogCard
-          icon={<Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(26,79,255,0.7)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><Path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" /><Path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z" /></Svg>}
-          iconBg={colors.signalLight}
-          title="Jump Analysis"
-          time="Tue"
-          stat="A- · 3 jumps recorded"
-          statColor={colors.apex}
-          tags={["⬡ AI graded"]}
-        />
+        <HeroGrid data={dashboard} />
+        <AiNudge text={dashboard.nudge_text} />
+
+        {dashboard.recent_activity.length > 0 ? (
+          <>
+            <Text style={styles.sectionLabel}>Recent Activity</Text>
+            {dashboard.recent_activity.map((item, i) => (
+              <LogCard
+                key={i}
+                icon={<ActivityIcon type={item.type} />}
+                iconBg={item.type === 'analysis' ? colors.signalLight : colors.gainLight}
+                title={item.title}
+                time={item.time}
+                stat={item.subtitle}
+                tags={[]}
+              />
+            ))}
+          </>
+        ) : (
+          <>
+            <Text style={styles.sectionLabel}>Recent Activity</Text>
+            <View style={styles.logCard}>
+              <View style={styles.logCardContent}>
+                <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
+                  Complete your first workout to see activity here.
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

@@ -1,0 +1,1130 @@
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import {
+  StyleSheet,
+  ScrollView,
+  View,
+  Text,
+  Pressable,
+  ActivityIndicator,
+  Modal,
+  Vibration,
+  TextInput,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import Svg, { Circle, Polyline, Line, Path } from 'react-native-svg';
+import { colors, fonts, radii } from '@/constants/theme';
+import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api';
+import { logWorkout } from '@/services/api';
+import { getProgramData, getUserId, getProgramId } from '@/services/storage';
+import { estimateDayDuration } from '@/utils/estimateTime';
+
+// ---------- Helpers ----------
+
+function formatSets(ex: ProgramExercise): string {
+  if (ex.sets && ex.reps != null) return `${ex.sets} x ${ex.reps}`;
+  return String(ex.reps ?? ex.sets ?? '');
+}
+
+function formatTime(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function exKey(section: string, blockIdx: number, exIdx: number): string {
+  return `${section}-${blockIdx}-${exIdx}`;
+}
+
+function isNumericReps(reps: number | string | undefined): boolean {
+  if (reps == null) return false;
+  return typeof reps === 'number' || /^\d+$/.test(String(reps));
+}
+
+// ---------- Types ----------
+
+type SetTracker = Record<string, boolean[]>;
+
+type ExerciseModifications = Record<string, {
+  sets?: number;
+  reps?: number | string;
+  name?: string;
+}>;
+
+type BlockOrder = Record<string, number[]>;
+
+// ---------- Icons ----------
+
+function CloseIcon() {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round">
+      <Line x1="18" y1="6" x2="6" y2="18" />
+      <Line x1="6" y1="6" x2="18" y2="18" />
+    </Svg>
+  );
+}
+
+function CheckIcon({ size = 14, color = '#fff' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+      <Polyline points="20 6 9 17 4 12" />
+    </Svg>
+  );
+}
+
+function EditIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+      <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+    </Svg>
+  );
+}
+
+function ArrowUpIcon({ disabled }: { disabled: boolean }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={disabled ? colors.borderDark : colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Polyline points="18 15 12 9 6 15" />
+    </Svg>
+  );
+}
+
+function ArrowDownIcon({ disabled }: { disabled: boolean }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={disabled ? colors.borderDark : colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Polyline points="6 9 12 15 18 9" />
+    </Svg>
+  );
+}
+
+function InfoIcon({ color = colors.signal }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round">
+      <Circle cx={12} cy={12} r={10} />
+      <Line x1={12} y1={16} x2={12} y2={12} />
+      <Line x1={12} y1={8} x2={12.01} y2={8} />
+    </Svg>
+  );
+}
+
+function SwapIcon() {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Polyline points="17 1 21 5 17 9" />
+      <Line x1="3" y1="5" x2="21" y2="5" />
+      <Polyline points="7 23 3 19 7 15" />
+      <Line x1="21" y1="19" x2="3" y2="19" />
+    </Svg>
+  );
+}
+
+// ---------- Edit mode helpers ----------
+
+function getEffectiveExercise(key: string, original: ProgramExercise, modifications: ExerciseModifications): ProgramExercise {
+  const mod = modifications[key];
+  if (!mod) return original;
+  return {
+    ...original,
+    sets: mod.sets ?? original.sets,
+    reps: mod.reps ?? original.reps,
+    name: mod.name ?? original.name,
+  };
+}
+
+function getOrderedIndices(blockKey: string, length: number, blockOrders: BlockOrder): number[] {
+  return blockOrders[blockKey] ?? Array.from({ length }, (_, i) => i);
+}
+
+// ---------- Subcomponents ----------
+
+function SetCheckboxes({
+  exerciseKey,
+  totalSets,
+  completedSets,
+  onToggle,
+}: {
+  exerciseKey: string;
+  totalSets: number;
+  completedSets: SetTracker;
+  onToggle: (key: string, setIdx: number) => void;
+}) {
+  const sets = completedSets[exerciseKey] ?? Array(totalSets).fill(false);
+  return (
+    <View style={s.setCheckboxRow}>
+      {sets.map((done, i) => (
+        <Pressable
+          key={i}
+          onPress={() => onToggle(exerciseKey, i)}
+          style={[s.setCheckbox, done && s.setCheckboxDone]}
+        >
+          {done ? <CheckIcon size={12} /> : <Text style={s.setCheckboxLabel}>{i + 1}</Text>}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function MuscleTag({ name }: { name: string }) {
+  return (
+    <View style={s.muscleTag}>
+      <Text style={s.muscleTagText}>{name}</Text>
+    </View>
+  );
+}
+
+function ExerciseCard({
+  exercise,
+  exerciseKey,
+  completedSets,
+  onToggleSet,
+  isExpanded,
+  onToggleExpand,
+  onStartRest,
+  isSkipped,
+  isActive,
+}: {
+  exercise: ProgramExercise;
+  exerciseKey: string;
+  completedSets: SetTracker;
+  onToggleSet: (key: string, setIdx: number) => void;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
+  onStartRest: (seconds: number) => void;
+  isSkipped: boolean;
+  isActive?: boolean;
+}) {
+  const sets = completedSets[exerciseKey] ?? [];
+  const doneCount = sets.filter(Boolean).length;
+  const allDone = !isSkipped && doneCount === (exercise.sets || 1);
+
+  if (isSkipped) {
+    return (
+      <View style={[s.exerciseCard, { opacity: 0.4 }]}>
+        <View style={s.exerciseCardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.exerciseName, { textDecorationLine: 'line-through', color: colors.ink3 }]}>{exercise.name}</Text>
+            <Text style={s.exerciseMeta}>Skipped</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[s.exerciseCard, allDone && s.exerciseCardDone, isActive && !allDone && s.exerciseCardActive]}>
+      <Pressable onPress={onToggleExpand} style={s.exerciseCardHeader}>
+        <View style={{ flex: 1 }}>
+          <View style={s.exerciseNameRow}>
+            {allDone && (
+              <View style={s.exerciseDoneIcon}>
+                <CheckIcon size={10} />
+              </View>
+            )}
+            <Text style={[s.exerciseName, allDone && s.exerciseNameDone]}>{exercise.name}</Text>
+          </View>
+          <Text style={s.exerciseMeta}>{formatSets(exercise)}{exercise.load_pct ? ` @ ${exercise.load_pct}%` : ''}</Text>
+        </View>
+        <View style={[s.infoBtn, isExpanded && s.infoBtnExpanded]}>
+          <InfoIcon color={isExpanded ? colors.white : colors.signal} />
+        </View>
+      </Pressable>
+
+      {exercise.muscle_groups && exercise.muscle_groups.length > 0 && (
+        <View style={s.muscleTagRow}>
+          {exercise.muscle_groups.map((mg, i) => <MuscleTag key={i} name={mg} />)}
+        </View>
+      )}
+
+      <View style={s.exerciseCardBody}>
+        <SetCheckboxes
+          exerciseKey={exerciseKey}
+          totalSets={exercise.sets || 1}
+          completedSets={completedSets}
+          onToggle={onToggleSet}
+        />
+        {exercise.rest_s && exercise.rest_s > 0 && (
+          <Pressable style={s.restBtn} onPress={() => onStartRest(exercise.rest_s!)}>
+            <Text style={s.restBtnText}>{exercise.rest_s}s rest</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {isExpanded && (
+        <View style={s.exerciseExpanded}>
+          {exercise.instructions && (
+            <>
+              <Text style={s.expandedLabel}>How to perform</Text>
+              <Text style={s.expandedText}>{exercise.instructions}</Text>
+            </>
+          )}
+          {exercise.notes && (
+            <>
+              <Text style={[s.expandedLabel, { marginTop: 12 }]}>Coach notes</Text>
+              <Text style={s.expandedText}>{exercise.notes}</Text>
+            </>
+          )}
+          {!exercise.instructions && !exercise.notes && (
+            <>
+              <Text style={s.expandedText}>No instructions provided for this exercise.</Text>
+              <Text style={s.noInstructionsTip}>
+                Tip: Focus on controlled movement through full range of motion. If unsure about form, reduce the load and prioritize technique.
+              </Text>
+            </>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ---------- Edit Exercise Row ----------
+
+function Stepper({
+  label,
+  value,
+  onDecrement,
+  onIncrement,
+  disabled,
+}: {
+  label: string;
+  value: string | number;
+  onDecrement: () => void;
+  onIncrement: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={s.stepper}>
+      <Text style={s.stepperLabel}>{label}</Text>
+      <View style={s.stepperRow}>
+        <Pressable
+          style={[s.stepperBtn, disabled && s.stepperBtnDisabled]}
+          onPress={onDecrement}
+          disabled={disabled}
+        >
+          <Text style={[s.stepperBtnText, disabled && { color: colors.borderDark }]}>-</Text>
+        </Pressable>
+        <Text style={s.stepperValue}>{value}</Text>
+        <Pressable
+          style={[s.stepperBtn, disabled && s.stepperBtnDisabled]}
+          onPress={onIncrement}
+          disabled={disabled}
+        >
+          <Text style={[s.stepperBtnText, disabled && { color: colors.borderDark }]}>+</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function EditExerciseRow({
+  exercise,
+  exerciseKey,
+  isSkipped,
+  onToggleSkip,
+  onAdjustSets,
+  onAdjustReps,
+  onMoveUp,
+  onMoveDown,
+  onSwap,
+}: {
+  exercise: ProgramExercise;
+  exerciseKey: string;
+  isSkipped: boolean;
+  onToggleSkip: () => void;
+  onAdjustSets: (delta: number) => void;
+  onAdjustReps: (delta: number) => void;
+  onMoveUp: (() => void) | null;
+  onMoveDown: (() => void) | null;
+  onSwap: () => void;
+}) {
+  const numericReps = isNumericReps(exercise.reps);
+
+  return (
+    <View style={[s.editRow, isSkipped && { opacity: 0.4 }]}>
+      {/* Top row: skip toggle, name, swap */}
+      <View style={s.editRowTop}>
+        <Pressable style={[s.skipToggle, !isSkipped && s.skipToggleActive]} onPress={onToggleSkip}>
+          {!isSkipped && <CheckIcon size={12} />}
+        </Pressable>
+        <Text
+          style={[s.editRowName, isSkipped && { textDecorationLine: 'line-through', color: colors.ink3 }]}
+          numberOfLines={1}
+        >
+          {exercise.name}
+        </Text>
+        <Pressable style={s.editIconBtn} onPress={onSwap} disabled={isSkipped}>
+          <SwapIcon />
+        </Pressable>
+      </View>
+
+      {/* Steppers + reorder (hidden when skipped) */}
+      {!isSkipped && (
+        <View style={s.editRowBottom}>
+          <Stepper
+            label="Sets"
+            value={exercise.sets}
+            onDecrement={() => onAdjustSets(-1)}
+            onIncrement={() => onAdjustSets(1)}
+          />
+          <Stepper
+            label="Reps"
+            value={exercise.reps ?? '-'}
+            onDecrement={() => onAdjustReps(-1)}
+            onIncrement={() => onAdjustReps(1)}
+            disabled={!numericReps}
+          />
+          <View style={s.reorderBtns}>
+            <Pressable
+              style={s.reorderBtn}
+              onPress={onMoveUp ?? undefined}
+              disabled={!onMoveUp}
+            >
+              <ArrowUpIcon disabled={!onMoveUp} />
+            </Pressable>
+            <Pressable
+              style={s.reorderBtn}
+              onPress={onMoveDown ?? undefined}
+              disabled={!onMoveDown}
+            >
+              <ArrowDownIcon disabled={!onMoveDown} />
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ---------- Rest Timer Overlay ----------
+
+function RestTimerOverlay({
+  remaining,
+  total,
+  onDismiss,
+}: {
+  remaining: number;
+  total: number;
+  onDismiss: () => void;
+}) {
+  const progress = total > 0 ? (total - remaining) / total : 0;
+  const circumference = 2 * Math.PI * 54;
+  const strokeDashoffset = circumference * (1 - progress);
+
+  return (
+    <Modal transparent animationType="fade" visible>
+      <View style={s.restOverlay}>
+        <View style={s.restTimerCard}>
+          <Text style={s.restTimerLabel}>Rest</Text>
+          <View style={s.restTimerCircle}>
+            <Svg width={128} height={128} viewBox="0 0 128 128">
+              <Circle cx={64} cy={64} r={54} stroke={colors.surface2} strokeWidth={8} fill="none" />
+              <Circle
+                cx={64} cy={64} r={54}
+                stroke={colors.apex}
+                strokeWidth={8}
+                fill="none"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={strokeDashoffset}
+                transform="rotate(-90 64 64)"
+              />
+            </Svg>
+            <Text style={s.restTimerValue}>{formatTime(remaining)}</Text>
+          </View>
+          <Pressable style={s.restDismissBtn} onPress={onDismiss}>
+            <Text style={s.restDismissBtnText}>Skip</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------- Swap Exercise Modal ----------
+
+function SwapExerciseModal({
+  currentName,
+  onConfirm,
+  onCancel,
+}: {
+  currentName: string;
+  onConfirm: (newName: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState('');
+
+  return (
+    <Modal transparent animationType="fade" visible>
+      <View style={s.restOverlay}>
+        <View style={s.swapCard}>
+          <Text style={s.swapLabel}>Replace exercise</Text>
+          <Text style={s.swapCurrentName}>{currentName}</Text>
+          <TextInput
+            style={s.swapInput}
+            placeholder="New exercise name"
+            placeholderTextColor={colors.ink3}
+            value={text}
+            onChangeText={setText}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={() => text.trim() && onConfirm(text.trim())}
+          />
+          <View style={s.swapBtnRow}>
+            <Pressable style={s.swapCancelBtn} onPress={onCancel}>
+              <Text style={s.swapCancelBtnText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              style={[s.swapConfirmBtn, !text.trim() && { opacity: 0.4 }]}
+              onPress={() => text.trim() && onConfirm(text.trim())}
+              disabled={!text.trim()}
+            >
+              <Text style={s.swapConfirmBtnText}>Swap</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------- Main Screen ----------
+
+export default function SessionScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ week: string; day: string; editMode: string }>();
+  const week = params.week ?? '1';
+  const day = params.day ?? '1';
+
+  const [dayData, setDayData] = useState<TrainingDay | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [completedSets, setCompletedSets] = useState<SetTracker>({});
+  const [expandedExercise, setExpandedExercise] = useState<string | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [restTimer, setRestTimer] = useState<{ active: boolean; remaining: number; total: number }>({
+    active: false, remaining: 0, total: 0,
+  });
+  const [completing, setCompleting] = useState(false);
+
+  // Edit mode state
+  const [editMode, setEditMode] = useState(params.editMode === 'true');
+  const [skippedExercises, setSkippedExercises] = useState<Set<string>>(new Set());
+  const [modifications, setModifications] = useState<ExerciseModifications>({});
+  const [blockOrders, setBlockOrders] = useState<BlockOrder>({});
+  const [swapTarget, setSwapTarget] = useState<string | null>(null);
+  const [swapTargetName, setSwapTargetName] = useState('');
+
+  // Snapshot for cancel
+  const editSnapshot = useRef<{
+    skipped: Set<string>;
+    mods: ExerciseModifications;
+    orders: BlockOrder;
+  } | null>(null);
+
+  const startTime = useRef(Date.now());
+
+  // Load day data from cached program
+  useEffect(() => {
+    (async () => {
+      try {
+        const program = await getProgramData();
+        if (program) {
+          const d = program.exercises_json?.weeks?.[week]?.days?.[day];
+          if (d) {
+            setDayData(d);
+            const tracker: SetTracker = {};
+            d.warmup?.forEach((ex, ei) => {
+              tracker[exKey('warmup', 0, ei)] = Array(ex.sets || 1).fill(false);
+            });
+            d.blocks?.forEach((block, bi) => {
+              block.exercises.forEach((ex, ei) => {
+                tracker[exKey('block', bi, ei)] = Array(ex.sets || 1).fill(false);
+              });
+            });
+            setCompletedSets(tracker);
+          }
+        }
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  // Elapsed timer (paused in edit mode)
+  useEffect(() => {
+    if (editMode) return;
+    const id = setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startTime.current) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [editMode]);
+
+  // Rest timer countdown
+  useEffect(() => {
+    if (!restTimer.active || restTimer.remaining <= 0) return;
+    const id = setInterval(() => {
+      setRestTimer(prev => {
+        const next = prev.remaining - 1;
+        if (next <= 0) {
+          Vibration.vibrate(500);
+          return { ...prev, remaining: 0, active: false };
+        }
+        return { ...prev, remaining: next };
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [restTimer.active]);
+
+  // ---------- Edit mode handlers ----------
+
+  const enterEditMode = useCallback(() => {
+    editSnapshot.current = {
+      skipped: new Set(skippedExercises),
+      mods: { ...modifications },
+      orders: { ...blockOrders },
+    };
+    setEditMode(true);
+  }, [skippedExercises, modifications, blockOrders]);
+
+  const cancelEdit = useCallback(() => {
+    if (editSnapshot.current) {
+      setSkippedExercises(editSnapshot.current.skipped);
+      setModifications(editSnapshot.current.mods);
+      setBlockOrders(editSnapshot.current.orders);
+    }
+    setEditMode(false);
+  }, []);
+
+  const confirmEdit = useCallback(() => {
+    // Sync completedSets with modifications
+    setCompletedSets(prev => {
+      const next = { ...prev };
+      for (const key of skippedExercises) {
+        delete next[key];
+      }
+      for (const [key, mod] of Object.entries(modifications)) {
+        if (mod.sets != null && next[key]) {
+          const current = next[key];
+          if (mod.sets > current.length) {
+            next[key] = [...current, ...Array(mod.sets - current.length).fill(false)];
+          } else if (mod.sets < current.length) {
+            next[key] = current.slice(0, mod.sets);
+          }
+        }
+        if (mod.name != null && next[key]) {
+          next[key] = Array(next[key].length).fill(false);
+        }
+      }
+      return next;
+    });
+    setEditMode(false);
+  }, [skippedExercises, modifications]);
+
+  const toggleSkip = useCallback((key: string) => {
+    setSkippedExercises(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const adjustSets = useCallback((key: string, original: ProgramExercise, delta: number) => {
+    setModifications(prev => {
+      const current = prev[key]?.sets ?? original.sets;
+      const newSets = Math.max(1, current + delta);
+      return { ...prev, [key]: { ...prev[key], sets: newSets } };
+    });
+  }, []);
+
+  const adjustReps = useCallback((key: string, original: ProgramExercise, delta: number) => {
+    const currentReps = modifications[key]?.reps ?? original.reps;
+    if (!isNumericReps(currentReps)) return;
+    const numVal = typeof currentReps === 'number' ? currentReps : parseInt(String(currentReps), 10);
+    const newReps = Math.max(1, numVal + delta);
+    setModifications(prev => ({ ...prev, [key]: { ...prev[key], reps: newReps } }));
+  }, [modifications]);
+
+  const moveExercise = useCallback((blockKey: string, exercises: ProgramExercise[], fromVisualIdx: number, direction: 'up' | 'down') => {
+    setBlockOrders(prev => {
+      const order = prev[blockKey] ?? Array.from({ length: exercises.length }, (_, i) => i);
+      const toIdx = direction === 'up' ? fromVisualIdx - 1 : fromVisualIdx + 1;
+      if (toIdx < 0 || toIdx >= order.length) return prev;
+      const newOrder = [...order];
+      [newOrder[fromVisualIdx], newOrder[toIdx]] = [newOrder[toIdx], newOrder[fromVisualIdx]];
+      return { ...prev, [blockKey]: newOrder };
+    });
+  }, []);
+
+  const confirmSwap = useCallback((newName: string) => {
+    if (!swapTarget) return;
+    setModifications(prev => ({
+      ...prev,
+      [swapTarget]: { ...prev[swapTarget], name: newName },
+    }));
+    setSwapTarget(null);
+    setSwapTargetName('');
+  }, [swapTarget]);
+
+  // ---------- Session mode handlers ----------
+
+  const toggleSet = useCallback((key: string, setIdx: number) => {
+    setCompletedSets(prev => {
+      const sets = [...(prev[key] ?? [])];
+      sets[setIdx] = !sets[setIdx];
+      return { ...prev, [key]: sets };
+    });
+  }, []);
+
+  const toggleExpand = useCallback((key: string) => {
+    setExpandedExercise(prev => prev === key ? null : key);
+  }, []);
+
+  const startRest = useCallback((seconds: number) => {
+    setRestTimer({ active: true, remaining: seconds, total: seconds });
+  }, []);
+
+  // ---------- Derived data ----------
+
+  // Build effective exercise lists respecting modifications and order
+  const effectiveWarmup = useMemo(() => {
+    if (!dayData?.warmup) return [];
+    const order = getOrderedIndices('warmup', dayData.warmup.length, blockOrders);
+    return order.map(origIdx => {
+      const key = exKey('warmup', 0, origIdx);
+      return { exercise: getEffectiveExercise(key, dayData.warmup[origIdx], modifications), key, origIdx };
+    });
+  }, [dayData, modifications, blockOrders]);
+
+  const effectiveBlocks = useMemo(() => {
+    if (!dayData?.blocks) return [];
+    return dayData.blocks.map((block, bi) => {
+      const blockKey = `block-${bi}`;
+      const order = getOrderedIndices(blockKey, block.exercises.length, blockOrders);
+      const exercises = order.map(origIdx => {
+        const key = exKey('block', bi, origIdx);
+        return { exercise: getEffectiveExercise(key, block.exercises[origIdx], modifications), key, origIdx };
+      });
+      return { ...block, exercises, blockIdx: bi };
+    });
+  }, [dayData, modifications, blockOrders]);
+
+  // Estimated time (recalculates with modifications)
+  const estimatedMinutes = useMemo(() => {
+    const warmup = effectiveWarmup
+      .filter(({ key }) => !skippedExercises.has(key))
+      .map(({ exercise }) => exercise);
+    const blocks = effectiveBlocks.map(block => ({
+      exercises: block.exercises
+        .filter(({ key }) => !skippedExercises.has(key))
+        .map(({ exercise }) => exercise),
+    }));
+    return estimateDayDuration(warmup, blocks as TrainingBlock[]);
+  }, [effectiveWarmup, effectiveBlocks, skippedExercises]);
+
+  const remainingMinutes = Math.max(0, estimatedMinutes - Math.floor(elapsedSeconds / 60));
+
+  // Progress counting (excluding skipped)
+  const activeKeys = useMemo(() => {
+    const keys: string[] = [];
+    for (const { key } of effectiveWarmup) {
+      if (!skippedExercises.has(key)) keys.push(key);
+    }
+    for (const block of effectiveBlocks) {
+      for (const { key } of block.exercises) {
+        if (!skippedExercises.has(key)) keys.push(key);
+      }
+    }
+    return keys;
+  }, [effectiveWarmup, effectiveBlocks, skippedExercises]);
+
+  const totalSets = activeKeys.reduce((acc, key) => acc + (completedSets[key]?.length ?? 0), 0);
+  const doneSets = activeKeys.reduce((acc, key) => acc + (completedSets[key]?.filter(Boolean).length ?? 0), 0);
+  const completedExerciseCount = activeKeys.filter(key => {
+    const sets = completedSets[key];
+    return sets && sets.length > 0 && sets.every(Boolean);
+  }).length;
+
+  // Top muscle groups for header subtitle
+  const focusMuscles = useMemo(() => {
+    const counts = new Map<string, number>();
+    dayData?.warmup?.forEach(ex => ex.muscle_groups?.forEach(mg => counts.set(mg, (counts.get(mg) ?? 0) + 1)));
+    dayData?.blocks?.forEach(b => b.exercises.forEach(ex => ex.muscle_groups?.forEach(mg => counts.set(mg, (counts.get(mg) ?? 0) + 1))));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]);
+  }, [dayData]);
+
+  // First exercise with incomplete sets (active highlight)
+  const currentExerciseKey = useMemo(() => {
+    return activeKeys.find(key => {
+      const sets = completedSets[key];
+      return sets && sets.some(s => !s);
+    }) ?? null;
+  }, [activeKeys, completedSets]);
+
+  // ---------- Complete handler ----------
+
+  const handleComplete = async () => {
+    setCompleting(true);
+    try {
+      const userId = await getUserId();
+      const programId = await getProgramId();
+      const durationMin = Math.round(elapsedSeconds / 60);
+
+      const exercisesCompleted: { id: string; name: string; sets_done: number; sets_total: number }[] = [];
+
+      for (const { exercise, key } of effectiveWarmup) {
+        if (skippedExercises.has(key)) continue;
+        const sets = completedSets[key] ?? [];
+        exercisesCompleted.push({
+          id: exercise.id ?? `warmup-${key}`,
+          name: exercise.name,
+          sets_done: sets.filter(Boolean).length,
+          sets_total: sets.length,
+        });
+      }
+
+      for (const block of effectiveBlocks) {
+        for (const { exercise, key } of block.exercises) {
+          if (skippedExercises.has(key)) continue;
+          const sets = completedSets[key] ?? [];
+          exercisesCompleted.push({
+            id: exercise.id,
+            name: exercise.name,
+            sets_done: sets.filter(Boolean).length,
+            sets_total: sets.length,
+          });
+        }
+      }
+
+      if (userId) {
+        try {
+          await logWorkout({
+            user_id: userId,
+            program_id: programId ?? undefined,
+            date: new Date().toISOString().split('T')[0],
+            exercises_completed: exercisesCompleted,
+            duration_min: durationMin,
+          });
+        } catch {
+          // Backend may be unavailable
+        }
+      }
+    } finally {
+      setCompleting(false);
+      router.replace('/(tabs)/');
+    }
+  };
+
+  // ---------- Render ----------
+
+  if (loading) {
+    return (
+      <SafeAreaView style={s.safe}>
+        <View style={s.center}>
+          <ActivityIndicator size="large" color={colors.apex} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!dayData) {
+    return (
+      <SafeAreaView style={s.safe}>
+        <View style={s.center}>
+          <Text style={s.errorText}>Could not load workout data.</Text>
+          <Pressable style={s.backBtn} onPress={() => router.back()}>
+            <Text style={s.backBtnText}>Go Back</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={s.safe} edges={['top']}>
+      {/* Header */}
+      <View style={s.header}>
+        {editMode ? (
+          <View style={s.headerTopRow}>
+            <Pressable onPress={cancelEdit} hitSlop={12}>
+              <Text style={s.headerCancelText}>Cancel</Text>
+            </Pressable>
+            <Text style={[s.headerTitle, { textAlign: 'center' }]} numberOfLines={1}>Customize</Text>
+            <Pressable onPress={confirmEdit} hitSlop={12}>
+              <Text style={s.headerDoneText}>Done</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <View style={s.headerTopRow}>
+              <Pressable onPress={() => router.back()} hitSlop={12}>
+                <CloseIcon />
+              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Pressable onPress={enterEditMode} hitSlop={12}>
+                  <EditIcon />
+                </Pressable>
+                <View style={s.headerTimerPill}>
+                  <Text style={s.headerTimer}>{formatTime(elapsedSeconds)}</Text>
+                </View>
+              </View>
+            </View>
+            <Text style={s.headerDayName} numberOfLines={1}>{dayData.name}</Text>
+            {focusMuscles.length > 0 && (
+              <Text style={s.headerSubtitle}>{focusMuscles.join(' · ')}</Text>
+            )}
+          </>
+        )}
+      </View>
+
+      {/* Progress bar + estimated time */}
+      <View style={s.progressWrap}>
+        <View style={s.progressTrack}>
+          <View style={[s.progressFill, { width: totalSets > 0 ? `${(doneSets / totalSets) * 100}%` : '0%' }]} />
+        </View>
+        <View style={s.progressRow}>
+          <Text style={s.progressLabel}>{totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0}% — {completedExerciseCount}/{activeKeys.length} exercises</Text>
+          <Text style={s.progressLabel}>~{remainingMinutes} min left</Text>
+        </View>
+      </View>
+
+      <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent}>
+        {/* Warmup */}
+        {effectiveWarmup.length > 0 && (
+          <>
+            <Text style={s.sectionLabel}>Warm-Up</Text>
+            {effectiveWarmup.map(({ exercise, key, origIdx }, visualIdx) =>
+              editMode ? (
+                <EditExerciseRow
+                  key={key}
+                  exercise={exercise}
+                  exerciseKey={key}
+                  isSkipped={skippedExercises.has(key)}
+                  onToggleSkip={() => toggleSkip(key)}
+                  onAdjustSets={(d) => adjustSets(key, dayData.warmup[origIdx], d)}
+                  onAdjustReps={(d) => adjustReps(key, dayData.warmup[origIdx], d)}
+                  onMoveUp={visualIdx > 0 ? () => moveExercise('warmup', dayData.warmup, visualIdx, 'up') : null}
+                  onMoveDown={visualIdx < effectiveWarmup.length - 1 ? () => moveExercise('warmup', dayData.warmup, visualIdx, 'down') : null}
+                  onSwap={() => { setSwapTarget(key); setSwapTargetName(exercise.name); }}
+                />
+              ) : (
+                <ExerciseCard
+                  key={key}
+                  exercise={exercise}
+                  exerciseKey={key}
+                  completedSets={completedSets}
+                  onToggleSet={toggleSet}
+                  isExpanded={expandedExercise === key}
+                  onToggleExpand={() => toggleExpand(key)}
+                  onStartRest={startRest}
+                  isSkipped={skippedExercises.has(key)}
+                  isActive={key === currentExerciseKey}
+                />
+              )
+            )}
+          </>
+        )}
+
+        {/* Training blocks */}
+        {effectiveBlocks.map((block) => (
+          <View key={block.blockIdx}>
+            <Text style={s.sectionLabel}>{block.name}</Text>
+            {block.exercises.map(({ exercise, key, origIdx }, visualIdx) =>
+              editMode ? (
+                <EditExerciseRow
+                  key={key}
+                  exercise={exercise}
+                  exerciseKey={key}
+                  isSkipped={skippedExercises.has(key)}
+                  onToggleSkip={() => toggleSkip(key)}
+                  onAdjustSets={(d) => adjustSets(key, dayData.blocks[block.blockIdx].exercises[origIdx], d)}
+                  onAdjustReps={(d) => adjustReps(key, dayData.blocks[block.blockIdx].exercises[origIdx], d)}
+                  onMoveUp={visualIdx > 0 ? () => moveExercise(`block-${block.blockIdx}`, dayData.blocks[block.blockIdx].exercises, visualIdx, 'up') : null}
+                  onMoveDown={visualIdx < block.exercises.length - 1 ? () => moveExercise(`block-${block.blockIdx}`, dayData.blocks[block.blockIdx].exercises, visualIdx, 'down') : null}
+                  onSwap={() => { setSwapTarget(key); setSwapTargetName(exercise.name); }}
+                />
+              ) : (
+                <ExerciseCard
+                  key={key}
+                  exercise={exercise}
+                  exerciseKey={key}
+                  completedSets={completedSets}
+                  onToggleSet={toggleSet}
+                  isExpanded={expandedExercise === key}
+                  onToggleExpand={() => toggleExpand(key)}
+                  onStartRest={startRest}
+                  isSkipped={skippedExercises.has(key)}
+                  isActive={key === currentExerciseKey}
+                />
+              )
+            )}
+          </View>
+        ))}
+      </ScrollView>
+
+      {/* Bottom CTA */}
+      {!editMode && (
+        <View style={[s.stickyCta, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={s.ctaStatsRow}>
+            <Text style={s.ctaStat}>{formatTime(elapsedSeconds)}</Text>
+            <Text style={s.ctaStatDivider}>|</Text>
+            <Text style={s.ctaStat}>{doneSets}/{totalSets} sets</Text>
+          </View>
+          <Pressable
+            style={[s.completeBtn, doneSets === 0 && s.completeBtnDisabled]}
+            disabled={doneSets === 0 || completing}
+            onPress={handleComplete}
+          >
+            {completing ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text style={s.completeBtnText}>Complete Workout</Text>
+            )}
+          </Pressable>
+        </View>
+      )}
+
+      {/* Overlays */}
+      {restTimer.active && !editMode && (
+        <RestTimerOverlay
+          remaining={restTimer.remaining}
+          total={restTimer.total}
+          onDismiss={() => setRestTimer({ active: false, remaining: 0, total: 0 })}
+        />
+      )}
+
+      {swapTarget && (
+        <SwapExerciseModal
+          currentName={swapTargetName}
+          onConfirm={confirmSwap}
+          onCancel={() => { setSwapTarget(null); setSwapTargetName(''); }}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+// ---------- Styles ----------
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
+  errorText: { fontFamily: fonts.body, fontSize: 16, color: colors.ink3, textAlign: 'center', marginBottom: 20 },
+  backBtn: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, paddingVertical: 10, paddingHorizontal: 24 },
+  backBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+
+  // Header (two-row layout)
+  header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  headerTitle: { flex: 1, fontFamily: fonts.display700, fontSize: 18, color: colors.ink },
+  headerDayName: { fontFamily: fonts.display, fontSize: 24, color: colors.ink },
+  headerSubtitle: { fontFamily: fonts.dataMedium, fontSize: 13, letterSpacing: 2, color: colors.ink3, textTransform: 'uppercase', marginTop: 2 },
+  headerTimerPill: { backgroundColor: colors.apexLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.sm },
+  headerTimer: { fontFamily: fonts.data, fontSize: 14, letterSpacing: 2, color: colors.apex },
+  headerCancelText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink3 },
+  headerDoneText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.apex },
+
+  // Progress
+  progressWrap: { paddingHorizontal: 20, marginBottom: 8 },
+  progressTrack: { height: 8, backgroundColor: colors.surface2, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: colors.gain, borderRadius: 4 },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  progressLabel: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
+
+  // Scroll
+  scroll: { flex: 1 },
+  scrollContent: { padding: 20, paddingTop: 12 },
+
+  // Section
+  sectionLabel: { fontFamily: fonts.data, fontSize: 13, letterSpacing: 3, textTransform: 'uppercase', color: colors.ink3, marginBottom: 10, marginTop: 20 },
+
+  // Exercise card (session mode)
+  exerciseCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, marginBottom: 12, overflow: 'hidden' },
+  exerciseCardDone: { borderColor: colors.gain, backgroundColor: colors.gainLight },
+  exerciseCardActive: { borderLeftWidth: 3, borderLeftColor: colors.apex },
+  exerciseCardHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
+  exerciseNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  exerciseDoneIcon: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.gain, alignItems: 'center', justifyContent: 'center' },
+  exerciseName: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink },
+  exerciseNameDone: { color: colors.ink3, textDecorationLine: 'line-through' },
+  exerciseMeta: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 2, color: colors.ink3, marginTop: 2 },
+
+  // Info button (replaces chevron)
+  infoBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.signalLight, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  infoBtnExpanded: { backgroundColor: colors.signal },
+
+  // Muscle tags
+  muscleTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, paddingHorizontal: 16, paddingTop: 6 },
+  muscleTag: { backgroundColor: colors.surface2, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2 },
+  muscleTagText: { fontFamily: fonts.dataMedium, fontSize: 10, letterSpacing: 1, color: colors.ink3, textTransform: 'lowercase' },
+
+  // Set checkboxes
+  exerciseCardBody: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  setCheckboxRow: { flexDirection: 'row', gap: 8 },
+  setCheckbox: { width: 32, height: 32, borderRadius: 8, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  setCheckboxDone: { backgroundColor: colors.apex, borderColor: colors.apex },
+  setCheckboxLabel: { fontFamily: fonts.data, fontSize: 12, color: colors.ink3 },
+
+  // Rest button
+  restBtn: { backgroundColor: colors.surface2, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
+  restBtnText: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 2, color: colors.ink3, textTransform: 'uppercase' },
+
+  // Expanded section
+  exerciseExpanded: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 14, marginTop: 6, backgroundColor: colors.signalLight, borderTopWidth: 1, borderTopColor: colors.border },
+  expandedLabel: { fontFamily: fonts.dataSemiBold, fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.signal, marginBottom: 6 },
+  expandedText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22 },
+  noInstructionsTip: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.signal, lineHeight: 20, marginTop: 8, fontStyle: 'italic' },
+
+  // Edit exercise row
+  editRow: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, marginBottom: 10, padding: 14 },
+  editRowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  editRowName: { flex: 1, fontFamily: fonts.displaySemiBold, fontSize: 15, color: colors.ink },
+  editRowBottom: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 12 },
+  editIconBtn: { padding: 4 },
+
+  // Skip toggle
+  skipToggle: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  skipToggleActive: { backgroundColor: colors.apex, borderColor: colors.apex },
+
+  // Stepper
+  stepper: { alignItems: 'center' },
+  stepperLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3, marginBottom: 4 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepperBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  stepperBtnDisabled: { borderColor: colors.surface2 },
+  stepperBtnText: { fontFamily: fonts.display700, fontSize: 14, color: colors.ink },
+  stepperValue: { fontFamily: fonts.data, fontSize: 16, letterSpacing: 1, color: colors.ink, minWidth: 28, textAlign: 'center' },
+
+  // Reorder
+  reorderBtns: { marginLeft: 'auto', flexDirection: 'row', gap: 4 },
+  reorderBtn: { padding: 4 },
+
+  // Rest timer overlay
+  restOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  restTimerCard: { backgroundColor: colors.surface, borderRadius: radii.xl, padding: 32, alignItems: 'center', width: 240 },
+  restTimerLabel: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 16 },
+  restTimerCircle: { alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+  restTimerValue: { position: 'absolute', fontFamily: fonts.display, fontSize: 32, color: colors.ink },
+  restDismissBtn: { backgroundColor: colors.surface2, borderRadius: radii.md, paddingVertical: 10, paddingHorizontal: 32 },
+  restDismissBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+
+  // Swap modal
+  swapCard: { backgroundColor: colors.surface, borderRadius: radii.xl, padding: 24, width: 300, alignItems: 'center' },
+  swapLabel: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 8 },
+  swapCurrentName: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: colors.ink, marginBottom: 16 },
+  swapInput: { width: '100%', backgroundColor: colors.surface2, borderRadius: radii.sm, paddingVertical: 10, paddingHorizontal: 14, fontFamily: fonts.body, fontSize: 14, color: colors.ink, marginBottom: 16 },
+  swapBtnRow: { flexDirection: 'row', gap: 12, width: '100%' },
+  swapCancelBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: radii.md, paddingVertical: 10, alignItems: 'center' },
+  swapCancelBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+  swapConfirmBtn: { flex: 1, backgroundColor: colors.apex, borderRadius: radii.md, paddingVertical: 10, alignItems: 'center' },
+  swapConfirmBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: '#fff' },
+
+  // Sticky CTA (in flow, not absolute)
+  stickyCta: { paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border, shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 8 },
+  ctaStatsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginBottom: 8 },
+  ctaStat: { fontFamily: fonts.data, fontSize: 13, letterSpacing: 2, color: colors.ink3, textTransform: 'uppercase' },
+  ctaStatDivider: { color: colors.border, fontSize: 13 },
+  completeBtn: { backgroundColor: colors.gain, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
+  completeBtnDisabled: { backgroundColor: colors.borderDark, opacity: 0.6 },
+  completeBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: '#fff' },
+});

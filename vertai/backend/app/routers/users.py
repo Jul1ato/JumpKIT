@@ -22,12 +22,14 @@ def onboard_user(req: OnboardingRequest):
         "id": user_id,
         "email": "",
         "name": req.name,
+        "gender": req.gender,
         "height_inches": req.height_inches,
         "weight_lbs": req.weight_lbs,
         "age": req.age,
         "experience_level": req.experience_level,
         "injury_notes": req.injury_notes or "",
         "vertical_goal_inches": req.vertical_goal_inches,
+        "current_vertical_inches": req.current_vertical_inches,
         "created_at": datetime.now().isoformat(),
     }
 
@@ -88,23 +90,52 @@ def get_dashboard(user_id: str):
     else:
         form_grade = "—"
         form_score = 0.0
-        nudge_text = "Welcome! Record your first jump to get AI coaching feedback."
         current_vertical = user.get("current_vertical_inches") or 0.0
-        streak_days = 0
+
+        # Calculate streak and nudge from real workout logs
+        user_logs = store.WORKOUT_LOGS.get(user_id, [])
+        if user_logs:
+            nudge_text = "Keep it up! Log your next workout to build your streak."
+            workout_dates = sorted(
+                {date.fromisoformat(str(log["date"])) for log in user_logs},
+                reverse=True,
+            )
+            streak_days = 1
+            for i in range(1, len(workout_dates)):
+                if (workout_dates[i - 1] - workout_dates[i]).days == 1:
+                    streak_days += 1
+                else:
+                    break
+        else:
+            nudge_text = "Welcome! Record your first jump to get AI coaching feedback."
+            streak_days = 0
 
     today = date.today()
     weekday = today.weekday()
     week_calendar = []
     day_labels = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+
+    # Collect dates the user actually worked out this week
+    user_logs = store.WORKOUT_LOGS.get(user_id, [])
+    workout_date_set = {date.fromisoformat(str(log["date"])) for log in user_logs}
+
     for i in range(7):
         d = today - timedelta(days=weekday - i)
-        status = "rest" if i >= 5 else "completed" if d < today else "today" if d == today else "upcoming"
+        if d in workout_date_set:
+            status = "completed"
+        elif d == today:
+            status = "today"
+        elif d > today:
+            status = "upcoming"
+        else:
+            status = "rest"
         week_calendar.append({
             "label": day_labels[i],
             "date": d.day,
             "status": status,
         })
 
+    # Build recent activity from real workout logs
     recent_activity = []
     if user_id == DEMO_USER_ID:
         recent_activity = [
@@ -112,6 +143,31 @@ def get_dashboard(user_id: str):
             {"type": "analysis", "title": "Jump Analysis: A-", "subtitle": "34\" vertical · 2.4x force", "time": "Yesterday"},
             {"type": "milestone", "title": "New PR: 34 inches", "subtitle": "Up 2\" from starting measurement", "time": "Yesterday"},
         ]
+    elif user_logs:
+        for log in sorted(user_logs, key=lambda l: l.get("logged_at", ""), reverse=True)[:5]:
+            total_sets = sum(e.get("sets_done", 0) for e in log.get("exercises_completed", []))
+            duration = log.get("duration_min") or 0
+            subtitle_parts = []
+            if duration:
+                subtitle_parts.append(f"{duration} min")
+            subtitle_parts.append(f"{total_sets} sets")
+
+            # Friendly relative time
+            log_date = date.fromisoformat(str(log["date"]))
+            days_ago = (today - log_date).days
+            if days_ago == 0:
+                time_str = "Today"
+            elif days_ago == 1:
+                time_str = "Yesterday"
+            else:
+                time_str = f"{days_ago} days ago"
+
+            recent_activity.append({
+                "type": "workout",
+                "title": "Workout completed",
+                "subtitle": " · ".join(subtitle_parts),
+                "time": time_str,
+            })
 
     return DashboardData(
         user=user,

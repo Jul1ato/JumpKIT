@@ -1,9 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AthleteProfile } from "./types";
+import type { Program } from "./api";
 
 const ONBOARDING_KEY = "@vertai/onboarding_complete";
 const PROFILE_KEY = "@vertai/user_profile";
 const USER_ID_KEY = "@vertai/user_id";
+const PROGRAM_ID_KEY = "@vertai/program_id";
+const PROGRAM_DATA_KEY = "@vertai/program_data";
 
 export async function isOnboardingComplete(): Promise<boolean> {
   const value = await AsyncStorage.getItem(ONBOARDING_KEY);
@@ -29,4 +32,21 @@ export async function saveUserId(id: string): Promise<void> {
 
 export async function getUserId(): Promise<string | null> {
   return AsyncStorage.getItem(USER_ID_KEY);
+}
+
+export async function saveProgramId(id: string): Promise<void> {
+  await AsyncStorage.setItem(PROGRAM_ID_KEY, id);
+}
+
+export async function getProgramId(): Promise<string | null> {
+  return AsyncStorage.getItem(PROGRAM_ID_KEY);
+}
+
+export async function saveProgramData(program: Program): Promise<void> {
+  await AsyncStorage.setItem(PROGRAM_DATA_KEY, JSON.stringify(program));
+}
+
+export async function getProgramData(): Promise<Program | null> {
+  const raw = await AsyncStorage.getItem(PROGRAM_DATA_KEY);
+  return raw ? JSON.parse(raw) : null;
 }

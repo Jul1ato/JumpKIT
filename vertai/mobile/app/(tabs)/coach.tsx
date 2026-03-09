@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { uploadVideo, pollSession, getSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { getUserId } from '@/services/storage';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
 let ImagePicker: typeof import('expo-image-picker') | null = null;
@@ -12,11 +13,6 @@ try {
 } catch {
   // Native module not available (e.g. Expo Go mismatch)
 }
-
-// Hardcoded demo user — matches mock_data.py
-const DEMO_USER_ID = "11111111-1111-1111-1111-111111111111";
-// Latest demo session for initial load
-const DEMO_SESSION_ID = "aaaa1111-0000-0000-0000-000000000003";
 
 // ---------- Sub-components ----------
 
@@ -119,17 +115,7 @@ export default function CoachScreen() {
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState('');
 
-  // Load demo session on mount
-  useEffect(() => {
-    getSession(DEMO_SESSION_ID)
-      .then((s) => {
-        setSession(s);
-        setCoaching(s.coaching ?? null);
-      })
-      .catch(() => {
-        // Backend not running — show empty state
-      });
-  }, []);
+  // No auto-load — user must record a jump to get coaching
 
   const handleAnalyzeJump = async () => {
     try {
@@ -158,8 +144,16 @@ export default function CoachScreen() {
       setLoading(true);
       setLoadingMsg('Uploading video...');
 
+      // Get real user ID
+      const userId = await getUserId();
+      if (!userId) {
+        Alert.alert('Not signed in', 'Please complete onboarding first.');
+        setLoading(false);
+        return;
+      }
+
       // Upload
-      const { session_id } = await uploadVideo(videoUri, DEMO_USER_ID);
+      const { session_id } = await uploadVideo(videoUri, userId);
       setLoadingMsg('Analyzing jump mechanics...');
 
       // Poll until complete

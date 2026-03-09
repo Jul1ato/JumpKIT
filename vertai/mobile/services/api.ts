@@ -11,6 +11,88 @@ const API_BASE = "http://localhost:8000";
 
 // ---------- Types matching backend models ----------
 
+// Program types (from LLM-generated program)
+export interface ProgramExercise {
+  id: string;
+  name: string;
+  sets: number;
+  reps: number | string;
+  rest_s?: number;
+  load_pct?: number;
+  notes?: string;
+  instructions?: string;
+  muscle_groups?: string[];
+}
+
+export interface TrainingBlock {
+  name: string;
+  exercises: ProgramExercise[];
+}
+
+export interface TrainingDay {
+  name: string;
+  warmup: ProgramExercise[];
+  blocks: TrainingBlock[];
+}
+
+export interface Program {
+  id: string;
+  user_id: string;
+  name: string;
+  total_weeks: number;
+  current_week: number;
+  exercises_json: {
+    weeks: Record<string, { days: Record<string, TrainingDay> }>;
+  };
+  created_by: string;
+  active: boolean;
+}
+
+// Dashboard types
+export interface DashboardUser {
+  id: string;
+  email: string;
+  name: string;
+  height_inches?: number | null;
+  weight_lbs?: number | null;
+  age?: number | null;
+  experience_level?: string | null;
+  vertical_goal_inches?: number | null;
+}
+
+export interface DashboardData {
+  user: DashboardUser;
+  current_vertical_inches: number;
+  vertical_goal_inches: number;
+  streak_days: number;
+  form_grade: string;
+  form_score: number;
+  program_name: string;
+  program_week: number;
+  program_day: string;
+  nudge_text: string;
+  week_calendar: { label: string; date: number; status: string }[];
+  recent_activity: { type: string; title: string; subtitle: string; time: string }[];
+}
+
+// Progress types
+export interface ProgressMilestone {
+  id: string;
+  user_id: string;
+  type: string;
+  value: string;
+  description?: string | null;
+  achieved_at?: string | null;
+}
+
+export interface ProgressData {
+  personal_best: number;
+  starting_measurement: number;
+  total_gain: number;
+  jump_history: { week: number; vertical_inches: number; form_grade: string; date: string }[];
+  milestones: ProgressMilestone[];
+}
+
 export interface MeasurementSet {
   id: string;
   session_id: string;
@@ -145,4 +227,51 @@ export async function pollSession(
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error("Session processing timed out");
+}
+
+/** Fetch the user's generated training program. */
+export async function fetchProgram(userId: string): Promise<Program> {
+  const res = await fetch(`${API_BASE}/users/${userId}/program`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch program (${res.status})`);
+  }
+  return res.json();
+}
+
+/** Fetch assembled dashboard data for a user. */
+export async function fetchDashboard(userId: string): Promise<DashboardData> {
+  const res = await fetch(`${API_BASE}/users/${userId}/dashboard`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch dashboard (${res.status})`);
+  }
+  return res.json();
+}
+
+/** Fetch progress stats for a user. */
+export async function fetchProgress(userId: string): Promise<ProgressData> {
+  const res = await fetch(`${API_BASE}/users/${userId}/progress`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch progress (${res.status})`);
+  }
+  return res.json();
+}
+
+/** Log a completed workout session. */
+export async function logWorkout(payload: {
+  user_id: string;
+  program_id?: string;
+  date: string;
+  exercises_completed: { id: string; name: string; sets_done: number; sets_total: number }[];
+  duration_min?: number;
+}): Promise<{ id: string; status: string }> {
+  const res = await fetch(`${API_BASE}/workouts/log`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Failed to log workout (${res.status}): ${text}`);
+  }
+  return res.json();
 }

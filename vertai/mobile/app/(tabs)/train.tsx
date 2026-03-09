@@ -1,30 +1,51 @@
-import { useState } from 'react';
-import { StyleSheet, ScrollView, View, Text, Pressable } from 'react-native';
+import { useState, useEffect } from 'react';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Polyline } from 'react-native-svg';
+import { useRouter } from 'expo-router';
+import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
+import { fetchProgram } from '@/services/api';
+import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
+import { getUserId, getProgramData, saveProgramData } from '@/services/storage';
+import { estimateDayDuration } from '@/utils/estimateTime';
 
-function ProgramHeader() {
+function formatSets(ex: ProgramExercise): string {
+  if (ex.sets && ex.reps != null) {
+    return `${ex.sets} x ${ex.reps}`;
+  }
+  return String(ex.reps ?? ex.sets ?? '');
+}
+
+type ProgramHeaderProps = {
+  name: string;
+  currentWeek: number;
+  totalWeeks: number;
+  dayName?: string;
+  estimatedMinutes?: number;
+};
+
+function ProgramHeader({ name, currentWeek, totalWeeks, dayName, estimatedMinutes }: ProgramHeaderProps) {
+  const pct = Math.round((currentWeek / totalWeeks) * 100);
   return (
     <View style={styles.programHeader}>
-      <Text style={styles.programWeek}>Week 6 of 8 · Plyometric Block</Text>
-      <Text style={styles.programName}>Explosive Vertical Program</Text>
+      <Text style={styles.programWeek}>Week {currentWeek} of {totalWeeks}{dayName ? ` · ${dayName}` : ''}{estimatedMinutes ? ` · Est. ${estimatedMinutes} min` : ''}</Text>
+      <Text style={styles.programName}>{name}</Text>
       <View style={styles.progressRow}>
         <Text style={styles.eyebrow}>Overall Progress</Text>
-        <Text style={styles.progressPct}>75%</Text>
+        <Text style={styles.progressPct}>{pct}%</Text>
       </View>
       <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: '75%' }]} />
+        <View style={[styles.progressFill, { width: `${pct}%` }]} />
       </View>
     </View>
   );
 }
 
-type DayPillProps = { day: string; num: number; status: 'done' | 'active' | 'rest' | 'upcoming' };
+type DayPillProps = { day: string; num: number; status: 'done' | 'active' | 'rest' | 'upcoming'; onPress?: () => void };
 
-function DayPill({ day, num, status }: DayPillProps) {
+function DayPill({ day, num, status, onPress }: DayPillProps) {
   return (
-    <View style={[
+    <Pressable onPress={onPress} style={[
       styles.dayPill,
       status === 'active' && styles.dayPillActive,
     ]}>
@@ -35,20 +56,63 @@ function DayPill({ day, num, status }: DayPillProps) {
         status === 'rest' && { color: colors.ink3 },
       ]}>{num}</Text>
       {status === 'done' && <View style={styles.dayPillDoneDot} />}
-    </View>
+    </Pressable>
   );
 }
 
-function WeekSelector() {
+const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function isRestDay(dayName?: string, blocks?: TrainingBlock[]): boolean {
+  if (!blocks || blocks.length === 0) return true;
+  const name = (dayName ?? '').toLowerCase();
+  return name.includes('rest') || name.includes('off');
+}
+
+type WeekSelectorProps = {
+  dayKeys: string[];
+  selectedDay: string;
+  onSelectDay: (key: string) => void;
+  dayData: Record<string, TrainingDay>;
+};
+
+function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData }: WeekSelectorProps) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.daySelector} contentContainerStyle={styles.daySelectorContent}>
-      <DayPill day="Mon" num={3} status="done" />
-      <DayPill day="Tue" num={4} status="active" />
-      <DayPill day="Wed" num={5} status="upcoming" />
-      <DayPill day="Thu" num={6} status="rest" />
-      <DayPill day="Fri" num={7} status="upcoming" />
-      <DayPill day="Sat" num={8} status="rest" />
-      <DayPill day="Sun" num={9} status="upcoming" />
+      {dayKeys.map((key, i) => {
+        const day = dayData[key];
+        const rest = isRestDay(day?.name, day?.blocks);
+        return (
+          <DayPill
+            key={key}
+            day={i < WEEK_LABELS.length ? WEEK_LABELS[i] : `D${key}`}
+            num={i + 1}
+            status={rest ? 'rest' : key === selectedDay ? 'active' : 'upcoming'}
+            onPress={() => onSelectDay(key)}
+          />
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+type WeekNavProps = {
+  currentWeek: number;
+  totalWeeks: number;
+  onChangeWeek: (week: number) => void;
+};
+
+function WeekNav({ currentWeek, totalWeeks, onChangeWeek }: WeekNavProps) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.weekNav} contentContainerStyle={styles.weekNavContent}>
+      {Array.from({ length: totalWeeks }, (_, i) => i + 1).map((w) => (
+        <Pressable
+          key={w}
+          onPress={() => onChangeWeek(w)}
+          style={[styles.weekPill, w === currentWeek && styles.weekPillActive]}
+        >
+          <Text style={[styles.weekPillText, w === currentWeek && styles.weekPillTextActive]}>W{w}</Text>
+        </Pressable>
+      ))}
     </ScrollView>
   );
 }
@@ -96,13 +160,97 @@ function WorkoutBlock({ title, tag, exercises }: WorkoutBlockProps) {
 }
 
 export default function TrainScreen() {
+  const router = useRouter();
   const [calOpen, setCalOpen] = useState(false);
+  const [program, setProgram] = useState<Program | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [selectedDay, setSelectedDay] = useState('1');
+
+  useEffect(() => {
+    loadProgram();
+  }, []);
+
+  async function loadProgram() {
+    try {
+      // Try cached program first
+      const cached = await getProgramData();
+      if (cached) {
+        setProgram(cached);
+        setSelectedWeek(cached.current_week ?? 1);
+        setLoading(false);
+      }
+
+      // Then try to fetch fresh from backend
+      const userId = await getUserId();
+      if (userId) {
+        try {
+          const fresh = await fetchProgram(userId);
+          setProgram(fresh);
+          setSelectedWeek(fresh.current_week ?? 1);
+          await saveProgramData(fresh);
+        } catch {
+          // Backend may be down — use cached data if available
+        }
+      }
+    } catch {
+      // Silently fail — loading state will show
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Derive current day data from program
+  const weekData = program?.exercises_json?.weeks?.[String(selectedWeek)];
+  const dayKeys = weekData?.days ? Object.keys(weekData.days).sort() : [];
+  const dayData: TrainingDay | undefined = weekData?.days?.[selectedDay];
+
+  // Reset selectedDay when changing weeks
+  useEffect(() => {
+    if (dayKeys.length > 0 && !dayKeys.includes(selectedDay)) {
+      setSelectedDay(dayKeys[0]);
+    }
+  }, [selectedWeek, dayKeys.length]);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color={colors.apex} />
+          <Text style={styles.loadingText}>Loading your program...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!program) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.loadingWrap}>
+          <Text style={styles.programName}>No program found</Text>
+          <Text style={styles.loadingText}>Complete onboarding to generate your training program.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <Text style={styles.screenTitle}>Training</Text>
-        <ProgramHeader />
+        <ProgramHeader
+          name={program.name}
+          currentWeek={selectedWeek}
+          totalWeeks={program.total_weeks}
+          dayName={dayData?.name}
+          estimatedMinutes={dayData && !isRestDay(dayData.name, dayData.blocks) ? estimateDayDuration(dayData.warmup ?? [], dayData.blocks ?? []) : undefined}
+        />
+
+        <WeekNav
+          currentWeek={selectedWeek}
+          totalWeeks={program.total_weeks}
+          onChangeWeek={setSelectedWeek}
+        />
 
         <Pressable style={styles.calHeader} onPress={() => setCalOpen(!calOpen)}>
           <Text style={styles.calMonth}>March 2026</Text>
@@ -111,29 +259,124 @@ export default function TrainScreen() {
           </Svg>
         </Pressable>
 
-        {!calOpen && <WeekSelector />}
+        {!calOpen && dayKeys.length > 0 && (
+          <WeekSelector
+            dayKeys={dayKeys}
+            selectedDay={selectedDay}
+            onSelectDay={setSelectedDay}
+            dayData={weekData?.days ?? {}}
+          />
+        )}
         {calOpen && <MonthGrid />}
 
-        <Text style={styles.sectionLabel}>Warm-Up</Text>
-        <WorkoutBlock exercises={[
-          { name: 'Jump Rope', desc: 'Get blood flowing, prep ankles', sets: '3 MIN' },
-          { name: 'Dynamic Leg Swings', desc: 'Front-to-back and lateral', sets: '2 x 15' },
-          { name: 'Ankle Bounces', desc: 'Minimal ground contact', sets: '2 x 20' },
-        ]} />
+        {dayData?.warmup && dayData.warmup.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>Warm-Up</Text>
+            <WorkoutBlock exercises={dayData.warmup.map(ex => ({
+              name: ex.name,
+              desc: ex.notes || '',
+              sets: formatSets(ex),
+            }))} />
+          </>
+        )}
 
-        <Text style={styles.sectionLabel}>Main Work</Text>
-        <WorkoutBlock title="Plyometric Power" tag="AI Adjusted" exercises={[
-          { name: 'Depth Jumps', desc: '18" box · max height', sets: '4 x 5' },
-          { name: 'Single-Leg Bounds', desc: 'Focus on knee drive', sets: '3 x 8' },
-          { name: 'Tuck Jumps', desc: 'Explosive, minimal ground time', sets: '4 x 6' },
-          { name: 'Approach Jumps', desc: '2-step approach, max vert', sets: '5 x 3' },
-        ]} />
+        {dayData?.blocks && dayData.blocks.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>Main Work</Text>
+            {dayData.blocks.map((block, i) => (
+              <WorkoutBlock
+                key={i}
+                title={block.name}
+                tag="AI Generated"
+                exercises={block.exercises.map(ex => ({
+                  name: ex.name,
+                  desc: ex.notes || '',
+                  sets: formatSets(ex),
+                }))}
+              />
+            ))}
+          </>
+        )}
+
+        {dayData && isRestDay(dayData.name, dayData.blocks) && (!dayData.warmup || dayData.warmup.length === 0) && (
+          <View style={styles.restDay}>
+            <View style={styles.restDayIconWrap}>
+              <Svg width={56} height={56} viewBox="0 0 56 56" fill="none">
+                <Defs>
+                  <RadialGradient id="moonGlow" cx="28" cy="28" r="28" gradientUnits="userSpaceOnUse">
+                    <Stop offset="0" stopColor={colors.apex} stopOpacity="0.08" />
+                    <Stop offset="1" stopColor={colors.apex} stopOpacity="0" />
+                  </RadialGradient>
+                </Defs>
+                <Circle cx="28" cy="28" r="28" fill="url(#moonGlow)" />
+                <Path
+                  d="M32.5 16C27.3 16.9 23.5 21.5 23.5 27c0 6.1 4.9 11 11 11 2.4 0 4.6-.8 6.5-2.1C38.9 39.5 35 42 30.5 42 23.6 42 18 36.4 18 29.5S23.6 17 30.5 17c.7 0 1.4.05 2 .15z"
+                  fill={colors.borderDark}
+                  opacity={0.6}
+                />
+                <Circle cx="40" cy="17" r="1.2" fill={colors.borderDark} opacity={0.5} />
+                <Circle cx="44" cy="23" r="0.8" fill={colors.borderDark} opacity={0.35} />
+                <Circle cx="37" cy="13" r="0.9" fill={colors.borderDark} opacity={0.4} />
+              </Svg>
+            </View>
+            <Text style={styles.restDayTitle}>{dayData.name || 'Rest Day'}</Text>
+            <Text style={styles.restDayText}>Recovery is part of the program. Let your muscles rebuild and come back stronger.</Text>
+            <View style={styles.restDayDivider} />
+            <View style={styles.restDayTips}>
+              <View style={styles.restDayTip}>
+                <View style={styles.restDayTipDot} />
+                <Text style={styles.restDayTipText}>Stay hydrated</Text>
+              </View>
+              <View style={styles.restDayTip}>
+                <View style={styles.restDayTipDot} />
+                <Text style={styles.restDayTipText}>Light stretching</Text>
+              </View>
+              <View style={styles.restDayTip}>
+                <View style={styles.restDayTipDot} />
+                <Text style={styles.restDayTipText}>Prioritize sleep</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {!dayData && (
+          <View style={styles.emptyDay}>
+            <Text style={styles.emptyDayText}>No exercises for this day.</Text>
+          </View>
+        )}
 
         <View style={{ height: 80 }} />
       </ScrollView>
       <View style={styles.stickyCta}>
-        <Pressable style={styles.startSessionBtn}>
-          <Text style={styles.startSessionText}>Start Session</Text>
+        {!isRestDay(dayData?.name, dayData?.blocks) && (
+          <Pressable
+            style={styles.customizeBtn}
+            onPress={() => {
+              router.push({
+                pathname: '/session',
+                params: { week: String(selectedWeek), day: selectedDay, editMode: 'true' },
+              });
+            }}
+          >
+            <Text style={styles.customizeBtnText}>Customize Workout</Text>
+          </Pressable>
+        )}
+        <Pressable
+          style={[
+            styles.startSessionBtn,
+            isRestDay(dayData?.name, dayData?.blocks) && styles.startSessionBtnDisabled,
+          ]}
+          disabled={isRestDay(dayData?.name, dayData?.blocks)}
+          onPress={() => {
+            router.push({
+              pathname: '/session',
+              params: { week: String(selectedWeek), day: selectedDay },
+            });
+          }}
+        >
+          <Text style={styles.startSessionText}>
+            {isRestDay(dayData?.name, dayData?.blocks) ? 'Rest Day' : 'Start Session'}
+          </Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -188,6 +431,23 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 0 },
   screenTitle: { fontFamily: fonts.display, fontSize: 28, color: colors.ink, letterSpacing: -1, marginBottom: 20 },
 
+  // Loading
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
+  loadingText: { fontFamily: fonts.data, fontSize: 14, color: colors.ink3, marginTop: 12, textAlign: 'center' },
+
+  // Empty day
+  emptyDay: { padding: 40, alignItems: 'center' },
+  emptyDayText: { fontFamily: fonts.data, fontSize: 14, color: colors.ink3 },
+  restDay: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 28, alignItems: 'center', marginBottom: 12 },
+  restDayIconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  restDayTitle: { fontFamily: fonts.display700, fontSize: 18, color: colors.ink, marginBottom: 6 },
+  restDayText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', lineHeight: 22 },
+  restDayDivider: { width: 40, height: 1.5, backgroundColor: colors.border, borderRadius: 1, marginVertical: 18 },
+  restDayTips: { gap: 10, alignItems: 'flex-start' },
+  restDayTip: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  restDayTipDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderDark },
+  restDayTipText: { fontFamily: fonts.dataMedium, fontSize: 13, letterSpacing: 1, color: colors.ink3 },
+
   // Program Header
   programHeader: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 20 },
   programWeek: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 6 },
@@ -197,6 +457,14 @@ const styles = StyleSheet.create({
   progressPct: { fontFamily: fonts.data, fontSize: 12, color: colors.apex },
   progressTrack: { height: 6, backgroundColor: colors.surface2, borderRadius: 8 },
   progressFill: { height: '100%', backgroundColor: colors.apex, borderRadius: 8 },
+
+  // Week Nav
+  weekNav: { marginBottom: 14 },
+  weekNavContent: { gap: 6 },
+  weekPill: { paddingVertical: 6, paddingHorizontal: 14, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 10 },
+  weekPillActive: { backgroundColor: colors.apex, borderColor: colors.apex },
+  weekPillText: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 1, color: colors.ink3 },
+  weekPillTextActive: { color: '#fff' },
 
   // Calendar Toggle
   calHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
@@ -232,7 +500,10 @@ const styles = StyleSheet.create({
 
   // Sticky CTA
   stickyCta: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingVertical: 12, paddingBottom: 0, backgroundColor: colors.bg },
+  customizeBtn: { alignItems: 'center', marginBottom: 8 },
+  customizeBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
   startSessionBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
+  startSessionBtnDisabled: { backgroundColor: colors.borderDark, opacity: 0.6 },
   startSessionText: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: '#fff' },
 
   // Month Grid
