@@ -1,4 +1,10 @@
-"""LLM program generation: athlete profile → 8-week periodized training plan."""
+"""LLM program generation: athlete profile → 8-week periodized training plan.
+
+Generates in 3 phase-based batches to stay within output token limits:
+  - Accumulation (Weeks 1-3)
+  - Intensification (Weeks 4-6)
+  - Realization (Weeks 7-8)
+"""
 
 import json
 import logging
@@ -11,7 +17,7 @@ from app.config import ANTHROPIC_API_KEY, OPENAI_API_KEY
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1.0"
+PROMPT_VERSION = "v1.1"
 CLAUDE_MODEL_ID = "claude-haiku-4-5-20251001"
 OPENAI_MODEL_ID = "gpt-4o"
 
@@ -22,158 +28,175 @@ class ProgramGenError(Exception):
     """Raised when program generation fails."""
 
 
-# ---------- Tool schema for structured output ----------
+# ---------- Phase definitions ----------
 
-PROGRAM_TOOL = {
-    "name": "training_program",
-    "description": "Generate a periodized 8-week vertical jump training program.",
-    "input_schema": {
-        "type": "object",
-        "required": ["program_name", "weeks"],
-        "properties": {
-            "program_name": {
-                "type": "string",
-                "description": "Short, descriptive name for the program (e.g. 'Explosive Vertical Program').",
-            },
-            "weeks": {
+PHASES = [
+    {
+        "name": "Accumulation",
+        "weeks": [1, 2, 3],
+        "guidance": (
+            "Accumulation Phase: Build work capacity, movement quality, and base strength. "
+            "Higher volume, moderate intensity. Focus on bilateral movements, technique mastery. "
+            "Plyometric volume: low-moderate, emphasize landing mechanics."
+        ),
+    },
+    {
+        "name": "Intensification",
+        "weeks": [4, 5, 6],
+        "guidance": (
+            "Intensification Phase: Increase intensity, reduce volume slightly. "
+            "Introduce more advanced plyometrics (depth jumps, reactive work). "
+            "Shift toward unilateral exercises. Strength work at higher %1RM. "
+            "Add sport-specific movement patterns."
+        ),
+    },
+    {
+        "name": "Realization",
+        "weeks": [7, 8],
+        "guidance": (
+            "Realization / Peaking Phase: Reduce volume significantly, maintain or increase intensity. "
+            "Max-effort plyometrics with full recovery. Test/measure vertical jump in week 8. "
+            "Deload elements to allow supercompensation."
+        ),
+    },
+]
+
+
+# ---------- Tool schema builder (per-batch) ----------
+
+_DAY_SCHEMA = {
+    "type": "object",
+    "required": ["name", "blocks"],
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Rest Day', 'Active Recovery'.",
+        },
+        "warmup": {
+            "type": "array",
+            "description": "Warm-up activities before main blocks.",
+            "items": {
                 "type": "object",
-                "description": "Keys '1' through '8'. Each week contains a 'days' object.",
+                "required": ["name"],
                 "properties": {
-                    str(w): {
-                        "type": "object",
-                        "required": ["days"],
-                        "properties": {
-                            "days": {
-                                "type": "object",
-                                "description": "Keys '1' through '7' for Monday through Sunday. ALWAYS include all 7 days. Training days have warmup and blocks. Rest days have name set to 'Rest Day' or 'Active Recovery' with an empty blocks array (optionally include light mobility in warmup).",
-                                "additionalProperties": {
-                                    "type": "object",
-                                    "required": ["name", "blocks"],
-                                    "properties": {
-                                        "name": {
-                                            "type": "string",
-                                            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Recovery / Mobility'.",
-                                        },
-                                        "warmup": {
-                                            "type": "array",
-                                            "description": "Warm-up activities before main blocks.",
-                                            "items": {
-                                                "type": "object",
-                                                "required": ["name"],
-                                                "properties": {
-                                                    "name": {"type": "string"},
-                                                    "duration": {"type": "string"},
-                                                    "sets": {"type": "integer"},
-                                                    "reps": {},
-                                                    "instructions": {
-                                                        "type": "string",
-                                                        "description": "Step-by-step how-to: setup, execution cues, and common mistakes to avoid. 2-4 sentences.",
-                                                    },
-                                                    "muscle_groups": {
-                                                        "type": "array",
-                                                        "items": {"type": "string"},
-                                                        "description": "Primary muscle groups targeted, e.g. ['quadriceps', 'glutes'].",
-                                                    },
-                                                },
-                                            },
-                                        },
-                                        "blocks": {
-                                            "type": "array",
-                                            "description": "Training blocks (e.g. 'Plyometric Power', 'Strength Foundation').",
-                                            "items": {
-                                                "type": "object",
-                                                "required": ["name", "exercises"],
-                                                "properties": {
-                                                    "name": {"type": "string"},
-                                                    "exercises": {
-                                                        "type": "array",
-                                                        "items": {
-                                                            "type": "object",
-                                                            "required": ["id", "name", "sets", "reps"],
-                                                            "properties": {
-                                                                "id": {
-                                                                    "type": "string",
-                                                                    "description": "Kebab-case unique ID, e.g. 'depth-jumps'.",
-                                                                },
-                                                                "name": {"type": "string"},
-                                                                "sets": {"type": "integer"},
-                                                                "reps": {
-                                                                    "description": "Integer for counted reps or string for timed (e.g. '30 sec').",
-                                                                },
-                                                                "rest_s": {
-                                                                    "type": "integer",
-                                                                    "description": "Rest between sets in seconds.",
-                                                                },
-                                                                "load_pct": {
-                                                                    "type": "integer",
-                                                                    "description": "Percentage of 1RM if applicable.",
-                                                                },
-                                                                "notes": {
-                                                                    "type": "string",
-                                                                    "description": "Coaching cues or form notes.",
-                                                                },
-                                                                "instructions": {
-                                                                    "type": "string",
-                                                                    "description": "Step-by-step how-to: setup, execution cues, and common mistakes to avoid. 2-4 sentences.",
-                                                                },
-                                                                "muscle_groups": {
-                                                                    "type": "array",
-                                                                    "items": {"type": "string"},
-                                                                    "description": "Primary muscle groups targeted, e.g. ['quadriceps', 'glutes', 'calves'].",
-                                                                },
-                                                            },
-                                                        },
-                                                    },
-                                                },
-                                            },
-                                        },
-                                    },
+                    "name": {"type": "string"},
+                    "duration": {"type": "string"},
+                    "sets": {"type": "integer"},
+                    "reps": {},
+                    "instructions": {
+                        "type": "string",
+                        "description": "Step-by-step how-to. 2-4 sentences.",
+                    },
+                    "muscle_groups": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                },
+            },
+        },
+        "blocks": {
+            "type": "array",
+            "description": "Training blocks. Empty array [] for rest days.",
+            "items": {
+                "type": "object",
+                "required": ["name", "exercises"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "exercises": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["id", "name", "sets", "reps"],
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "description": "Kebab-case unique ID, e.g. 'depth-jumps'.",
+                                },
+                                "name": {"type": "string"},
+                                "sets": {"type": "integer"},
+                                "reps": {
+                                    "description": "Integer for counted reps or string for timed (e.g. '30 sec').",
+                                },
+                                "rest_s": {
+                                    "type": "integer",
+                                    "description": "Rest between sets in seconds.",
+                                },
+                                "load_pct": {
+                                    "type": "integer",
+                                    "description": "Percentage of 1RM if applicable.",
+                                },
+                                "notes": {
+                                    "type": "string",
+                                    "description": "Coaching cues or form notes.",
+                                },
+                                "instructions": {
+                                    "type": "string",
+                                    "description": "Step-by-step how-to: setup, execution cues, common mistakes. 2-4 sentences.",
+                                },
+                                "muscle_groups": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "description": "Primary muscle groups targeted.",
                                 },
                             },
                         },
-                    }
-                    for w in range(1, 9)
+                    },
                 },
             },
         },
     },
 }
 
-# OpenAI function-calling equivalent of PROGRAM_TOOL
-OPENAI_FUNCTION = {
-    "name": "training_program",
-    "description": PROGRAM_TOOL["description"],
-    "parameters": PROGRAM_TOOL["input_schema"],
-}
+
+def _build_batch_tool(week_numbers: list[int]) -> dict:
+    """Build a tool schema for a specific set of weeks."""
+    return {
+        "name": "training_weeks",
+        "description": f"Generate weeks {week_numbers[0]}-{week_numbers[-1]} of the training program.",
+        "input_schema": {
+            "type": "object",
+            "required": ["weeks"],
+            "properties": {
+                "program_name": {
+                    "type": "string",
+                    "description": "Short, descriptive name for the program.",
+                },
+                "weeks": {
+                    "type": "object",
+                    "description": f"Keys {', '.join(repr(str(w)) for w in week_numbers)}. Each week contains a 'days' object.",
+                    "properties": {
+                        str(w): {
+                            "type": "object",
+                            "required": ["days"],
+                            "properties": {
+                                "days": {
+                                    "type": "object",
+                                    "description": "Keys '1' through '7' (Mon-Sun). ALL 7 days required. Rest days have empty blocks [].",
+                                    "additionalProperties": _DAY_SCHEMA,
+                                },
+                            },
+                        }
+                        for w in week_numbers
+                    },
+                },
+            },
+        },
+    }
 
 
-# ---------- Prompt builders ----------
+def _build_batch_openai_function(week_numbers: list[int]) -> dict:
+    tool = _build_batch_tool(week_numbers)
+    return {
+        "name": tool["name"],
+        "description": tool["description"],
+        "parameters": tool["input_schema"],
+    }
+
+
+# ---------- System prompt ----------
 
 def _build_system_prompt() -> str:
-    return """You are VertAI Program Designer, an expert strength & conditioning coach specializing in vertical jump training. You design periodized 8-week training programs tailored to individual athletes.
-
-## Periodization Structure
-
-Design programs using a block periodization model:
-
-**Accumulation Phase (Weeks 1-3):**
-- Build work capacity, movement quality, and base strength
-- Higher volume, moderate intensity
-- Focus on bilateral movements, technique mastery
-- Plyometric volume: low-moderate, emphasize landing mechanics
-
-**Intensification Phase (Weeks 4-6):**
-- Increase intensity, reduce volume slightly
-- Introduce more advanced plyometrics (depth jumps, reactive work)
-- Shift toward unilateral exercises
-- Strength work at higher %1RM
-- Add sport-specific movement patterns
-
-**Realization / Peaking Phase (Weeks 7-8):**
-- Reduce volume significantly, maintain or increase intensity
-- Max-effort plyometrics with full recovery
-- Test/measure vertical jump in week 8
-- Deload elements to allow supercompensation
+    return """You are VertAI Program Designer, an expert strength & conditioning coach specializing in vertical jump training.
 
 ## Exercise Selection Guidelines
 
@@ -196,19 +219,17 @@ CRITICAL: Every week MUST have exactly 7 days (keys '1' through '7', representin
 **Rest days** must include:
 1. **name**: "Rest Day" or "Active Recovery"
 2. **blocks**: empty array `[]`
-3. **warmup**: optional — can include light mobility/stretching (foam rolling, walking, light yoga) or be empty
+3. **warmup**: optional — can include light mobility/stretching or be empty
 
-Spread training days and rest days intelligently across the week — avoid stacking all training days consecutively. Example layouts:
+Spread training days and rest days intelligently across the week — avoid stacking all training days consecutively. Place rest days after the most intense training days. Example layouts:
 - 3 training days: Train / Rest / Train / Rest / Train / Rest / Rest
 - 4 training days: Train / Train / Rest / Train / Train / Rest / Rest
 - 5 training days: Train / Train / Train / Rest / Train / Train / Rest
 - 6 training days: Train / Train / Train / Train / Train / Train / Rest
 
-Training day types should follow this pattern:
-- 3 days: Power / Speed / Recovery
-- 4 days: Power / Speed / Strength / Recovery
-- 5 days: Power / Speed / Strength / Plyometric / Recovery
-- 6 days: Power / Speed / Strength / Plyometric / Accessory / Recovery
+## CRITICAL: Rest Days
+
+You MUST include rest days. If the athlete trains N days per week, then (7 - N) days MUST be rest days. For example, if training_days_per_week is 4, then 3 days must be rest days. Rest days have name "Rest Day" or "Active Recovery" and blocks as an empty array []. DO NOT fill every day with training — recovery is essential for adaptation.
 
 ## Progressive Overload
 
@@ -216,7 +237,6 @@ Apply progressive overload across weeks:
 - Increase sets or reps by ~10-15% per week within each phase
 - Increase load_pct by 2-5% per week for strength exercises
 - Increase plyometric complexity (bilateral → unilateral, low height → high height)
-- Reduce rest periods slightly as conditioning improves (within reason)
 
 ## Injury Accommodations
 
@@ -224,29 +244,26 @@ If the athlete reports injuries:
 - Avoid exercises that load the injured area
 - Substitute with safe alternatives
 - Add relevant prehab/rehab exercises
-- Note accommodations in exercise notes
 
 ## Exercise IDs
 
-Use consistent kebab-case IDs across weeks so the coaching system can track and adjust exercises:
+Use consistent kebab-case IDs across weeks:
 - depth-jumps, broad-jumps, box-jumps, tuck-jumps, pogo-jumps
 - pause-squats, back-squats, front-squats, goblet-squats, split-squats
 - hip-thrusts, rdl, nordic-curls, glute-bridges
 - jump-rope, a-skips, leg-swings, ankle-mob, foam-roll
-- etc.
 
 ## Output Requirements
 
-- Generate ALL 8 weeks, each with EXACTLY 7 days (keys '1' through '7'). Use training_days_per_week to determine how many are training vs rest days
+- Each week MUST have EXACTLY 7 days (keys '1' through '7')
 - Every exercise must have: id, name, sets, reps
-- Every exercise must include: instructions (2-4 sentence how-to with setup, execution, and common mistakes)
+- Every exercise must include: instructions (2-4 sentence how-to)
 - Every exercise must include: muscle_groups (array of primary muscles targeted)
 - Include rest_s for strength and plyometric exercises
 - Include load_pct for barbell/dumbbell strength exercises
 - Include notes with coaching cues for key exercises
-- Program name should reflect the athlete's sport and goal
 
-You MUST respond by calling the training_program tool with valid JSON."""
+You MUST respond by calling the training_weeks tool with valid JSON."""
 
 
 def _build_user_prompt(profile: dict) -> str:
@@ -278,7 +295,7 @@ def _build_user_prompt(profile: dict) -> str:
     if goal_vert is not None:
         lines.append(f"Vertical jump goal: {goal_vert}\"")
     else:
-        lines.append("Vertical jump goal: Not specified (set an appropriate target based on the athlete's profile, experience, and current ability)")
+        lines.append("Vertical jump goal: Not specified (set an appropriate target)")
     lines.append("")
 
     lines.append(f"Training days per week: {profile.get('training_days_per_week')}")
@@ -290,31 +307,39 @@ def _build_user_prompt(profile: dict) -> str:
         lines.append(f"Injuries / limitations: {injury}")
     else:
         lines.append("No injuries or limitations reported.")
-    lines.append("")
-
-    lines.append(
-        "Design a complete 8-week vertical jump training program for this athlete. "
-        "Generate all 8 weeks with the appropriate number of training days."
-    )
 
     return "\n".join(lines)
 
 
+def _build_batch_user_prompt(profile: dict, phase: dict) -> str:
+    """Build the user prompt for a specific phase batch."""
+    base = _build_user_prompt(profile)
+    week_nums = phase["weeks"]
+    return (
+        f"{base}\n\n"
+        f"## Current Task\n\n"
+        f"Generate weeks {week_nums[0]}-{week_nums[-1]} of an 8-week vertical jump program.\n\n"
+        f"**Phase: {phase['name']}**\n"
+        f"{phase['guidance']}\n\n"
+        f"Generate ONLY weeks {', '.join(str(w) for w in week_nums)} with all 7 days each. "
+        f"Include the correct number of rest days based on training_days_per_week."
+    )
+
+
 # ---------- Provider: Anthropic (Claude) ----------
 
-def _generate_with_claude(system_prompt: str, user_prompt: str) -> dict:
-    """Call Claude API. Returns program_data dict or raises."""
+def _generate_batch_claude(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
+    """Call Claude API for a batch of weeks. Returns dict with 'weeks' key."""
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=120.0)
-
-    logger.info("Trying Claude (model=%s)", CLAUDE_MODEL_ID)
+    tool = _build_batch_tool(week_numbers)
 
     response = client.messages.create(
         model=CLAUDE_MODEL_ID,
         max_tokens=16000,
         system=system_prompt,
         messages=[{"role": "user", "content": user_prompt}],
-        tools=[PROGRAM_TOOL],
-        tool_choice={"type": "tool", "name": "training_program"},
+        tools=[tool],
+        tool_choice={"type": "tool", "name": "training_weeks"},
     )
 
     tool_block = next(
@@ -329,13 +354,12 @@ def _generate_with_claude(system_prompt: str, user_prompt: str) -> dict:
 
 # ---------- Provider: OpenAI (GPT) ----------
 
-def _generate_with_openai(system_prompt: str, user_prompt: str) -> dict:
-    """Call OpenAI API as fallback. Returns program_data dict or raises."""
+def _generate_batch_openai(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
+    """Call OpenAI API for a batch of weeks. Returns dict with 'weeks' key."""
     import openai
 
     client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=120.0)
-
-    logger.info("Trying OpenAI fallback (model=%s)", OPENAI_MODEL_ID)
+    func = _build_batch_openai_function(week_numbers)
 
     response = client.chat.completions.create(
         model=OPENAI_MODEL_ID,
@@ -344,8 +368,8 @@ def _generate_with_openai(system_prompt: str, user_prompt: str) -> dict:
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        tools=[{"type": "function", "function": OPENAI_FUNCTION}],
-        tool_choice={"type": "function", "function": {"name": "training_program"}},
+        tools=[{"type": "function", "function": func}],
+        tool_choice={"type": "function", "function": {"name": "training_weeks"}},
     )
 
     message = response.choices[0].message
@@ -356,49 +380,164 @@ def _generate_with_openai(system_prompt: str, user_prompt: str) -> dict:
     return json.loads(arguments)
 
 
+# ---------- Batch generation with provider fallback ----------
+
+def _generate_batch(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
+    """Generate a batch of weeks, trying OpenAI first then Claude as fallback."""
+    errors = []
+
+    if OPENAI_API_KEY:
+        try:
+            result = _generate_batch_openai(system_prompt, user_prompt, week_numbers)
+            logger.info("Batch weeks %s generated via OpenAI", week_numbers)
+            return result
+        except Exception as e:
+            logger.warning("OpenAI failed for weeks %s: %s", week_numbers, e)
+            errors.append(f"OpenAI: {e}")
+
+    if ANTHROPIC_API_KEY:
+        try:
+            result = _generate_batch_claude(system_prompt, user_prompt, week_numbers)
+            logger.info("Batch weeks %s generated via Claude", week_numbers)
+            return result
+        except Exception as e:
+            logger.warning("Claude failed for weeks %s: %s", week_numbers, e)
+            errors.append(f"Claude: {e}")
+
+    raise ProgramGenError(f"All providers failed for weeks {week_numbers}: {'; '.join(errors)}")
+
+
+# ---------- Post-processing: ensure rest days ----------
+
+_REST_DAY_TEMPLATE = {
+    "name": "Rest Day",
+    "warmup": [],
+    "blocks": [],
+}
+
+
+def _day_volume(day: dict) -> int:
+    """Estimate training volume for a day (total sets x reps across all blocks).
+
+    Lower volume = lighter day = better candidate for conversion to rest.
+    """
+    total = 0
+    for block in day.get("blocks", []):
+        for ex in block.get("exercises", []):
+            sets = ex.get("sets", 0) or 0
+            reps = ex.get("reps", 0)
+            if isinstance(reps, str):
+                # Timed reps like "30 sec" — count as 1 rep per set
+                reps = 1
+            reps = reps or 0
+            total += sets * reps
+    return total
+
+
+def _is_rest(day: dict) -> bool:
+    """Check if a day is already a rest / recovery day."""
+    name = (day.get("name") or "").lower()
+    blocks = day.get("blocks", [])
+    return (not blocks or len(blocks) == 0) or "rest" in name or "off" in name or "recovery" in name
+
+
+def _ensure_rest_days(program_data: dict, training_days_per_week: int) -> dict:
+    """Guarantee each week has the correct number of rest days.
+
+    Only intervenes if the LLM generated too few rest days. When converting
+    training days to rest, picks the days with the lowest training volume
+    so the LLM's heavier / lighter day placement is respected.
+    """
+    weeks = program_data.get("weeks", {})
+    if not weeks:
+        return program_data
+
+    needed_rest = 7 - training_days_per_week
+    if needed_rest <= 0:
+        return program_data
+
+    for week_key, week_val in weeks.items():
+        days = week_val.get("days", {})
+
+        # Fill in any missing day keys (1-7)
+        for d in range(1, 8):
+            dk = str(d)
+            if dk not in days:
+                days[dk] = dict(_REST_DAY_TEMPLATE)
+
+        existing_rest_keys = {dk for dk, dv in days.items() if _is_rest(dv)}
+        current_rest = len(existing_rest_keys)
+
+        if current_rest < needed_rest:
+            # Pick training days with the lowest volume to convert
+            training_days_scored = [
+                (dk, _day_volume(dv))
+                for dk, dv in days.items()
+                if dk not in existing_rest_keys
+            ]
+            # Sort by volume ascending — lightest days become rest first
+            training_days_scored.sort(key=lambda x: x[1])
+
+            to_convert = needed_rest - current_rest
+            for dk, vol in training_days_scored[:to_convert]:
+                days[dk] = dict(_REST_DAY_TEMPLATE)
+                logger.info(
+                    "Week %s day %s converted to rest (volume=%d)", week_key, dk, vol
+                )
+
+        week_val["days"] = days
+
+    program_data["weeks"] = weeks
+    return program_data
+
+
 # ---------- Main entry point ----------
 
 def generate_program(profile: dict) -> dict:
     """Generate an 8-week training program from an athlete profile.
 
-    Tries Claude first, falls back to OpenAI if Claude fails.
-    Returns a dict with keys: program_name, weeks.
-    Raises ProgramGenError on failure.
+    Generates in 3 phase-based batches (weeks 1-3, 4-6, 7-8) to stay
+    within model output token limits, then merges the results.
     """
-    system_prompt = _build_system_prompt()
-    user_prompt = _build_user_prompt(profile)
-
-    errors = []
-
-    # Try OpenAI first (GPT-4o — higher output token limit for full 8-week programs)
-    if OPENAI_API_KEY:
-        try:
-            program_data = _generate_with_openai(system_prompt, user_prompt)
-            logger.info(
-                "Program generated via OpenAI: name=%s, weeks=%d",
-                program_data.get("program_name"),
-                len(program_data.get("weeks", {})),
-            )
-            return program_data
-        except Exception as e:
-            logger.warning("OpenAI failed: %s — trying fallback", e)
-            errors.append(f"OpenAI: {e}")
-
-    # Fallback to Claude
-    if ANTHROPIC_API_KEY:
-        try:
-            program_data = _generate_with_claude(system_prompt, user_prompt)
-            logger.info(
-                "Program generated via Claude fallback: name=%s, weeks=%d",
-                program_data.get("program_name"),
-                len(program_data.get("weeks", {})),
-            )
-            return program_data
-        except Exception as e:
-            logger.warning("Claude fallback failed: %s", e)
-            errors.append(f"OpenAI: {e}")
-
     if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
         raise ProgramGenError("No API keys configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
 
-    raise ProgramGenError(f"All providers failed: {'; '.join(errors)}")
+    system_prompt = _build_system_prompt()
+    training_days_per_week = profile.get("training_days_per_week", 4)
+
+    all_weeks: dict = {}
+    program_name = None
+
+    for phase in PHASES:
+        user_prompt = _build_batch_user_prompt(profile, phase)
+        week_numbers = phase["weeks"]
+
+        logger.info("Generating %s phase (weeks %s)...", phase["name"], week_numbers)
+        batch_result = _generate_batch(system_prompt, user_prompt, week_numbers)
+
+        # Capture program name from first batch
+        if program_name is None:
+            program_name = batch_result.get("program_name")
+
+        # Merge weeks
+        batch_weeks = batch_result.get("weeks", {})
+        all_weeks.update(batch_weeks)
+        logger.info(
+            "Phase %s complete: got %d weeks (total so far: %d)",
+            phase["name"], len(batch_weeks), len(all_weeks),
+        )
+
+    program_data = {
+        "program_name": program_name or "Vertical Jump Program",
+        "weeks": all_weeks,
+    }
+
+    # Ensure rest days are present
+    program_data = _ensure_rest_days(program_data, training_days_per_week)
+
+    logger.info(
+        "Program generated: name=%s, weeks=%d",
+        program_data["program_name"],
+        len(program_data["weeks"]),
+    )
+    return program_data

@@ -1,17 +1,11 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View, StyleSheet } from 'react-native';
-import Svg, { Path, Polyline, Line, Circle } from 'react-native-svg';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import Svg, { Path, Polyline, Line, Circle, Rect } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
-function TabIcon({ children, focused }: { children: React.ReactNode; focused: boolean }) {
-  return (
-    <View style={styles.tabIconWrap}>
-      {children}
-      {focused && <View style={styles.activeDot} />}
-    </View>
-  );
-}
+// ---------- Icons ----------
 
 function HomeIcon({ color }: { color: string }) {
   return (
@@ -39,9 +33,18 @@ function ProgressIcon({ color }: { color: string }) {
   );
 }
 
-function CoachIcon({ color }: { color: string }) {
+function SettingsIcon({ color }: { color: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={12} cy={12} r={3} />
+      <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </Svg>
+  );
+}
+
+function CoachIcon({ color }: { color: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
       <Path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z" />
       <Line x1={12} y1={2} x2={12} y2={0} />
@@ -51,59 +54,101 @@ function CoachIcon({ color }: { color: string }) {
   );
 }
 
+// ---------- Custom Tab Bar ----------
+
+const TAB_ICONS: Record<string, React.FC<{ color: string }>> = {
+  index: HomeIcon,
+  train: TrainIcon,
+  progress: ProgressIcon,
+  settings: SettingsIcon,
+};
+
+function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+  // Filter out coach from normal tabs
+  const regularTabs = state.routes.filter((r) => r.name !== 'coach');
+  const coachRoute = state.routes.find((r) => r.name === 'coach');
+  const coachIndex = state.routes.findIndex((r) => r.name === 'coach');
+  const isCoachFocused = state.index === coachIndex;
+
+  return (
+    <View style={styles.tabBarContainer}>
+      {/* FAB — AI Coach */}
+      {coachRoute && (
+        <Pressable
+          style={[styles.fab, isCoachFocused && styles.fabActive]}
+          onPress={() => {
+            const event = navigation.emit({ type: 'tabPress', target: coachRoute.key, canPreventDefault: true });
+            if (!event.defaultPrevented) {
+              navigation.navigate(coachRoute.name);
+            }
+          }}
+        >
+          <CoachIcon color="#FFFFFF" />
+        </Pressable>
+      )}
+
+      {/* Regular tabs */}
+      <View style={styles.tabBar}>
+        {regularTabs.map((route) => {
+          const globalIndex = state.routes.indexOf(route);
+          const { options } = descriptors[route.key];
+          const isFocused = state.index === globalIndex;
+          const color = isFocused ? colors.apex : colors.ink3;
+          const IconComponent = TAB_ICONS[route.name];
+
+          return (
+            <Pressable
+              key={route.key}
+              style={styles.tabItem}
+              onPress={() => {
+                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!event.defaultPrevented) {
+                  navigation.navigate(route.name);
+                }
+              }}
+            >
+              <View style={styles.tabIconWrap}>
+                {IconComponent && <IconComponent color={color} />}
+                {isFocused && <View style={styles.activeDot} />}
+              </View>
+              <Text style={[styles.tabLabel, { color }]}>
+                {options.title ?? route.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+// ---------- Tab Layout ----------
+
 export default function TabLayout() {
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: styles.tabBar,
-        tabBarLabelStyle: styles.tabBarLabel,
-        tabBarActiveTintColor: colors.apex,
-        tabBarInactiveTintColor: colors.ink3,
-      }}
+      tabBar={(props) => <CustomTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon focused={focused}><HomeIcon color={color} /></TabIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="train"
-        options={{
-          title: 'Train',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon focused={focused}><TrainIcon color={color} /></TabIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="progress"
-        options={{
-          title: 'Progress',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon focused={focused}><ProgressIcon color={color} /></TabIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="coach"
-        options={{
-          title: 'AI Coach',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon focused={focused}><CoachIcon color={color} /></TabIcon>
-          ),
-        }}
-      />
+      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="train" options={{ title: 'Train' }} />
+      <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="coach" options={{ title: 'AI Coach' }} />
     </Tabs>
   );
 }
 
+// ---------- Styles ----------
+
+const FAB_SIZE = 56;
+
 const styles = StyleSheet.create({
+  tabBarContainer: {
+    position: 'relative',
+  },
   tabBar: {
+    flexDirection: 'row',
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -111,11 +156,10 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     height: 80,
   },
-  tabBarLabel: {
-    fontFamily: fonts.data,
-    fontSize: 9,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabIconWrap: {
     alignItems: 'center',
@@ -126,5 +170,32 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.apex,
+  },
+  tabLabel: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+    marginTop: 2,
+  },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    top: -FAB_SIZE / 2,
+    width: FAB_SIZE,
+    height: FAB_SIZE,
+    borderRadius: FAB_SIZE / 2,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  fabActive: {
+    backgroundColor: colors.signal,
   },
 });

@@ -8,7 +8,7 @@ from app.mock_data import (
     PROGRAM, WORKOUT_LOGS, MILESTONES,
 )
 from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse, RestoreRequest
-from app.program_gen import generate_program, ProgramGenError
+from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app import store
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -30,6 +30,7 @@ def onboard_user(req: OnboardingRequest):
         "injury_notes": req.injury_notes or "",
         "vertical_goal_inches": req.vertical_goal_inches,
         "current_vertical_inches": req.current_vertical_inches,
+        "training_days_per_week": req.training_days_per_week,
         "created_at": datetime.now().isoformat(),
     }
 
@@ -73,11 +74,22 @@ def restore_user(req: RestoreRequest):
         "injury_notes": req.profile.injury_notes or "",
         "vertical_goal_inches": req.profile.vertical_goal_inches,
         "current_vertical_inches": req.profile.current_vertical_inches,
+        "training_days_per_week": req.profile.training_days_per_week,
         "created_at": datetime.now().isoformat(),
     }
 
+    # Fix rest days in restored programs that were generated before the fix
+    program = req.program
+    training_days = req.profile.training_days_per_week
+    exercises = program.get("exercises_json", {})
+    if exercises.get("weeks"):
+        exercises = _ensure_rest_days(exercises, training_days)
+        program["exercises_json"] = exercises
+
     store.USERS[user_id] = user
-    store.PROGRAMS[user_id] = req.program
+    store.PROGRAMS[user_id] = program
+    if req.workout_logs:
+        store.WORKOUT_LOGS[user_id] = req.workout_logs
 
     return {"status": "restored"}
 
@@ -245,4 +257,11 @@ def get_program(user_id: str):
     program = _get_program(user_id)
     if not program:
         raise HTTPException(status_code=404, detail="No program found")
+
+    # Retroactively fix programs missing rest days
+    training_days = user.get("training_days_per_week", 4)
+    exercises = program.get("exercises_json", {})
+    if exercises.get("weeks"):
+        program["exercises_json"] = _ensure_rest_days(exercises, training_days)
+
     return program

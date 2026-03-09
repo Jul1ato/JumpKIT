@@ -168,6 +168,7 @@ class RestoreRequest(BaseModel):
     user_id: str
     profile: OnboardingRequest
     program: dict
+    workout_logs: Optional[list[dict]] = None
 
 
 # --- Upload response ---

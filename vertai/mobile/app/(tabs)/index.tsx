@@ -7,7 +7,7 @@ import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchDashboard, restoreUser } from '@/services/api';
 import type { DashboardData } from '@/services/api';
-import { getUserId, getProfile, getProgramData } from '@/services/storage';
+import { getUserId, getProfile, getProgramData, getWorkoutLogs } from '@/services/storage';
 
 function VertLogo() {
   return (
@@ -212,7 +212,8 @@ export default function HomeScreen() {
             try {
               const cachedProgram = await getProgramData();
               if (cachedProgram) {
-                await restoreUser(userId, profile, cachedProgram);
+                const cachedLogs = await getWorkoutLogs();
+                await restoreUser(userId, profile, cachedProgram, cachedLogs.length ? cachedLogs : undefined);
                 const data = await fetchDashboard(userId);
                 setDashboard(data);
                 return;

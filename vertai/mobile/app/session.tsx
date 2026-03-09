@@ -16,7 +16,7 @@ import Svg, { Circle, Polyline, Line, Path } from 'react-native-svg';
 import { colors, fonts, radii } from '@/constants/theme';
 import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api';
 import { logWorkout } from '@/services/api';
-import { getProgramData, getUserId, getProgramId } from '@/services/storage';
+import { getProgramData, getUserId, getProgramId, saveWorkoutLog } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 // ---------- Helpers ----------
@@ -797,16 +797,19 @@ export default function SessionScreen() {
       }
 
       if (userId) {
+        const logPayload = {
+          user_id: userId,
+          program_id: programId ?? undefined,
+          date: new Date().toISOString().split('T')[0],
+          exercises_completed: exercisesCompleted,
+          duration_min: durationMin,
+        };
         try {
-          await logWorkout({
-            user_id: userId,
-            program_id: programId ?? undefined,
-            date: new Date().toISOString().split('T')[0],
-            exercises_completed: exercisesCompleted,
-            duration_min: durationMin,
-          });
+          const record = await logWorkout(logPayload);
+          await saveWorkoutLog(record);
         } catch {
-          // Backend may be unavailable
+          // Backend may be unavailable — cache locally so restore can send it later
+          await saveWorkoutLog(logPayload);
         }
       }
     } finally {

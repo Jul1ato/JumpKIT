@@ -178,11 +178,12 @@ export async function restoreUser(
   userId: string,
   profile: import("./types").AthleteProfile,
   program: Program,
+  workoutLogs?: Record<string, unknown>[],
 ): Promise<{ status: string }> {
   const res = await fetch(`${API_BASE}/users/restore`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId, profile, program }),
+    body: JSON.stringify({ user_id: userId, profile, program, workout_logs: workoutLogs }),
   });
   if (!res.ok) {
     const text = await res.text();

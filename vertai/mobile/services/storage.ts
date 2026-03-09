@@ -7,6 +7,7 @@ const PROFILE_KEY = "@vertai/user_profile";
 const USER_ID_KEY = "@vertai/user_id";
 const PROGRAM_ID_KEY = "@vertai/program_id";
 const PROGRAM_DATA_KEY = "@vertai/program_data";
+const WORKOUT_LOGS_KEY = "@vertai/workout_logs";
 
 export async function isOnboardingComplete(): Promise<boolean> {
   const value = await AsyncStorage.getItem(ONBOARDING_KEY);
@@ -49,4 +50,15 @@ export async function saveProgramData(program: Program): Promise<void> {
 export async function getProgramData(): Promise<Program | null> {
   const raw = await AsyncStorage.getItem(PROGRAM_DATA_KEY);
   return raw ? JSON.parse(raw) : null;
+}
+
+export async function saveWorkoutLog(log: Record<string, unknown>): Promise<void> {
+  const existing = await getWorkoutLogs();
+  existing.push(log);
+  await AsyncStorage.setItem(WORKOUT_LOGS_KEY, JSON.stringify(existing));
+}
+
+export async function getWorkoutLogs(): Promise<Record<string, unknown>[]> {
+  const raw = await AsyncStorage.getItem(WORKOUT_LOGS_KEY);
+  return raw ? JSON.parse(raw) : [];
 }
