@@ -1,11 +1,11 @@
 import { useState, useContext } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Polygon, Path } from 'react-native-svg';
+import Svg, { Circle, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
 import { getUserId } from '@/services/storage';
-import { ChatContext } from './_layout';
+import { ChatContext, CoachIcon } from './_layout';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
 let ImagePicker: typeof import('expo-image-picker') | null = null;
@@ -223,9 +223,7 @@ export default function CoachScreen() {
 
         {/* Ask AI Coach */}
         <Pressable style={styles.askCoachBtn} onPress={openChat}>
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </Svg>
+          <CoachIcon color={colors.apex} size={18} />
           <Text style={styles.askCoachBtnText}>Ask AI Coach</Text>
         </Pressable>
 

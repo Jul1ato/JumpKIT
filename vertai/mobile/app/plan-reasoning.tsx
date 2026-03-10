@@ -104,8 +104,8 @@ export default function PlanReasoningScreen() {
               <Path d="M10 21v1a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-1" />
             </Svg>
           </View>
-          <Text style={styles.heroTitle}>Built For You</Text>
-          <Text style={styles.heroSubtitle}>Here's why your AI coach designed this program</Text>
+          <Text style={styles.heroTitle}>Your Plan Breakdown</Text>
+          <Text style={styles.heroSubtitle}>How each part of your program targets your goals</Text>
         </View>
 
         {/* Section cards */}

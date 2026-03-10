@@ -12,12 +12,13 @@ import {
   ActivityIndicator,
   Keyboard,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Line } from 'react-native-svg';
 import { colors, fonts, spacing, radii } from '@/constants/theme';
 import { sendChatMessage, ChatMessage } from '@/services/api';
 import { getUserId } from '@/services/storage';
 import { saveChatHistory, getChatHistory } from '@/services/storage';
+import { CoachIcon } from '@/app/(tabs)/_layout';
 
 interface ChatModalProps {
   visible: boolean;
@@ -32,6 +33,7 @@ const QUICK_REPLIES = [
 ];
 
 export default function ChatModal({ visible, onClose }: ChatModalProps) {
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -87,7 +89,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
       <View style={[styles.messageBubble, isUser ? styles.userBubble : styles.assistantBubble]}>
         {!isUser && (
           <View style={styles.coachBadge}>
-            <Text style={styles.coachBadgeText}>AI</Text>
+            <CoachIcon color={colors.apex} size={14} />
           </View>
         )}
         <Text style={[styles.messageText, isUser ? styles.userText : styles.assistantText]}>
@@ -100,13 +102,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
   const renderEmptyState = () => (
     <View style={styles.emptyState}>
       <View style={styles.emptyIconWrap}>
-        <Svg width={32} height={32} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
-          <Path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z" />
-          <Line x1={12} y1={2} x2={12} y2={0} />
-          <Line x1={8} y1={3} x2={7} y2={1} />
-          <Line x1={16} y1={3} x2={17} y2={1} />
-        </Svg>
+        <CoachIcon color={colors.apex} size={32} />
       </View>
       <Text style={styles.emptyTitle}>Ask your AI Coach</Text>
       <Text style={styles.emptySubtitle}>
@@ -132,7 +128,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
       animationType="slide"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <KeyboardAvoidingView
           style={styles.container}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -203,7 +199,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
             </Pressable>
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
@@ -226,11 +222,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.sm,
+    marginLeft: -4,
   },
   headerTitle: {
     flex: 1,
@@ -285,11 +282,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
-  },
-  coachBadgeText: {
-    fontFamily: fonts.dataSemiBold,
-    fontSize: 10,
-    color: colors.apex,
   },
 
   // Typing indicator

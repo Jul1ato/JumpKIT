@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useContext } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
@@ -8,15 +8,12 @@ import { colors, fonts } from '@/constants/theme';
 import { fetchDashboard, restoreUser } from '@/services/api';
 import type { DashboardData } from '@/services/api';
 import { getUserId, getProfile, getProgramData, getWorkoutLogs } from '@/services/storage';
+import { ChatContext } from './_layout';
 
 function VertLogo() {
   return (
     <View style={styles.logoRow}>
-      <Svg width={32} height={20} viewBox="0 0 44 28">
-        <Path d="M 22 2 L 44 26 L 0 26 Z" fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinejoin="round" />
-        <Circle cx={22} cy={2} r={3.5} fill={colors.apex} />
-        <Line x1={22} y1={2} x2={22} y2={26} stroke={colors.apex} strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
-      </Svg>
+      <Image source={require('@/assets/images/logo.png')} style={[styles.logoImage, { tintColor: '#0d0d0b' }]} resizeMode="contain" />
       <Text style={styles.logoText}>Vert<Text style={styles.logoAccent}>AI</Text></Text>
     </View>
   );
@@ -121,8 +118,9 @@ function HeroGrid({ data }: { data: DashboardData }) {
 }
 
 function AiNudge({ text }: { text: string }) {
+  const { openChat } = useContext(ChatContext);
   return (
-    <Pressable style={styles.aiNudge}>
+    <Pressable style={styles.aiNudge} onPress={openChat}>
       <View style={styles.aiNudgeIcon}>
         <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="rgba(26,79,255,0.6)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <Path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
@@ -384,7 +382,8 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   logoPad: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  logoImage: { width: 40, height: 40 },
   logoText: { fontFamily: fonts.display, fontSize: 24, color: colors.ink, letterSpacing: -0.5 },
   logoAccent: { color: colors.apex },
   scroll: { flex: 1 },

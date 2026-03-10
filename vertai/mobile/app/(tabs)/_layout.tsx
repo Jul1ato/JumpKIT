@@ -46,14 +46,13 @@ function SettingsIcon({ color }: { color: string }) {
   );
 }
 
-function CoachIcon({ color }: { color: string }) {
+export function CoachIcon({ color, size = 24 }: { color: string; size?: number }) {
   return (
-    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
-      <Path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z" />
-      <Line x1={12} y1={2} x2={12} y2={0} />
-      <Line x1={8} y1={3} x2={7} y2={1} />
-      <Line x1={16} y1={3} x2={17} y2={1} />
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {/* Speech bubble */}
+      <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      {/* Bolt / spark inside — represents AI */}
+      <Path d="M13 6l-3 5h4l-3 5" stroke={color} strokeWidth={2} fill="none" />
     </Svg>
   );
 }

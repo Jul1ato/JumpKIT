@@ -845,17 +845,18 @@ export default function SessionScreen() {
         const logPayload = {
           user_id: userId,
           program_id: programId ?? undefined,
+          week,
+          day,
           date: new Date().toISOString().split('T')[0],
           exercises_completed: exercisesCompleted,
           duration_min: durationMin,
         };
         try {
-          const record = await logWorkout(logPayload);
-          await saveWorkoutLog(record);
+          await logWorkout(logPayload);
         } catch {
-          // Backend may be unavailable — cache locally so restore can send it later
-          await saveWorkoutLog(logPayload);
+          // Backend may be unavailable — will be synced later via restore
         }
+        await saveWorkoutLog(logPayload);
       }
     } finally {
       setCompleting(false);

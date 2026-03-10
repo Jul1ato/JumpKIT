@@ -6,7 +6,7 @@ import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'reac
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgram, restoreUser } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
-import { getUserId, getProgramData, saveProgramData, getProfile } from '@/services/storage';
+import { getUserId, getProgramData, saveProgramData, getProfile, getWorkoutLogs } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 function formatSets(ex: ProgramExercise): string {
@@ -41,9 +41,9 @@ function ProgramHeader({ name, currentWeek, totalWeeks, dayName, estimatedMinute
   );
 }
 
-type DayPillProps = { day: string; num: number; status: 'done' | 'active' | 'rest' | 'upcoming'; onPress?: () => void };
+type DayPillProps = { day: string; num: number; status: 'done' | 'active' | 'rest' | 'upcoming'; isDone?: boolean; onPress?: () => void };
 
-function DayPill({ day, num, status, onPress }: DayPillProps) {
+function DayPill({ day, num, status, isDone, onPress }: DayPillProps) {
   return (
     <Pressable onPress={onPress} style={[
       styles.dayPill,
@@ -55,7 +55,7 @@ function DayPill({ day, num, status, onPress }: DayPillProps) {
         status === 'active' && styles.dayPillNumActive,
         status === 'rest' && { color: colors.ink3 },
       ]}>{num}</Text>
-      {status === 'done' && <View style={styles.dayPillDoneDot} />}
+      {(status === 'done' || isDone) && <View style={styles.dayPillDoneDot} />}
     </Pressable>
   );
 }
@@ -73,20 +73,24 @@ type WeekSelectorProps = {
   selectedDay: string;
   onSelectDay: (key: string) => void;
   dayData: Record<string, TrainingDay>;
+  completedLogs: Map<string, { duration_min: number; exercise_count: number }>;
+  currentWeek: number;
 };
 
-function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData }: WeekSelectorProps) {
+function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData, completedLogs, currentWeek }: WeekSelectorProps) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.daySelector} contentContainerStyle={styles.daySelectorContent}>
       {dayKeys.map((key, i) => {
         const day = dayData[key];
         const rest = isRestDay(day?.name, day?.blocks);
+        const done = completedLogs.has(`${currentWeek}-${key}`);
         return (
           <DayPill
             key={key}
             day={i < WEEK_LABELS.length ? WEEK_LABELS[i] : `D${key}`}
             num={i + 1}
-            status={rest ? 'rest' : key === selectedDay ? 'active' : 'upcoming'}
+            status={rest ? 'rest' : key === selectedDay ? 'active' : done ? 'done' : 'upcoming'}
+            isDone={done}
             onPress={() => onSelectDay(key)}
           />
         );
@@ -159,6 +163,26 @@ function WorkoutBlock({ title, tag, exercises }: WorkoutBlockProps) {
   );
 }
 
+function CompletedBanner({ durationMin, exerciseCount }: { durationMin: number; exerciseCount: number }) {
+  return (
+    <View style={styles.completedBanner}>
+      <View style={styles.completedBannerIcon}>
+        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+          <Polyline points="20 6 9 17 4 12" />
+        </Svg>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.completedBannerTitle}>Workout Complete</Text>
+        <Text style={styles.completedBannerSubtitle}>
+          {durationMin > 0 ? `${durationMin} min` : ''}
+          {durationMin > 0 && exerciseCount > 0 ? ' · ' : ''}
+          {exerciseCount > 0 ? `${exerciseCount} exercise${exerciseCount !== 1 ? 's' : ''}` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function PlanInsightTeaser({ onPress }: { onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={styles.teaserCard}>
@@ -184,17 +208,30 @@ export default function TrainScreen() {
   const [loading, setLoading] = useState(true);
   const [selectedWeek, setSelectedWeek] = useState(1);
   const [selectedDay, setSelectedDay] = useState('1');
+  const [completedLogs, setCompletedLogs] = useState<Map<string, { duration_min: number; exercise_count: number }>>(new Map());
 
   useEffect(() => {
     loadProgram();
   }, []);
 
-  // Reload cached data when returning from customize screen
+  // Reload cached data and completed status when returning to this screen
   useFocusEffect(
     useCallback(() => {
       (async () => {
         const cached = await getProgramData();
         if (cached) setProgram(cached);
+
+        const logs = await getWorkoutLogs();
+        const done = new Map<string, { duration_min: number; exercise_count: number }>();
+        for (const log of logs) {
+          if (log.week && log.day) {
+            done.set(`${log.week}-${log.day}`, {
+              duration_min: (log.duration_min as number) ?? 0,
+              exercise_count: Array.isArray(log.exercises_completed) ? log.exercises_completed.length : 0,
+            });
+          }
+        }
+        setCompletedLogs(done);
       })();
     }, [])
   );
@@ -312,9 +349,16 @@ export default function TrainScreen() {
             selectedDay={selectedDay}
             onSelectDay={setSelectedDay}
             dayData={weekData?.days ?? {}}
+            completedLogs={completedLogs}
+            currentWeek={selectedWeek}
           />
         )}
         {calOpen && <MonthGrid />}
+
+        {completedLogs.has(`${selectedWeek}-${selectedDay}`) && (() => {
+          const log = completedLogs.get(`${selectedWeek}-${selectedDay}`)!;
+          return <CompletedBanner durationMin={log.duration_min} exerciseCount={log.exercise_count} />;
+        })()}
 
         {dayData?.warmup && dayData.warmup.length > 0 && (
           <>
@@ -423,7 +467,11 @@ export default function TrainScreen() {
           }}
         >
           <Text style={styles.startSessionText}>
-            {isRestDay(dayData?.name, dayData?.blocks) ? 'Rest Day' : 'Start Session'}
+            {isRestDay(dayData?.name, dayData?.blocks)
+              ? 'Rest Day'
+              : completedLogs.has(`${selectedWeek}-${selectedDay}`)
+                ? 'Redo Session'
+                : 'Start Session'}
           </Text>
         </Pressable>
       </View>
@@ -533,6 +581,12 @@ const styles = StyleSheet.create({
   dayPillNum: { fontFamily: fonts.display, fontSize: 18, color: colors.ink },
   dayPillNumActive: { color: '#fff' },
   dayPillDoneDot: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: '#7DCBA8' },
+
+  // Completed Banner
+  completedBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.gainLight, borderWidth: 1, borderColor: 'rgba(0,168,107,0.2)', borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 16 },
+  completedBannerIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.gain, alignItems: 'center', justifyContent: 'center' },
+  completedBannerTitle: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 2 },
+  completedBannerSubtitle: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 1, color: colors.ink3 },
 
   // Section Label
   sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 12 },
