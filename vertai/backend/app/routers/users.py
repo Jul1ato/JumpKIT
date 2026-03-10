@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, date
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from app.mock_data import (
     USER, DEMO_USER_ID, SESSIONS, MEASUREMENTS, COACHING,
@@ -9,13 +9,14 @@ from app.mock_data import (
 )
 from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse, RestoreRequest
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
+from app.chat import generate_nudge
 from app import store
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/onboard", response_model=OnboardingResponse)
-def onboard_user(req: OnboardingRequest):
+def onboard_user(req: OnboardingRequest, background_tasks: BackgroundTasks):
     user_id = str(uuid.uuid4())
 
     user = {
@@ -54,6 +55,9 @@ def onboard_user(req: OnboardingRequest):
 
     store.USERS[user_id] = user
     store.PROGRAMS[user_id] = program
+
+    # Generate a welcome nudge in the background
+    background_tasks.add_task(generate_nudge, user_id)
 
     return OnboardingResponse(user_id=user_id, program_id=program_id)
 
@@ -131,10 +135,9 @@ def get_dashboard(user_id: str):
         form_score = 0.0
         current_vertical = user.get("current_vertical_inches") or 0.0
 
-        # Calculate streak and nudge from real workout logs
+        # Calculate streak from real workout logs
         user_logs = store.WORKOUT_LOGS.get(user_id, [])
         if user_logs:
-            nudge_text = "Keep it up! Log your next workout to build your streak."
             workout_dates = sorted(
                 {date.fromisoformat(str(log["date"])) for log in user_logs},
                 reverse=True,
@@ -146,8 +149,12 @@ def get_dashboard(user_id: str):
                 else:
                     break
         else:
-            nudge_text = "Welcome! Record your first jump to get AI coaching feedback."
             streak_days = 0
+
+        # Use cached nudge if available, otherwise generate one live
+        nudge_text = store.NUDGES.get(user_id)
+        if not nudge_text:
+            nudge_text = generate_nudge(user_id)
 
     today = date.today()
     weekday = today.weekday()

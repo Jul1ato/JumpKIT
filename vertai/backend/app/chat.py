@@ -171,3 +171,42 @@ def generate_chat_reply(user_id: str, message: str, history: list[dict]) -> str:
         raise ChatError(f"Claude API error: {e}") from e
 
     return response.content[0].text
+
+
+# ---------- Nudge generation ----------
+
+def generate_nudge(user_id: str) -> str:
+    """Generate a short motivational nudge and cache it in store.NUDGES.
+
+    Called as a background task after workout logging so it doesn't block.
+    Falls back to a generic message on failure.
+    """
+    if not ANTHROPIC_API_KEY:
+        return ""
+
+    context = _build_context(user_id)
+    if context == "No athlete data available.":
+        return ""
+
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=15.0)
+
+    try:
+        response = client.messages.create(
+            model=MODEL_ID,
+            max_tokens=40,
+            system=(
+                "You are VertAI Coach. Write ONE short nudge under 15 words. "
+                "Reference the athlete's name or specific data. No quotes, no emojis.\n\n"
+                f"{context}"
+            ),
+            messages=[{"role": "user", "content": "Give me today's nudge."}],
+        )
+        nudge = response.content[0].text.strip()
+    except Exception:
+        logger.exception("Nudge generation failed for user=%s", user_id)
+        nudge = ""
+
+    if nudge:
+        store.NUDGES[user_id] = nudge
+
+    return nudge
