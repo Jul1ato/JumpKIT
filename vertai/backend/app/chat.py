@@ -196,7 +196,8 @@ def generate_nudge(user_id: str) -> str:
             max_tokens=40,
             system=(
                 "You are VertAI Coach. Write ONE short nudge under 15 words. "
-                "Reference the athlete's name or specific data. No quotes, no emojis.\n\n"
+                "Reference the athlete's name or their current program. No quotes, no emojis. "
+                "NEVER invent stats, numbers, or achievements that are not explicitly in the context below.\n\n"
                 f"{context}"
             ),
             messages=[{"role": "user", "content": "Give me today's nudge."}],
