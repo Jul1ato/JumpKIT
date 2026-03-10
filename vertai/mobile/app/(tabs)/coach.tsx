@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useContext } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Polygon } from 'react-native-svg';
+import Svg, { Circle, Polygon, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
 import { getUserId } from '@/services/storage';
+import { ChatContext } from './_layout';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
 let ImagePicker: typeof import('expo-image-picker') | null = null;
@@ -110,6 +111,7 @@ function statusColor(status: string): string {
 // ---------- Main Screen ----------
 
 export default function CoachScreen() {
+  const { openChat } = useContext(ChatContext);
   const [session, setSession] = useState<JumpSession | null>(null);
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
@@ -218,6 +220,14 @@ export default function CoachScreen() {
             <Text style={styles.historyBtnText}>View History</Text>
           </Pressable>
         </View>
+
+        {/* Ask AI Coach */}
+        <Pressable style={styles.askCoachBtn} onPress={openChat}>
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </Svg>
+          <Text style={styles.askCoachBtnText}>Ask AI Coach</Text>
+        </Pressable>
 
         {/* Loading state */}
         {loading && (
@@ -358,6 +368,10 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', paddingVertical: 40 },
   emptyTitle: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink, marginBottom: 8 },
   emptyDesc: { fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', lineHeight: 22, paddingHorizontal: 20 },
+
+  // Ask AI Coach
+  askCoachBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.apexLight, borderWidth: 1.5, borderColor: colors.apex, borderRadius: 12, paddingVertical: 12, marginBottom: 18 },
+  askCoachBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.apex },
 
   // Record Button
   recordBtn: { backgroundColor: colors.signal, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 24 },

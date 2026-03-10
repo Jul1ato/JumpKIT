@@ -9,6 +9,7 @@ Generates in 3 phase-based batches to stay within output token limits:
 import json
 import logging
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
 import anthropic
@@ -491,13 +492,144 @@ def _ensure_rest_days(program_data: dict, training_days_per_week: int) -> dict:
     return program_data
 
 
+# ---------- Reasoning generation ----------
+
+_REASONING_TOOL = {
+    "name": "plan_reasoning",
+    "description": "Explain why this training program was designed the way it is.",
+    "input_schema": {
+        "type": "object",
+        "required": ["overview", "periodization", "exercise_selection", "progression"],
+        "properties": {
+            "overview": {
+                "type": "string",
+                "description": "2-3 sentences: why this program fits this specific athlete.",
+            },
+            "periodization": {
+                "type": "string",
+                "description": "2-3 sentences: why the phase structure (accumulation → intensification → realization).",
+            },
+            "exercise_selection": {
+                "type": "string",
+                "description": "2-3 sentences: why these exercises given equipment and experience level.",
+            },
+            "injury_adaptation": {
+                "type": ["string", "null"],
+                "description": "1-2 sentences if athlete has injuries/limitations. null if none.",
+            },
+            "progression": {
+                "type": "string",
+                "description": "1-2 sentences: how load and volume change across the 8 weeks.",
+            },
+        },
+    },
+}
+
+_REASONING_OPENAI_FUNCTION = {
+    "name": _REASONING_TOOL["name"],
+    "description": _REASONING_TOOL["description"],
+    "parameters": _REASONING_TOOL["input_schema"],
+}
+
+
+def _summarize_program_for_reasoning(program_data: dict) -> str:
+    """Extract a compact summary of the program for the reasoning prompt."""
+    lines = [f"Program: {program_data.get('program_name', 'Vertical Jump Program')}"]
+    weeks = program_data.get("weeks", {})
+
+    for phase in PHASES:
+        week_num = str(phase["weeks"][0])
+        week = weeks.get(week_num, {})
+        days = week.get("days", {})
+        exercise_names = set()
+        block_names = set()
+        for day in days.values():
+            for block in day.get("blocks", []):
+                block_names.add(block.get("name", ""))
+                for ex in block.get("exercises", []):
+                    exercise_names.add(ex.get("name", ""))
+        if exercise_names:
+            lines.append(
+                f"{phase['name']} (weeks {phase['weeks'][0]}-{phase['weeks'][-1]}): "
+                f"blocks: {', '.join(sorted(block_names)[:4])}; "
+                f"exercises include: {', '.join(sorted(exercise_names)[:6])}"
+            )
+
+    return "\n".join(lines)
+
+
+def _generate_reasoning(profile: dict, program_data: dict) -> dict | None:
+    """Generate a concise reasoning explanation for the program."""
+    summary = _summarize_program_for_reasoning(program_data)
+
+    system = (
+        "You are explaining a training program to an athlete. "
+        "Be concise, use second person ('your'), avoid jargon. "
+        "Each field should be 1-3 sentences max. "
+        "Respond by calling the plan_reasoning tool."
+    )
+
+    user_msg = (
+        f"{_build_user_prompt(profile)}\n\n"
+        f"## Generated Program Summary\n{summary}\n\n"
+        "Explain why this program was designed this way for this athlete."
+    )
+
+    errors = []
+
+    if OPENAI_API_KEY:
+        try:
+            import openai
+            client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=30.0)
+            response = client.chat.completions.create(
+                model=OPENAI_MODEL_ID,
+                max_tokens=1000,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user_msg},
+                ],
+                tools=[{"type": "function", "function": _REASONING_OPENAI_FUNCTION}],
+                tool_choice={"type": "function", "function": {"name": "plan_reasoning"}},
+            )
+            args = response.choices[0].message.tool_calls[0].function.arguments
+            result = json.loads(args)
+            logger.info("Reasoning generated via OpenAI")
+            return result
+        except Exception as e:
+            logger.warning("OpenAI reasoning failed: %s", e)
+            errors.append(str(e))
+
+    if ANTHROPIC_API_KEY:
+        try:
+            client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=30.0)
+            response = client.messages.create(
+                model=CLAUDE_MODEL_ID,
+                max_tokens=1000,
+                system=system,
+                messages=[{"role": "user", "content": user_msg}],
+                tools=[_REASONING_TOOL],
+                tool_choice={"type": "tool", "name": "plan_reasoning"},
+            )
+            tool_block = next((b for b in response.content if b.type == "tool_use"), None)
+            if tool_block:
+                logger.info("Reasoning generated via Claude")
+                return tool_block.input
+        except Exception as e:
+            logger.warning("Claude reasoning failed: %s", e)
+            errors.append(str(e))
+
+    logger.warning("All reasoning providers failed: %s", "; ".join(errors))
+    return None
+
+
 # ---------- Main entry point ----------
 
 def generate_program(profile: dict) -> dict:
     """Generate an 8-week training program from an athlete profile.
 
-    Generates in 3 phase-based batches (weeks 1-3, 4-6, 7-8) to stay
-    within model output token limits, then merges the results.
+    Phases are generated sequentially to preserve progressive overload
+    continuity across weeks. The reasoning call runs in parallel with
+    the last phase to save time without sacrificing quality.
     """
     if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
         raise ProgramGenError("No API keys configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
@@ -508,24 +640,60 @@ def generate_program(profile: dict) -> dict:
     all_weeks: dict = {}
     program_name = None
 
-    for phase in PHASES:
+    # Generate phases sequentially for quality (each phase builds on prior context)
+    for i, phase in enumerate(PHASES):
         user_prompt = _build_batch_user_prompt(profile, phase)
         week_numbers = phase["weeks"]
 
         logger.info("Generating %s phase (weeks %s)...", phase["name"], week_numbers)
+
+        # On the last phase, kick off reasoning in parallel using data from phases 1-2
+        if i == len(PHASES) - 1 and all_weeks:
+            partial_data = {
+                "program_name": program_name or "Vertical Jump Program",
+                "weeks": dict(all_weeks),
+            }
+            reasoning_executor = ThreadPoolExecutor(max_workers=1)
+            reasoning_future = reasoning_executor.submit(
+                _generate_reasoning, profile, partial_data
+            )
+        else:
+            reasoning_future = None
+
         batch_result = _generate_batch(system_prompt, user_prompt, week_numbers)
 
-        # Capture program name from first batch
         if program_name is None:
             program_name = batch_result.get("program_name")
 
-        # Merge weeks
         batch_weeks = batch_result.get("weeks", {})
+
+        # Validate and remap week keys if LLM returned wrong numbers
+        expected_keys = {str(w) for w in week_numbers}
+        actual_keys = set(batch_weeks.keys())
+
+        if actual_keys != expected_keys:
+            logger.warning(
+                "Week key mismatch for %s phase: expected %s, got %s. Remapping.",
+                phase["name"], sorted(expected_keys), sorted(actual_keys),
+            )
+            sorted_actual = sorted(batch_weeks.keys(), key=lambda k: int(k))
+            remapped = {}
+            for new_key, old_key in zip(sorted(week_numbers), sorted_actual):
+                remapped[str(new_key)] = batch_weeks[old_key]
+            batch_weeks = remapped
+
         all_weeks.update(batch_weeks)
         logger.info(
             "Phase %s complete: got %d weeks (total so far: %d)",
             phase["name"], len(batch_weeks), len(all_weeks),
         )
+
+    # Fill in any completely missing weeks with empty structure
+    for w in range(1, 9):
+        wk = str(w)
+        if wk not in all_weeks:
+            logger.warning("Week %s missing after generation — adding empty week", wk)
+            all_weeks[wk] = {"days": {}}
 
     program_data = {
         "program_name": program_name or "Vertical Jump Program",
@@ -535,9 +703,21 @@ def generate_program(profile: dict) -> dict:
     # Ensure rest days are present
     program_data = _ensure_rest_days(program_data, training_days_per_week)
 
+    # Collect reasoning result (was running in parallel with last phase)
+    reasoning = None
+    if reasoning_future is not None:
+        try:
+            reasoning = reasoning_future.result(timeout=60)
+        except Exception:
+            logger.warning("Reasoning generation failed, continuing without it")
+        finally:
+            reasoning_executor.shutdown(wait=False)
+    program_data["reasoning"] = reasoning
+
     logger.info(
-        "Program generated: name=%s, weeks=%d",
+        "Program generated: name=%s, weeks=%d, has_reasoning=%s",
         program_data["program_name"],
         len(program_data["weeks"]),
+        reasoning is not None,
     )
     return program_data

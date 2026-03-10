@@ -53,6 +53,17 @@ function HeroGrid({ data }: { data: DashboardData }) {
   const current = data.current_vertical_inches;
   const progressPct = goal > 0 ? Math.min(Math.round((current / goal) * 100), 100) : 0;
 
+  const done = data.workouts_done_this_week ?? 0;
+  const planned = data.workouts_planned_this_week ?? 0;
+  const outerProgress = planned > 0 ? Math.min(done / planned, 1) : 0;
+  const setsDone = data.sets_done_today ?? 0;
+  const setsTotal = data.sets_total_today ?? 0;
+  const innerProgress = setsTotal > 0 ? Math.min(setsDone / setsTotal, 1) : 0;
+  const outerCirc = 289.03;
+  const innerCirc = 226.19;
+  const outerOffset = outerCirc * (1 - outerProgress);
+  const innerOffset = innerCirc * (1 - innerProgress);
+
   return (
     <View style={styles.heroGrid}>
       <Pressable style={({ pressed }) => [styles.heroLeft, pressed && { transform: [{ scale: 0.98 }] }]} onPress={() => router.push('/coach')}>
@@ -87,12 +98,12 @@ function HeroGrid({ data }: { data: DashboardData }) {
         <View style={styles.ringWrap}>
           <Svg width={90} height={90} viewBox="0 0 108 108" style={{ transform: [{ rotate: '-90deg' }] }}>
             <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.surface2} strokeWidth={7} />
-            <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.apex} strokeWidth={7} strokeLinecap="round" strokeDasharray={289.03} strokeDashoffset={289.03} />
+            <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.apex} strokeWidth={7} strokeLinecap="round" strokeDasharray={outerCirc} strokeDashoffset={outerOffset} />
             <Circle cx={54} cy={54} r={36} fill="none" stroke={colors.surface2} strokeWidth={7} />
-            <Circle cx={54} cy={54} r={36} fill="none" stroke="#7DCBA8" strokeWidth={7} strokeLinecap="round" strokeDasharray={226.19} strokeDashoffset={226.19} />
+            <Circle cx={54} cy={54} r={36} fill="none" stroke="#7DCBA8" strokeWidth={7} strokeLinecap="round" strokeDasharray={innerCirc} strokeDashoffset={innerOffset} />
           </Svg>
           <View style={styles.ringCenter}>
-            <Text style={styles.ringCenterVal}>0/0</Text>
+            <Text style={styles.ringCenterVal}>{done}/{planned}</Text>
             <Text style={styles.ringCenterLabel}>Done</Text>
           </View>
         </View>
@@ -239,6 +250,10 @@ export default function HomeScreen() {
               program_week: 1,
               program_day: 'Day 1',
               nudge_text: 'Backend is offline. Start the server to sync your data.',
+              workouts_done_this_week: 0,
+              workouts_planned_this_week: 0,
+              sets_done_today: 0,
+              sets_total_today: 0,
               week_calendar: dayLabels.map((label, i) => ({
                 label,
                 date: today.getDate() - weekday + i,
@@ -286,6 +301,53 @@ export default function HomeScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <HeroGrid data={dashboard} />
         <AiNudge text={dashboard.nudge_text} />
+
+        <Text style={styles.sectionLabel}>Your Biomechanics</Text>
+        <View style={styles.bioGrid}>
+          <View style={styles.bioCard}>
+            <View style={styles.bioIconWrap}>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M12 2L12 22" />
+                <Path d="M2 12L22 12" />
+                <Path d="M7 7L17 17" />
+              </Svg>
+            </View>
+            <Text style={styles.bioValue}>138°</Text>
+            <Text style={styles.bioLabel}>Knee Angle</Text>
+            <Text style={styles.bioHint}>at takeoff</Text>
+          </View>
+          <View style={styles.bioCard}>
+            <View style={[styles.bioIconWrap, { backgroundColor: colors.gainLight }]}>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </Svg>
+            </View>
+            <Text style={styles.bioValue}>3.2</Text>
+            <Text style={styles.bioLabel}>Force Ratio</Text>
+            <Text style={styles.bioHint}>x bodyweight</Text>
+          </View>
+          <View style={styles.bioCard}>
+            <View style={[styles.bioIconWrap, { backgroundColor: colors.signalLight }]}>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.signal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx={12} cy={12} r={10} />
+                <Polyline points="12 6 12 12 16 14" />
+              </Svg>
+            </View>
+            <Text style={styles.bioValue}>0.24s</Text>
+            <Text style={styles.bioLabel}>Contact Time</Text>
+            <Text style={styles.bioHint}>ground phase</Text>
+          </View>
+          <View style={styles.bioCard}>
+            <View style={[styles.bioIconWrap, { backgroundColor: colors.apexLight }]}>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.apexMid} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+              </Svg>
+            </View>
+            <Text style={styles.bioValue}>2.8</Text>
+            <Text style={styles.bioLabel}>Approach Speed</Text>
+            <Text style={styles.bioHint}>m/s avg</Text>
+          </View>
+        </View>
 
         {dashboard.recent_activity.length > 0 ? (
           <>
@@ -381,6 +443,14 @@ const styles = StyleSheet.create({
   aiNudgeText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink2, lineHeight: 21 },
   aiNudgeBold: { color: colors.ink, fontFamily: fonts.bodySemiBold },
   aiNudgeArrow: { marginTop: 8 },
+
+  // Biomechanics Grid
+  bioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
+  bioCard: { flex: 1, minWidth: '45%', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, padding: 14 },
+  bioIconWrap: { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.apexLight, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  bioValue: { fontFamily: fonts.displayBold, fontSize: 22, color: colors.ink, letterSpacing: -0.5 },
+  bioLabel: { fontFamily: fonts.dataMedium, fontSize: 11, letterSpacing: 1, color: colors.ink3, textTransform: 'uppercase', marginTop: 2 },
+  bioHint: { fontFamily: fonts.body, fontSize: 11, color: colors.borderDark, marginTop: 1 },
 
   // Section Label
   sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 12, marginTop: 6 },

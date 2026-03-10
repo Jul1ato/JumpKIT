@@ -47,6 +47,7 @@ def onboard_user(req: OnboardingRequest):
         "total_weeks": 8,
         "current_week": 1,
         "exercises_json": {"weeks": program_data.get("weeks", {})},
+        "reasoning": program_data.get("reasoning"),
         "created_by": "ai",
         "active": True,
     }
@@ -207,6 +208,24 @@ def get_dashboard(user_id: str):
                 "time": time_str,
             })
 
+    # Ring data: workouts completed this week vs planned
+    monday = today - timedelta(days=weekday)
+    sunday = monday + timedelta(days=6)
+    workouts_done_this_week = sum(
+        1 for log in user_logs
+        if monday <= date.fromisoformat(str(log["date"])) <= sunday
+    )
+    workouts_planned_this_week = user.get("training_days_per_week", 4)
+
+    # Today's set progress for inner ring
+    today_logs = [log for log in user_logs if date.fromisoformat(str(log["date"])) == today]
+    sets_done_today = 0
+    sets_total_today = 0
+    for log in today_logs:
+        for ex in log.get("exercises_completed", []):
+            sets_done_today += ex.get("sets_done", 0)
+            sets_total_today += ex.get("sets_total", 0)
+
     return DashboardData(
         user=user,
         current_vertical_inches=current_vertical,
@@ -218,6 +237,10 @@ def get_dashboard(user_id: str):
         program_week=program.get("current_week", 1),
         program_day="Day 1",
         nudge_text=nudge_text,
+        workouts_done_this_week=workouts_done_this_week,
+        workouts_planned_this_week=workouts_planned_this_week,
+        sets_done_today=sets_done_today,
+        sets_total_today=sets_total_today,
         week_calendar=week_calendar,
         recent_activity=recent_activity,
     )

@@ -35,6 +35,14 @@ export interface TrainingDay {
   blocks: TrainingBlock[];
 }
 
+export interface ProgramReasoning {
+  overview: string;
+  periodization: string;
+  exercise_selection: string;
+  injury_adaptation?: string | null;
+  progression: string;
+}
+
 export interface Program {
   id: string;
   user_id: string;
@@ -44,6 +52,7 @@ export interface Program {
   exercises_json: {
     weeks: Record<string, { days: Record<string, TrainingDay> }>;
   };
+  reasoning?: ProgramReasoning | null;
   created_by: string;
   active: boolean;
 }
@@ -71,6 +80,10 @@ export interface DashboardData {
   program_week: number;
   program_day: string;
   nudge_text: string;
+  workouts_done_this_week: number;
+  workouts_planned_this_week: number;
+  sets_done_today: number;
+  sets_total_today: number;
   week_calendar: { label: string; date: number; status: string }[];
   recent_activity: { type: string; title: string; subtitle: string; time: string }[];
 }
@@ -153,6 +166,17 @@ export interface JumpSession {
   status: "processing" | "complete" | "failed";
   measurements?: MeasurementSet | null;
   coaching?: CoachingOutput | null;
+}
+
+// Chat types
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  model_used: string;
 }
 
 // ---------- API calls ----------
@@ -291,6 +315,24 @@ export async function logWorkout(payload: {
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Failed to log workout (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Send a message to the AI coach and get a contextual reply. */
+export async function sendChatMessage(
+  userId: string,
+  message: string,
+  history: ChatMessage[],
+): Promise<ChatResponse> {
+  const res = await fetch(`${API_BASE}/chat/message`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId, message, history }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Chat failed (${res.status}): ${text}`);
   }
   return res.json();
 }

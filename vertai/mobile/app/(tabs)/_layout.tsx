@@ -1,9 +1,13 @@
-import React from 'react';
+import React, { useState, createContext, useContext } from 'react';
 import { Tabs } from 'expo-router';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, Polyline, Line, Circle, Rect } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import ChatModal from '@/components/ChatModal';
+
+// Context so child screens can open the chat modal
+export const ChatContext = createContext<{ openChat: () => void }>({ openChat: () => {} });
 
 // ---------- Icons ----------
 
@@ -72,7 +76,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 
   return (
     <View style={styles.tabBarContainer}>
-      {/* FAB — AI Coach */}
+      {/* FAB — AI Coach (jump analysis) */}
       {coachRoute && (
         <Pressable
           style={[styles.fab, isCoachFocused && styles.fabActive]}
@@ -125,17 +129,22 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 // ---------- Tab Layout ----------
 
 export default function TabLayout() {
+  const [chatVisible, setChatVisible] = useState(false);
+
   return (
-    <Tabs
-      tabBar={(props) => <CustomTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="train" options={{ title: 'Train' }} />
-      <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-      <Tabs.Screen name="coach" options={{ title: 'AI Coach' }} />
-    </Tabs>
+    <ChatContext.Provider value={{ openChat: () => setChatVisible(true) }}>
+      <Tabs
+        tabBar={(props) => <CustomTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+      >
+        <Tabs.Screen name="index" options={{ title: 'Home' }} />
+        <Tabs.Screen name="train" options={{ title: 'Train' }} />
+        <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
+        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        <Tabs.Screen name="coach" options={{ title: 'AI Coach' }} />
+      </Tabs>
+      <ChatModal visible={chatVisible} onClose={() => setChatVisible(false)} />
+    </ChatContext.Provider>
   );
 }
 

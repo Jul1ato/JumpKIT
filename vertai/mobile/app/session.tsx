@@ -16,7 +16,7 @@ import Svg, { Circle, Polyline, Line, Path } from 'react-native-svg';
 import { colors, fonts, radii } from '@/constants/theme';
 import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api';
 import { logWorkout } from '@/services/api';
-import { getProgramData, getUserId, getProgramId, saveWorkoutLog } from '@/services/storage';
+import { getProgramData, saveProgramData, getUserId, getProgramId, saveWorkoutLog } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 // ---------- Helpers ----------
@@ -505,6 +505,7 @@ export default function SessionScreen() {
     active: false, remaining: 0, total: 0,
   });
   const [completing, setCompleting] = useState(false);
+  const [showComplete, setShowComplete] = useState<{ duration: number; exerciseCount: number; setCount: number } | null>(null);
 
   // Edit mode state
   const [editMode, setEditMode] = useState(params.editMode === 'true');
@@ -595,8 +596,52 @@ export default function SessionScreen() {
     setEditMode(false);
   }, []);
 
-  const confirmEdit = useCallback(() => {
-    // Sync completedSets with modifications
+  const confirmEdit = useCallback(async () => {
+    // If opened from train screen in edit mode, persist changes and go back
+    if (params.editMode === 'true' && dayData) {
+      const program = await getProgramData();
+      if (program) {
+        const weekDays = program.exercises_json?.weeks?.[week]?.days;
+        if (weekDays?.[day]) {
+          const updated = { ...weekDays[day] };
+
+          // Apply modifications to warmup
+          if (updated.warmup) {
+            const warmupOrder = getOrderedIndices('warmup', updated.warmup.length, blockOrders);
+            updated.warmup = warmupOrder
+              .filter(i => !skippedExercises.has(exKey('warmup', 0, i)))
+              .map(i => {
+                const ex = updated.warmup![i];
+                const mod = modifications[exKey('warmup', 0, i)];
+                return mod ? { ...ex, sets: mod.sets ?? ex.sets, reps: mod.reps ?? ex.reps, name: mod.name ?? ex.name } : ex;
+              });
+          }
+
+          // Apply modifications to blocks
+          if (updated.blocks) {
+            updated.blocks = updated.blocks.map((block, bi) => {
+              const blockKey = `block-${bi}`;
+              const order = getOrderedIndices(blockKey, block.exercises.length, blockOrders);
+              const exercises = order
+                .filter(i => !skippedExercises.has(exKey('block', bi, i)))
+                .map(i => {
+                  const ex = block.exercises[i];
+                  const mod = modifications[exKey('block', bi, i)];
+                  return mod ? { ...ex, sets: mod.sets ?? ex.sets, reps: mod.reps ?? ex.reps, name: mod.name ?? ex.name } : ex;
+                });
+              return { ...block, exercises };
+            });
+          }
+
+          weekDays[day] = updated;
+          await saveProgramData(program);
+        }
+      }
+      router.back();
+      return;
+    }
+
+    // In-session edit: sync completedSets with modifications
     setCompletedSets(prev => {
       const next = { ...prev };
       for (const key of skippedExercises) {
@@ -618,7 +663,7 @@ export default function SessionScreen() {
       return next;
     });
     setEditMode(false);
-  }, [skippedExercises, modifications]);
+  }, [skippedExercises, modifications, params.editMode, dayData, blockOrders, week, day, router]);
 
   const toggleSkip = useCallback((key: string) => {
     setSkippedExercises(prev => {
@@ -814,7 +859,11 @@ export default function SessionScreen() {
       }
     } finally {
       setCompleting(false);
-      router.replace('/(tabs)/');
+      setShowComplete({
+        duration: Math.round(elapsedSeconds / 60),
+        exerciseCount: completedExerciseCount,
+        setCount: doneSets,
+      });
     }
   };
 
@@ -837,6 +886,46 @@ export default function SessionScreen() {
           <Text style={s.errorText}>Could not load workout data.</Text>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
             <Text style={s.backBtnText}>Go Back</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (showComplete) {
+    return (
+      <SafeAreaView style={s.safe} edges={['top']}>
+        <View style={s.completeScreen}>
+          <View style={s.completeIconWrap}>
+            <Svg width={48} height={48} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <Polyline points="20 6 9 17 4 12" />
+            </Svg>
+          </View>
+          <Text style={s.completeTitle}>Workout Complete</Text>
+          <Text style={s.completeSubtitle}>Great work pushing through today.</Text>
+
+          <View style={s.completeStats}>
+            <View style={s.completeStat}>
+              <Text style={s.completeStatValue}>{showComplete.duration}</Text>
+              <Text style={s.completeStatLabel}>min</Text>
+            </View>
+            <View style={s.completeStatDivider} />
+            <View style={s.completeStat}>
+              <Text style={s.completeStatValue}>{showComplete.exerciseCount}</Text>
+              <Text style={s.completeStatLabel}>exercises</Text>
+            </View>
+            <View style={s.completeStatDivider} />
+            <View style={s.completeStat}>
+              <Text style={s.completeStatValue}>{showComplete.setCount}</Text>
+              <Text style={s.completeStatLabel}>sets</Text>
+            </View>
+          </View>
+
+          <Pressable
+            style={s.completeDoneBtn}
+            onPress={() => router.replace('/(tabs)/')}
+          >
+            <Text style={s.completeDoneBtnText}>Done</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -1130,4 +1219,17 @@ const s = StyleSheet.create({
   completeBtn: { backgroundColor: colors.gain, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
   completeBtnDisabled: { backgroundColor: colors.borderDark, opacity: 0.6 },
   completeBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: '#fff' },
+
+  // Complete screen
+  completeScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
+  completeIconWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.gain, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  completeTitle: { fontFamily: fonts.display700, fontSize: 28, color: colors.ink, marginBottom: 8, letterSpacing: -0.5 },
+  completeSubtitle: { fontFamily: fonts.body, fontSize: 15, color: colors.ink3, textAlign: 'center', marginBottom: 32 },
+  completeStats: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingVertical: 20, paddingHorizontal: 24, gap: 20, marginBottom: 40 },
+  completeStat: { alignItems: 'center', flex: 1 },
+  completeStatValue: { fontFamily: fonts.display700, fontSize: 28, color: colors.ink, letterSpacing: -0.5 },
+  completeStatLabel: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3, marginTop: 2 },
+  completeStatDivider: { width: 1, height: 32, backgroundColor: colors.border },
+  completeDoneBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 64, alignItems: 'center' },
+  completeDoneBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: '#fff' },
 });

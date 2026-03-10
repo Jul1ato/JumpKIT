@@ -82,6 +82,15 @@ class JumpSession(BaseModel):
     coaching: Optional[CoachingOutput] = None
 
 
+# --- Program Reasoning ---
+class ProgramReasoning(BaseModel):
+    overview: str
+    periodization: str
+    exercise_selection: str
+    injury_adaptation: Optional[str] = None
+    progression: str
+
+
 # --- Program ---
 class Program(BaseModel):
     id: str
@@ -90,6 +99,7 @@ class Program(BaseModel):
     total_weeks: int
     current_week: int
     exercises_json: dict
+    reasoning: Optional[dict] = None
     created_by: str
     active: bool
 
@@ -130,6 +140,10 @@ class DashboardData(BaseModel):
     program_week: int
     program_day: str
     nudge_text: str
+    workouts_done_this_week: int
+    workouts_planned_this_week: int
+    sets_done_today: int
+    sets_total_today: int
     week_calendar: list[dict]
     recent_activity: list[dict]
 
@@ -175,3 +189,20 @@ class RestoreRequest(BaseModel):
 class UploadResponse(BaseModel):
     session_id: str
     status: str
+
+
+# --- Chat ---
+class ChatMessage(BaseModel):
+    role: str  # user | assistant
+    content: str
+
+
+class ChatRequest(BaseModel):
+    user_id: str
+    message: str
+    history: list[ChatMessage] = []
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    model_used: str

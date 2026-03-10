@@ -86,6 +86,7 @@ export default function RootLayout() {
       <Stack.Screen name="(onboarding)" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="session" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="plan-reasoning" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }

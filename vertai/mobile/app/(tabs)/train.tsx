@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgram, restoreUser } from '@/services/api';
@@ -159,6 +159,24 @@ function WorkoutBlock({ title, tag, exercises }: WorkoutBlockProps) {
   );
 }
 
+function PlanInsightTeaser({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.teaserCard}>
+      <View style={styles.teaserIcon}>
+        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M12 2a7 7 0 0 1 4 12.7V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.3A7 7 0 0 1 12 2z" />
+          <Path d="M9 21h6" />
+        </Svg>
+      </View>
+      <Text style={styles.teaserText}>See why this plan was built for you</Text>
+      <View style={{ flex: 1 }} />
+      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        <Polyline points="9 18 15 12 9 6" />
+      </Svg>
+    </Pressable>
+  );
+}
+
 export default function TrainScreen() {
   const router = useRouter();
   const [calOpen, setCalOpen] = useState(false);
@@ -170,6 +188,16 @@ export default function TrainScreen() {
   useEffect(() => {
     loadProgram();
   }, []);
+
+  // Reload cached data when returning from customize screen
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        const cached = await getProgramData();
+        if (cached) setProgram(cached);
+      })();
+    }, [])
+  );
 
   async function loadProgram() {
     try {
@@ -262,6 +290,8 @@ export default function TrainScreen() {
           dayName={dayData?.name}
           estimatedMinutes={dayData && !isRestDay(dayData.name, dayData.blocks) ? estimateDayDuration(dayData.warmup ?? [], dayData.blocks ?? []) : undefined}
         />
+
+        {program.reasoning && <PlanInsightTeaser onPress={() => router.push('/plan-reasoning')} />}
 
         <WeekNav
           currentWeek={selectedWeek}
@@ -362,10 +392,7 @@ export default function TrainScreen() {
           </View>
         )}
 
-        <View style={{ height: 80 }} />
-      </ScrollView>
-      <View style={styles.stickyCta}>
-        {!isRestDay(dayData?.name, dayData?.blocks) && (
+        {dayData && !isRestDay(dayData.name, dayData.blocks) && (
           <Pressable
             style={styles.customizeBtn}
             onPress={() => {
@@ -378,6 +405,10 @@ export default function TrainScreen() {
             <Text style={styles.customizeBtnText}>Customize Workout</Text>
           </Pressable>
         )}
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
+      <View style={styles.stickyCta}>
         <Pressable
           style={[
             styles.startSessionBtn,
@@ -475,6 +506,11 @@ const styles = StyleSheet.create({
   progressTrack: { height: 6, backgroundColor: colors.surface2, borderRadius: 8 },
   progressFill: { height: '100%', backgroundColor: colors.apex, borderRadius: 8 },
 
+  // Plan Insight Teaser
+  teaserCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.apexLight, borderWidth: 1, borderColor: 'rgba(255,75,0,0.15)', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 20 },
+  teaserIcon: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.apex, alignItems: 'center', justifyContent: 'center' },
+  teaserText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.ink2 },
+
   // Week Nav
   weekNav: { marginBottom: 14 },
   weekNavContent: { gap: 6 },
@@ -516,8 +552,8 @@ const styles = StyleSheet.create({
   exerciseRowSets: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 2, color: colors.ink3 },
 
   // Sticky CTA
-  stickyCta: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingVertical: 12, paddingBottom: 0, backgroundColor: colors.bg },
-  customizeBtn: { alignItems: 'center', marginBottom: 8 },
+  stickyCta: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, backgroundColor: colors.bg },
+  customizeBtn: { alignItems: 'center', marginBottom: 16 },
   customizeBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
   startSessionBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   startSessionBtnDisabled: { backgroundColor: colors.borderDark, opacity: 0.6 },

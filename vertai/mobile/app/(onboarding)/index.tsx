@@ -503,6 +503,12 @@ function GeneratingScreen({
   onRetry: () => void;
 }) {
   const spinAnim = useRef(new Animated.Value(0)).current;
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setElapsed((e) => e + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const anim = Animated.loop(
@@ -557,6 +563,13 @@ function GeneratingScreen({
         <Text style={s.genTitle}>Building your program...</Text>
         <Text style={s.genSub}>
           Designing an 8-week plan personalized to your goals and abilities.
+        </Text>
+        <Text style={s.genTimeHint}>
+          {elapsed < 30
+            ? "This usually takes 1\u20132 minutes"
+            : elapsed < 90
+            ? `Hang tight \u2014 ${elapsed}s so far...`
+            : `Almost there \u2014 ${Math.floor(elapsed / 60)}m ${elapsed % 60}s`}
         </Text>
 
         {/* Step progress list */}
@@ -1890,6 +1903,14 @@ const s = StyleSheet.create({
     lineHeight: 21,
     textAlign: "center",
     maxWidth: 260,
+  },
+  genTimeHint: {
+    fontFamily: fonts.data,
+    fontSize: 12,
+    color: colors.ink3,
+    textAlign: "center",
+    marginTop: 10,
+    opacity: 0.7,
   },
   genSteps: {
     marginTop: 40,

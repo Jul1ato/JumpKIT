@@ -8,6 +8,7 @@ const USER_ID_KEY = "@vertai/user_id";
 const PROGRAM_ID_KEY = "@vertai/program_id";
 const PROGRAM_DATA_KEY = "@vertai/program_data";
 const WORKOUT_LOGS_KEY = "@vertai/workout_logs";
+const CHAT_HISTORY_KEY = "@vertai/chat_history";
 
 export async function isOnboardingComplete(): Promise<boolean> {
   const value = await AsyncStorage.getItem(ONBOARDING_KEY);
@@ -61,4 +62,22 @@ export async function saveWorkoutLog(log: Record<string, unknown>): Promise<void
 export async function getWorkoutLogs(): Promise<Record<string, unknown>[]> {
   const raw = await AsyncStorage.getItem(WORKOUT_LOGS_KEY);
   return raw ? JSON.parse(raw) : [];
+}
+
+export async function saveChatHistory(
+  messages: { role: string; content: string }[],
+): Promise<void> {
+  const trimmed = messages.slice(-50);
+  await AsyncStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(trimmed));
+}
+
+export async function getChatHistory(): Promise<
+  { role: string; content: string }[]
+> {
+  const raw = await AsyncStorage.getItem(CHAT_HISTORY_KEY);
+  return raw ? JSON.parse(raw) : [];
+}
+
+export async function clearChatHistory(): Promise<void> {
+  await AsyncStorage.removeItem(CHAT_HISTORY_KEY);
 }
