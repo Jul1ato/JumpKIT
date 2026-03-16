@@ -226,7 +226,13 @@ export async function onboardUser(
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Onboarding failed (${res.status}): ${text}`);
+    // FastAPI returns JSON {"detail": "..."} — extract the detail
+    let detail = text;
+    try {
+      const json = JSON.parse(text);
+      if (json.detail) detail = json.detail;
+    } catch {}
+    throw new Error(`Onboarding failed (${res.status}): ${detail}`);
   }
   return res.json();
 }

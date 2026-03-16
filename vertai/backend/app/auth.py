@@ -4,6 +4,9 @@ Uses Supabase's JWKS endpoint to fetch public keys for token verification.
 This supports both ECC (P-256) and legacy HS256 keys automatically.
 """
 
+import ssl
+
+import certifi
 import jwt
 from jwt import PyJWKClient
 from fastapi import HTTPException, Security
@@ -16,6 +19,9 @@ security = HTTPBearer()
 # Cache the JWKS client (fetches public keys from Supabase)
 _jwks_client: PyJWKClient | None = None
 
+# Build an SSL context using certifi's CA bundle (fixes macOS Python SSL errors)
+_ssl_context = ssl.create_default_context(cafile=certifi.where())
+
 
 def _get_jwks_client() -> PyJWKClient:
     global _jwks_client
@@ -23,7 +29,7 @@ def _get_jwks_client() -> PyJWKClient:
         if not SUPABASE_URL:
             raise RuntimeError("SUPABASE_URL must be set")
         jwks_url = f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json"
-        _jwks_client = PyJWKClient(jwks_url, cache_keys=True)
+        _jwks_client = PyJWKClient(jwks_url, cache_keys=True, ssl_context=_ssl_context)
     return _jwks_client
 
 

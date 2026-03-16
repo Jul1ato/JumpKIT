@@ -178,60 +178,94 @@ function AdvancedIcon({ color = colors.ink3 }: { color?: string }) {
 
 function BasketballIcon({ color = colors.ink3 }: { color?: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
-      <Path d="M4.93 4.93l14.14 14.14" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10" stroke={color} strokeWidth={2} />
-      <Path d="M12 2a15.3 15.3 0 0 0-4 10 15.3 15.3 0 0 0 4 10" stroke={color} strokeWidth={2} />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={1.8} />
+      <Path d="M2 12h20" stroke={color} strokeWidth={1.8} />
+      <Path d="M12 2v20" stroke={color} strokeWidth={1.8} />
+      <Path d="M5.6 5.6c3.6 1.4 5 5 5.4 6.4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M18.4 18.4c-3.6-1.4-5-5-5.4-6.4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M5.6 18.4c3.6-1.4 5-5 5.4-6.4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M18.4 5.6c-3.6 1.4-5 5-5.4 6.4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
     </Svg>
   );
 }
 
 function VolleyballIcon({ color = colors.ink3 }: { color?: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
-      <Path d="M12 2a8 8 0 0 0 0 10" stroke={color} strokeWidth={2} />
-      <Path d="M12 12a8 8 0 0 1 8-2" stroke={color} strokeWidth={2} />
-      <Path d="M12 12a8 8 0 0 0-8-2" stroke={color} strokeWidth={2} />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={1.8} />
+      <Path d="M12 2c-1.5 4-1.5 8 0 10s1.5 6 0 10" stroke={color} strokeWidth={1.8} />
+      <Path d="M2.5 8.5c4 1 8 .5 10-1s6-1 9.5 0" stroke={color} strokeWidth={1.8} />
+      <Path d="M2.5 15.5c4-1 8-.5 10 1s6 1 9.5 0" stroke={color} strokeWidth={1.8} />
     </Svg>
   );
 }
 
 function TrackIcon({ color = colors.ink3 }: { color?: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx={17} cy={4} r={2} stroke={color} strokeWidth={2} />
-      <Path d="M13 7l-3 5h6l-4 7" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M6 12l-3 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M19 17l2 3" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      {/* Runner head */}
+      <Circle cx={15} cy={4} r={2.5} stroke={color} strokeWidth={1.8} />
+      {/* Torso */}
+      <Path d="M14 7l-2 5" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      {/* Front arm */}
+      <Path d="M12 9l-4 1.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      {/* Back arm */}
+      <Path d="M13 8.5l2.5 3" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      {/* Front leg - extended stride */}
+      <Path d="M12 12l-4 5-2 3" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Back leg - push off */}
+      <Path d="M12 12l3 4 3 2" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
 
 function FootballIcon({ color = colors.ink3 }: { color?: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Ellipse cx={12} cy={12} rx={10} ry={7} stroke={color} strokeWidth={2} />
-      <Path d="M7 12h10" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M12 5v14" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      {/* American football shape */}
+      <Ellipse cx={12} cy={12} rx={10} ry={6} stroke={color} strokeWidth={1.8} />
+      {/* Laces */}
+      <Path d="M10 12h4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M11 9.5v1" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M13 9.5v1" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M11 13.5v1" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M13 13.5v1" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      {/* Seam line */}
+      <Path d="M12 6v12" stroke={color} strokeWidth={1.2} strokeLinecap="round" strokeDasharray="2 2" />
     </Svg>
   );
 }
 
 function SoccerIcon({ color = colors.ink3 }: { color?: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
-      <Path d="M12 2l3 7h-6l3-7z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={1.8} />
+      {/* Pentagon in center */}
+      <Path d="M12 7l4.5 3.3-1.7 5.2h-5.6L7.5 10.3z" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+      {/* Lines from pentagon to edge */}
+      <Path d="M12 7V2.5" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      <Path d="M16.5 10.3l4-1" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      <Path d="M7.5 10.3l-4-1" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      <Path d="M14.8 15.5l2 3.5" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      <Path d="M9.2 15.5l-2 3.5" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
     </Svg>
   );
 }
 
 function FitnessIcon({ color = colors.ink3 }: { color?: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      {/* Dumbbell / fitness icon */}
+      <Path d="M6.5 6.5L17.5 17.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M3 10l3.5-3.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M14 21l3.5-3.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M1 12l2-2" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M12 23l2-2" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M21 14l-3.5 3.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M10 3L6.5 6.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M23 12l-2 2" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      <Path d="M12 1l-2 2" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -239,11 +273,17 @@ function FitnessIcon({ color = colors.ink3 }: { color?: string }) {
 function BarbellIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Rect x={2} y={10} width={4} height={4} rx={1} stroke={color} strokeWidth={2} />
-      <Rect x={18} y={10} width={4} height={4} rx={1} stroke={color} strokeWidth={2} />
-      <Line x1={6} y1={12} x2={18} y2={12} stroke={color} strokeWidth={2} />
-      <Rect x={7} y={8} width={3} height={8} rx={1} stroke={color} strokeWidth={2} />
-      <Rect x={14} y={8} width={3} height={8} rx={1} stroke={color} strokeWidth={2} />
+      {/* Bar */}
+      <Line x1={1} y1={12} x2={23} y2={12} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Left plates */}
+      <Rect x={3} y={7} width={2.5} height={10} rx={1} stroke={color} strokeWidth={1.6} />
+      <Rect x={6.5} y={8.5} width={2} height={7} rx={0.8} stroke={color} strokeWidth={1.6} />
+      {/* Right plates */}
+      <Rect x={18.5} y={7} width={2.5} height={10} rx={1} stroke={color} strokeWidth={1.6} />
+      <Rect x={15.5} y={8.5} width={2} height={7} rx={0.8} stroke={color} strokeWidth={1.6} />
+      {/* Collars */}
+      <Line x1={9.5} y1={10} x2={9.5} y2={14} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      <Line x1={14.5} y1={10} x2={14.5} y2={14} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -251,12 +291,16 @@ function BarbellIcon({ color = colors.ink3 }: { color?: string }) {
 function DumbbellIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Circle cx={8} cy={16} r={3} stroke={color} strokeWidth={2} />
-      <Circle cx={16} cy={16} r={3} stroke={color} strokeWidth={2} />
-      <Line x1={8} y1={13} x2={8} y2={6} stroke={color} strokeWidth={2} />
-      <Line x1={16} y1={13} x2={16} y2={6} stroke={color} strokeWidth={2} />
-      <Path d="M6 6h4" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M14 6h4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Handle */}
+      <Line x1={8} y1={12} x2={16} y2={12} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      {/* Left weight */}
+      <Rect x={2} y={7} width={4} height={10} rx={1.5} stroke={color} strokeWidth={1.8} />
+      {/* Right weight */}
+      <Rect x={18} y={7} width={4} height={10} rx={1.5} stroke={color} strokeWidth={1.8} />
+      {/* Left inner */}
+      <Rect x={6} y={9} width={2} height={6} rx={1} stroke={color} strokeWidth={1.6} />
+      {/* Right inner */}
+      <Rect x={16} y={9} width={2} height={6} rx={1} stroke={color} strokeWidth={1.6} />
     </Svg>
   );
 }
@@ -264,10 +308,15 @@ function DumbbellIcon({ color = colors.ink3 }: { color?: string }) {
 function PlyoBoxIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Rect x={4} y={8} width={16} height={12} rx={2} stroke={color} strokeWidth={2} />
-      <Path d="M12 8V4" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M8 8V6" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M16 8V6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* 3D box - front face */}
+      <Path d="M3 10v10h14V10" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+      {/* Top face (3D perspective) */}
+      <Path d="M3 10l4-4h14l-4 4" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+      {/* Right face */}
+      <Path d="M17 10l4-4v10l-4 4" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+      {/* Arrow up on front */}
+      <Path d="M10 18v-5" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      <Path d="M7.5 15.5L10 13l2.5 2.5" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -275,8 +324,17 @@ function PlyoBoxIcon({ color = colors.ink3 }: { color?: string }) {
 function BandsIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M4 20c2-4 4-14 8-14s6 10 8 14" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      <Line x1={4} y1={20} x2={20} y2={20} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Band loop stretched */}
+      <Path d="M6 4c-2 0-3 1-3 3v10c0 2 1 3 3 3" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M18 4c2 0 3 1 3 3v10c0 2-1 3-3 3" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      {/* Top stretched section */}
+      <Path d="M6 4h12" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      {/* Bottom stretched section */}
+      <Path d="M6 20h12" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+      {/* Tension lines */}
+      <Path d="M8 8h8" stroke={color} strokeWidth={1.2} strokeLinecap="round" strokeDasharray="2 3" />
+      <Path d="M8 12h8" stroke={color} strokeWidth={1.2} strokeLinecap="round" strokeDasharray="2 3" />
+      <Path d="M8 16h8" stroke={color} strokeWidth={1.2} strokeLinecap="round" strokeDasharray="2 3" />
     </Svg>
   );
 }
@@ -284,8 +342,14 @@ function BandsIcon({ color = colors.ink3 }: { color?: string }) {
 function KettlebellIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 3a5 5 0 0 1 5 5v2a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8a5 5 0 0 1 5-5z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      <Line x1={12} y1={13} x2={12} y2={21} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Handle */}
+      <Path d="M9 3c0-1 1-2 3-2s3 1 3 2v3h-6V3z" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+      {/* Handle hole */}
+      <Path d="M10 2.5c0 1 .8 2 2 2s2-1 2-2" stroke={color} strokeWidth={1.2} strokeLinecap="round" />
+      {/* Body - bell shape */}
+      <Path d="M7 6c-2 2-3 4.5-3 7.5C4 18 7.5 22 12 22s8-4 8-8.5c0-3-1-5.5-3-7.5H7z" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+      {/* Base line */}
+      <Path d="M8 19h8" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -293,9 +357,20 @@ function KettlebellIcon({ color = colors.ink3 }: { color?: string }) {
 function OpenSpaceIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Rect x={3} y={6} width={18} height={12} rx={2} stroke={color} strokeWidth={2} />
-      <Line x1={3} y1={12} x2={21} y2={12} stroke={color} strokeWidth={2} />
-      <Line x1={12} y1={6} x2={12} y2={18} stroke={color} strokeWidth={2} />
+      {/* Ground/horizon */}
+      <Path d="M2 18h20" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      {/* Perspective lines for open field */}
+      <Path d="M2 18L10 8" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+      <Path d="M22 18L14 8" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+      {/* Far edge */}
+      <Path d="M10 8h4" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+      {/* Center mark */}
+      <Circle cx={12} cy={14} r={2} stroke={color} strokeWidth={1.6} />
+      {/* Sun/sky element */}
+      <Circle cx={18} cy={5} r={2} stroke={color} strokeWidth={1.4} />
+      <Path d="M18 2v-.5" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+      <Path d="M20.5 5h.5" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+      <Path d="M15.5 5h-.5" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -742,6 +817,8 @@ export default function OnboardingScreen() {
   const { session } = useAuth();
   const [step, setStep] = useState(0);
   const [welcomePage, setWelcomePage] = useState(0);
+  const pendingBuild = useRef(false);
+  const authRetries = useRef(0);
 
   // Gender state
   const [gender, setGender] = useState<"male" | "female" | "other" | "">("");
@@ -749,15 +826,15 @@ export default function OnboardingScreen() {
   // Birthday state
   const [birthMonth, setBirthMonth] = useState(0);
   const [birthDay, setBirthDay] = useState(14);
-  const [birthYear, setBirthYear] = useState(6);
+  const [birthYear, setBirthYear] = useState(10);
 
   // Form state
   const [useMetric, setUseMetric] = useState(false);
-  const [heightValue, setHeightValue] = useState(73); // inches (6'1")
-  const [weightValue, setWeightValue] = useState(175); // lbs
-  const [currentVert, setCurrentVert] = useState(28);
+  const [heightValue, setHeightValue] = useState(70); // inches (5'10")
+  const [weightValue, setWeightValue] = useState(160); // lbs
+  const [currentVert, setCurrentVert] = useState(24);
   const [vertUnknown, setVertUnknown] = useState(false);
-  const [goalVert, setGoalVert] = useState(38);
+  const [goalVert, setGoalVert] = useState(32);
   const [goalSkipped, setGoalSkipped] = useState(false);
   const [experience, setExperience] = useState<
     "beginner" | "intermediate" | "advanced" | ""
@@ -768,11 +845,36 @@ export default function OnboardingScreen() {
   const [injuryNotes, setInjuryNotes] = useState("");
   const [sport, setSport] = useState("");
 
+  // Unit conversion helpers
+  function toggleToMetric() {
+    setHeightValue(Math.round(heightValue * 2.54));
+    setWeightValue(Math.round(weightValue / 2.20462));
+    setCurrentVert(Math.round(currentVert * 2.54));
+    setGoalVert(Math.round(goalVert * 2.54));
+    setUseMetric(true);
+  }
+
+  function toggleToImperial() {
+    setHeightValue(Math.round(heightValue / 2.54));
+    setWeightValue(Math.round(weightValue * 2.20462));
+    setCurrentVert(Math.round(currentVert / 2.54));
+    setGoalVert(Math.round(goalVert / 2.54));
+    setUseMetric(false);
+  }
+
   // Loading & ready state
   const [loading, setLoading] = useState(false);
   const [programReady, setProgramReady] = useState(false);
   const [genStepIdx, setGenStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  // Auto-resume build after sign-up provides a session
+  useEffect(() => {
+    if (session && pendingBuild.current) {
+      pendingBuild.current = false;
+      handleSubmit();
+    }
+  }, [session]);
 
   useEffect(() => {
     if (!loading) return;
@@ -849,6 +951,7 @@ export default function OnboardingScreen() {
   async function handleSubmit() {
     // If not signed in, send to sign-up first — they'll come back here after
     if (!session) {
+      pendingBuild.current = true;
       router.push("/(auth)/sign-up");
       return;
     }
@@ -856,6 +959,7 @@ export default function OnboardingScreen() {
     setLoading(true);
     setError(null);
     setGenStepIdx(0);
+
     const profile = buildProfile();
     try {
       const { user_id, program_id } = await onboardUser(profile);
@@ -874,12 +978,29 @@ export default function OnboardingScreen() {
       setProgramReady(true);
     } catch (err: any) {
       const msg = err.message || "";
+
+      // Expired/invalid session — clear it and redirect to sign-up
+      if (msg.includes("(401)") || msg.includes("Not authenticated")) {
+        if (authRetries.current < 1) {
+          authRetries.current += 1;
+          pendingBuild.current = true;
+          setLoading(false);
+          setError(null);
+          router.push("/(auth)/sign-up");
+          return;
+        }
+      }
+      authRetries.current = 0;
+
       if (msg.includes("credit balance") || msg.includes("billing")) {
         setError("Our servers are temporarily unavailable. Please try again later.");
       } else if (msg.includes("Network request failed") || msg.includes("fetch")) {
         setError("No internet connection. Check your network and try again.");
       } else {
-        setError("Something went wrong building your program. Tap retry to try again.");
+        console.error("Onboard error:", msg);
+        const detail = msg.match(/\(\d+\):\s*(.*)/s)?.[1] || "";
+        const shortDetail = detail.length > 120 ? detail.slice(0, 120) + "..." : detail;
+        setError(`Something went wrong building your program.${shortDetail ? `\n${shortDetail}` : ""}\nTap retry to try again.`);
       }
       setLoading(false);
     }
@@ -1073,7 +1194,7 @@ export default function OnboardingScreen() {
           <>
             <View style={s.unitToggle}>
               <TouchableOpacity
-                onPress={() => setUseMetric(true)}
+                onPress={toggleToMetric}
                 style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
@@ -1081,7 +1202,7 @@ export default function OnboardingScreen() {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setUseMetric(false)}
+                onPress={toggleToImperial}
                 style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
@@ -1111,7 +1232,7 @@ export default function OnboardingScreen() {
           <>
             <View style={s.unitToggle}>
               <TouchableOpacity
-                onPress={() => setUseMetric(true)}
+                onPress={toggleToMetric}
                 style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
@@ -1119,7 +1240,7 @@ export default function OnboardingScreen() {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setUseMetric(false)}
+                onPress={toggleToImperial}
                 style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
@@ -1193,7 +1314,7 @@ export default function OnboardingScreen() {
           <>
             <View style={s.unitToggle}>
               <TouchableOpacity
-                onPress={() => setUseMetric(true)}
+                onPress={toggleToMetric}
                 style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
@@ -1201,7 +1322,7 @@ export default function OnboardingScreen() {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setUseMetric(false)}
+                onPress={toggleToImperial}
                 style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
@@ -1235,7 +1356,7 @@ export default function OnboardingScreen() {
           <>
             <View style={s.unitToggle}>
               <TouchableOpacity
-                onPress={() => setUseMetric(true)}
+                onPress={toggleToMetric}
                 style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
@@ -1243,7 +1364,7 @@ export default function OnboardingScreen() {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setUseMetric(false)}
+                onPress={toggleToImperial}
                 style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
               >
                 <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>

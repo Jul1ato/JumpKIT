@@ -22,7 +22,7 @@ type ResetStep = "none" | "email" | "code";
 
 export default function SignInScreen() {
   const router = useRouter();
-  const { signInWithApple, signInWithEmail } = useAuth();
+  const { signInWithApple, signInWithGoogle, signInWithEmail } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,6 +43,17 @@ export default function SignInScreen() {
       if (err.code !== "ERR_REQUEST_CANCELED") {
         Alert.alert("Sign In Failed", err.message || "Something went wrong");
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err: any) {
+      Alert.alert("Sign In Failed", err.message || "Something went wrong");
     } finally {
       setLoading(false);
     }
@@ -144,37 +155,35 @@ export default function SignInScreen() {
           style={styles.inner}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          <View style={styles.centeredContent}>
-            <View style={styles.brandSection}>
-              <Text style={styles.brandName}>Reset Password</Text>
-              <Text style={styles.tagline}>
-                Enter your email and we'll send you a code
-              </Text>
-            </View>
-            <View style={styles.emailForm}>
-              <TextInput
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor={colors.ink3}
-                value={resetEmail}
-                onChangeText={setResetEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                autoComplete="email"
-                autoFocus
-              />
-              <Pressable
-                style={styles.emailButton}
-                onPress={handleSendResetCode}
-                disabled={resetLoading}
-              >
-                {resetLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.emailButtonText}>SEND CODE</Text>
-                )}
-              </Pressable>
-            </View>
+          <View style={styles.titleSection}>
+            <Text style={styles.title}>Reset Password</Text>
+            <Text style={styles.subtitle}>
+              Enter your email and we'll send you a code
+            </Text>
+          </View>
+          <View style={styles.formSection}>
+            <TextInput
+              style={styles.input}
+              placeholder="Email"
+              placeholderTextColor={colors.ink3}
+              value={resetEmail}
+              onChangeText={setResetEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              autoFocus
+            />
+            <Pressable
+              style={styles.signInButton}
+              onPress={handleSendResetCode}
+              disabled={resetLoading}
+            >
+              {resetLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.signInButtonText}>SEND CODE</Text>
+              )}
+            </Pressable>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -200,44 +209,42 @@ export default function SignInScreen() {
           style={styles.inner}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          <View style={styles.centeredContent}>
-            <View style={styles.brandSection}>
-              <Text style={styles.brandName}>Enter Code</Text>
-              <Text style={styles.tagline}>
-                Check your email for a reset code
-              </Text>
-            </View>
-            <View style={styles.emailForm}>
-              <TextInput
-                style={styles.input}
-                placeholder="Reset code"
-                placeholderTextColor={colors.ink3}
-                value={resetCode}
-                onChangeText={setResetCode}
-                autoCapitalize="none"
-                keyboardType="number-pad"
-                autoFocus
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="New password"
-                placeholderTextColor={colors.ink3}
-                value={newPassword}
-                onChangeText={setNewPassword}
-                secureTextEntry
-              />
-              <Pressable
-                style={styles.emailButton}
-                onPress={handleVerifyAndReset}
-                disabled={resetLoading}
-              >
-                {resetLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.emailButtonText}>RESET PASSWORD</Text>
-                )}
-              </Pressable>
-            </View>
+          <View style={styles.titleSection}>
+            <Text style={styles.title}>Enter Code</Text>
+            <Text style={styles.subtitle}>
+              Check your email for a reset code
+            </Text>
+          </View>
+          <View style={styles.formSection}>
+            <TextInput
+              style={styles.input}
+              placeholder="Reset code"
+              placeholderTextColor={colors.ink3}
+              value={resetCode}
+              onChangeText={setResetCode}
+              autoCapitalize="none"
+              keyboardType="number-pad"
+              autoFocus
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="New password"
+              placeholderTextColor={colors.ink3}
+              value={newPassword}
+              onChangeText={setNewPassword}
+              secureTextEntry
+            />
+            <Pressable
+              style={styles.signInButton}
+              onPress={handleVerifyAndReset}
+              disabled={resetLoading}
+            >
+              {resetLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.signInButtonText}>RESET PASSWORD</Text>
+              )}
+            </Pressable>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -264,20 +271,66 @@ export default function SignInScreen() {
         style={styles.inner}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        {/* Brand + auth centered together */}
-        <View style={styles.centeredContent}>
-          <View style={styles.brandSection}>
-            <Image
-              source={require("@/assets/images/logo.png")}
-              style={styles.logo}
-              resizeMode="contain"
-            />
-            <Text style={styles.brandName}>VertAI</Text>
-            <Text style={styles.tagline}>Welcome back</Text>
+        {/* Title section */}
+        <View style={styles.titleSection}>
+          <Image
+            source={require("@/assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Text style={styles.title}>Welcome Back</Text>
+          <Text style={styles.subtitle}>Sign in to continue your training</Text>
+        </View>
+
+        {/* Form section */}
+        <View style={styles.formSection}>
+          <TextInput
+            style={styles.input}
+            placeholder="Email"
+            placeholderTextColor={colors.ink3}
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            autoComplete="email"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Password"
+            placeholderTextColor={colors.ink3}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="password"
+          />
+          <Pressable
+            style={styles.forgotLink}
+            onPress={() => {
+              setResetEmail(email);
+              setResetStep("email");
+            }}
+          >
+            <Text style={styles.forgotText}>Forgot your password?</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.signInButton}
+            onPress={handleEmailSignIn}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.signInButtonText}>SIGN IN</Text>
+            )}
+          </Pressable>
+
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>or</Text>
+            <View style={styles.dividerLine} />
           </View>
 
-          <View style={styles.authSection}>
-          {/* Apple Sign-In */}
           {Platform.OS === "ios" && (
             <Pressable
               style={styles.appleButton}
@@ -291,57 +344,32 @@ export default function SignInScreen() {
             </Pressable>
           )}
 
-          {/* Divider */}
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
-          </View>
+          <Pressable
+            style={styles.googleButton}
+            onPress={handleGoogleSignIn}
+            disabled={loading}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24">
+              <Path
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
+                fill="#4285F4"
+              />
+              <Path
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                fill="#34A853"
+              />
+              <Path
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                fill="#FBBC05"
+              />
+              <Path
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                fill="#EA4335"
+              />
+            </Svg>
+            <Text style={styles.googleButtonText}>Sign in with Google</Text>
+          </Pressable>
 
-          {/* Email form */}
-          <View style={styles.emailForm}>
-            <TextInput
-              style={styles.input}
-              placeholder="Email"
-              placeholderTextColor={colors.ink3}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoComplete="email"
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Password"
-              placeholderTextColor={colors.ink3}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete="password"
-            />
-            <Pressable
-              style={styles.forgotLink}
-              onPress={() => {
-                setResetEmail(email);
-                setResetStep("email");
-              }}
-            >
-              <Text style={styles.forgotText}>Forgot your password?</Text>
-            </Pressable>
-            <Pressable
-              style={styles.emailButton}
-              onPress={handleEmailSignIn}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.emailButtonText}>SIGN IN</Text>
-              )}
-            </Pressable>
-          </View>
-
-          </View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -374,34 +402,31 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 28,
   },
-  centeredContent: {
-    flex: 1,
-    justifyContent: "center",
-  },
-  brandSection: {
+  titleSection: {
     alignItems: "center",
-    marginBottom: 40,
+    paddingTop: 100,
+    marginBottom: 32,
   },
   logo: {
-    width: 80,
-    height: 80,
+    width: 64,
+    height: 64,
     marginBottom: 12,
   },
-  brandName: {
+  title: {
     fontFamily: fonts.displayBold,
-    fontSize: 42,
+    fontSize: 36,
     color: colors.ink,
     letterSpacing: -1,
+    marginBottom: 8,
   },
-  tagline: {
+  subtitle: {
     fontFamily: fonts.body,
     fontSize: 16,
     color: colors.ink3,
-    marginTop: 6,
     textAlign: "center",
   },
-  authSection: {
-    gap: 14,
+  formSection: {
+    gap: 12,
   },
   appleButton: {
     flexDirection: "row",
@@ -422,10 +447,32 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: "#FFFFFF",
   },
+  googleButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    height: 56,
+    borderRadius: 16,
+    gap: 10,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  googleButtonText: {
+    fontFamily: fonts.display700,
+    fontSize: 17,
+    color: colors.ink,
+  },
   divider: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+    marginTop: 2,
   },
   dividerLine: {
     flex: 1,
@@ -436,9 +483,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 13,
     color: colors.ink3,
-  },
-  emailForm: {
-    gap: 12,
   },
   input: {
     height: 56,
@@ -451,25 +495,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-  emailButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: colors.apex,
-    shadowColor: "rgba(240,78,0,1)",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  emailButtonText: {
-    fontFamily: fonts.display,
-    fontSize: 16,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-    color: "#FFFFFF",
-  },
   forgotLink: {
     alignSelf: "flex-end",
   },
@@ -477,5 +502,25 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
     color: colors.apex,
+  },
+  signInButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: colors.apex,
+    marginTop: 4,
+    shadowColor: "rgba(240,78,0,1)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  signInButtonText: {
+    fontFamily: fonts.display,
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+    color: "#FFFFFF",
   },
 });

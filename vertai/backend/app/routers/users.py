@@ -19,55 +19,62 @@ def onboard_user(
     user_id: str = Depends(get_current_user),
 ):
     """Create user profile + AI-generated program. user_id comes from JWT."""
-    # Check if user already exists (re-onboarding shouldn't duplicate)
-    existing = repo.get_user(user_id)
-    if existing:
-        # Return existing program
-        program = repo.get_active_program(user_id)
-        if program:
-            return OnboardingResponse(user_id=user_id, program_id=program["id"])
-        # User exists but no program — fall through to generate one
-
-    user_data = {
-        "email": "",
-        "name": req.name,
-        "gender": req.gender,
-        "height_inches": req.height_inches,
-        "weight_lbs": req.weight_lbs,
-        "age": req.age,
-        "experience_level": req.experience_level,
-        "injury_notes": req.injury_notes or "",
-        "vertical_goal_inches": req.vertical_goal_inches,
-        "current_vertical_inches": req.current_vertical_inches,
-        "training_days_per_week": req.training_days_per_week,
-        "sport": req.sport,
-    }
-
-    if not existing:
-        repo.create_user(user_id, user_data)
+    import traceback
 
     try:
+        # Check if user already exists (re-onboarding shouldn't duplicate)
+        existing = repo.get_user(user_id)
+        if existing:
+            # Return existing program
+            program = repo.get_active_program(user_id)
+            if program:
+                return OnboardingResponse(user_id=user_id, program_id=program["id"])
+            # User exists but no program — fall through to generate one
+
+        user_data = {
+            "email": "",
+            "name": req.name,
+            "gender": req.gender,
+            "height_inches": req.height_inches,
+            "weight_lbs": req.weight_lbs,
+            "age": req.age,
+            "experience_level": req.experience_level,
+            "injury_notes": req.injury_notes or "",
+            "vertical_goal_inches": req.vertical_goal_inches,
+            "current_vertical_inches": req.current_vertical_inches,
+            "training_days_per_week": req.training_days_per_week,
+            "sport": req.sport,
+        }
+
+        if not existing:
+            repo.create_user(user_id, user_data)
+
         program_data = generate_program(req.model_dump())
-    except ProgramGenError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
 
-    program_id = str(uuid.uuid4())
-    program = {
-        "id": program_id,
-        "user_id": user_id,
-        "name": program_data.get("program_name", "Vertical Jump Program"),
-        "total_weeks": 8,
-        "current_week": 1,
-        "exercises_json": {"weeks": program_data.get("weeks", {})},
-        "reasoning": program_data.get("reasoning"),
-        "created_by": "ai",
-        "active": True,
-    }
-    repo.create_program(program)
+        program_id = str(uuid.uuid4())
+        program = {
+            "id": program_id,
+            "user_id": user_id,
+            "name": program_data.get("program_name", "Vertical Jump Program"),
+            "total_weeks": 8,
+            "current_week": 1,
+            "exercises_json": {"weeks": program_data.get("weeks", {})},
+            "reasoning": program_data.get("reasoning"),
+            "created_by": "ai",
+            "active": True,
+        }
+        repo.create_program(program)
 
-    background_tasks.add_task(generate_nudge, user_id)
+        background_tasks.add_task(generate_nudge, user_id)
 
-    return OnboardingResponse(user_id=user_id, program_id=program_id)
+        return OnboardingResponse(user_id=user_id, program_id=program_id)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        tb = traceback.format_exc()
+        print(f"ONBOARD ERROR for user {user_id}: {tb}")
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
 
 
 @router.get("/me/check")
