@@ -25,6 +25,7 @@ import {
   saveProgramId,
   saveProgramData,
 } from "../../services/storage";
+import { useAuth } from "../../contexts/AuthContext";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, {
   Circle,
@@ -738,6 +739,7 @@ function ProgramReadyScreen({
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { session } = useAuth();
   const [step, setStep] = useState(0);
   const [welcomePage, setWelcomePage] = useState(0);
 
@@ -845,6 +847,12 @@ export default function OnboardingScreen() {
   }
 
   async function handleSubmit() {
+    // If not signed in, send to sign-up first — they'll come back here after
+    if (!session) {
+      router.push("/(auth)/sign-up");
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setGenStepIdx(0);
@@ -856,7 +864,7 @@ export default function OnboardingScreen() {
       await saveProgramId(program_id);
       // Pre-cache the full program so Train screen loads instantly
       try {
-        const program = await fetchProgram(user_id);
+        const program = await fetchProgram();
         await saveProgramData(program);
       } catch {
         // Non-critical — Train screen will fetch on mount as fallback
@@ -982,7 +990,7 @@ export default function OnboardingScreen() {
             >
               <Text style={s.ctaBtnText}>{slide.cta}</Text>
             </TouchableOpacity>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push("/(auth)/sign-in")} style={{ paddingVertical: 12 }}>
               <Text style={s.textLink}>
                 Already have an account?{" "}
                 <Text style={s.textLinkAccent}>Sign In</Text>

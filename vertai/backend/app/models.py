@@ -6,14 +6,18 @@ from datetime import datetime, date
 # --- User ---
 class User(BaseModel):
     id: str
-    email: str
+    email: Optional[str] = ""
     name: str
+    gender: Optional[str] = None
     height_inches: Optional[float] = None
     weight_lbs: Optional[float] = None
     age: Optional[int] = None
     experience_level: Optional[str] = None
     injury_notes: Optional[str] = None
     vertical_goal_inches: Optional[float] = None
+    current_vertical_inches: Optional[float] = None
+    training_days_per_week: Optional[int] = 4
+    sport: Optional[str] = None
     created_at: Optional[datetime] = None
 
 
@@ -106,7 +110,6 @@ class Program(BaseModel):
 
 # --- Workout Log ---
 class WorkoutLogIn(BaseModel):
-    user_id: str
     program_id: Optional[str] = None
     date: date
     exercises_completed: list[dict]
@@ -178,13 +181,6 @@ class OnboardingResponse(BaseModel):
     program_id: str
 
 
-class RestoreRequest(BaseModel):
-    user_id: str
-    profile: OnboardingRequest
-    program: dict
-    workout_logs: Optional[list[dict]] = None
-
-
 # --- Upload response ---
 class UploadResponse(BaseModel):
     session_id: str
@@ -198,7 +194,6 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    user_id: str
     message: str
     history: list[ChatMessage] = []
 

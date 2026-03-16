@@ -5,8 +5,7 @@ import logging
 import anthropic
 
 from app.config import ANTHROPIC_API_KEY
-from app.mock_data import DEMO_USER_ID, USER as DEMO_USER, PROGRAM as DEMO_PROGRAM
-from app import store
+from app import repository as repo
 
 logger = logging.getLogger(__name__)
 
@@ -51,21 +50,11 @@ SYSTEM_PROMPT = """You are VertAI Coach, an expert personal trainer and vertical
 def _build_context(user_id: str) -> str:
     """Assemble all available user data into a text block for the system prompt."""
 
-    # Resolve user
-    if user_id in store.USERS:
-        user = store.USERS[user_id]
-    elif user_id == DEMO_USER_ID:
-        user = DEMO_USER
-    else:
+    user = repo.get_user(user_id)
+    if not user:
         return "No athlete data available."
 
-    # Resolve program
-    if user_id in store.PROGRAMS:
-        program = store.PROGRAMS[user_id]
-    elif user_id == DEMO_USER_ID:
-        program = DEMO_PROGRAM
-    else:
-        program = None
+    program = repo.get_active_program(user_id)
 
     lines = [
         "## Athlete Profile",
@@ -103,7 +92,6 @@ def _build_context(user_id: str) -> str:
             if exercises:
                 lines.append(f"  {day_name}: {', '.join(exercises)}")
 
-        # Include reasoning if available
         reasoning = program.get("reasoning")
         if reasoning and isinstance(reasoning, dict):
             overview = reasoning.get("overview", "")
@@ -114,10 +102,10 @@ def _build_context(user_id: str) -> str:
     lines.append("")
 
     # Workout logs
-    user_logs = store.WORKOUT_LOGS.get(user_id, [])
+    user_logs = repo.get_workout_logs(user_id, limit=5)
     lines.append("## Recent Workouts")
     if user_logs:
-        for log in sorted(user_logs, key=lambda l: str(l.get("date", "")), reverse=True)[:5]:
+        for log in user_logs:
             ex_count = len(log.get("exercises_completed", []))
             total_sets = sum(e.get("sets_done", 0) for e in log.get("exercises_completed", []))
             duration = log.get("duration_min", 0)
@@ -131,19 +119,7 @@ def _build_context(user_id: str) -> str:
 # ---------- Main entry point ----------
 
 def generate_chat_reply(user_id: str, message: str, history: list[dict]) -> str:
-    """Generate a conversational reply from the AI coach.
-
-    Args:
-        user_id: The athlete's user ID.
-        message: The new user message.
-        history: Recent conversation history (list of {role, content} dicts).
-
-    Returns:
-        The assistant's reply text.
-
-    Raises:
-        ChatError on failure.
-    """
+    """Generate a conversational reply from the AI coach."""
     if not ANTHROPIC_API_KEY:
         raise ChatError("ANTHROPIC_API_KEY not configured")
 
@@ -152,7 +128,6 @@ def generate_chat_reply(user_id: str, message: str, history: list[dict]) -> str:
     context = _build_context(user_id)
     system_prompt = SYSTEM_PROMPT.format(context=context)
 
-    # Build messages: recent history + new user message
     messages = []
     for msg in history[-10:]:
         messages.append({"role": msg["role"], "content": msg["content"]})
@@ -176,11 +151,7 @@ def generate_chat_reply(user_id: str, message: str, history: list[dict]) -> str:
 # ---------- Nudge generation ----------
 
 def generate_nudge(user_id: str) -> str:
-    """Generate a short motivational nudge and cache it in store.NUDGES.
-
-    Called as a background task after workout logging so it doesn't block.
-    Falls back to a generic message on failure.
-    """
+    """Generate a short motivational nudge and cache it in DB."""
     if not ANTHROPIC_API_KEY:
         return ""
 
@@ -208,6 +179,6 @@ def generate_nudge(user_id: str) -> str:
         nudge = ""
 
     if nudge:
-        store.NUDGES[user_id] = nudge
+        repo.upsert_nudge(user_id, nudge)
 
     return nudge

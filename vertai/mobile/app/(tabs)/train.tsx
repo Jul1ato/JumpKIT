@@ -4,9 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { fetchProgram, restoreUser } from '@/services/api';
+import { fetchProgram } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
-import { getUserId, getProgramData, saveProgramData, getProfile, getWorkoutLogs } from '@/services/storage';
+import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 function formatSets(ex: ProgramExercise): string {
@@ -206,11 +206,26 @@ export default function TrainScreen() {
   const [calOpen, setCalOpen] = useState(false);
   const [program, setProgram] = useState<Program | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedWeek, setSelectedWeek] = useState(1);
-  const [selectedDay, setSelectedDay] = useState('1');
+  const [selectedWeek, setSelectedWeekRaw] = useState(1);
+  const [selectedDay, setSelectedDayRaw] = useState('1');
   const [completedLogs, setCompletedLogs] = useState<Map<string, { duration_min: number; exercise_count: number }>>(new Map());
 
+  const setSelectedWeek = useCallback((week: number) => {
+    setSelectedWeekRaw(week);
+    saveSelectedWeek(week);
+  }, []);
+
+  const setSelectedDay = useCallback((day: string) => {
+    setSelectedDayRaw(day);
+    saveSelectedDay(day);
+  }, []);
+
   useEffect(() => {
+    (async () => {
+      const [savedWeek, savedDay] = await Promise.all([getSelectedWeek(), getSelectedDay()]);
+      if (savedWeek != null) setSelectedWeekRaw(savedWeek);
+      if (savedDay != null) setSelectedDayRaw(savedDay);
+    })();
     loadProgram();
   }, []);
 
@@ -238,42 +253,24 @@ export default function TrainScreen() {
 
   async function loadProgram() {
     try {
+      const savedWeek = await getSelectedWeek();
+
       // Try cached program first
       const cached = await getProgramData();
       if (cached) {
         setProgram(cached);
-        setSelectedWeek(cached.current_week ?? 1);
+        if (savedWeek == null) setSelectedWeekRaw(cached.current_week ?? 1);
         setLoading(false);
       }
 
       // Then try to fetch fresh from backend
-      const userId = await getUserId();
-      if (userId) {
-        try {
-          const fresh = await fetchProgram(userId);
-          setProgram(fresh);
-          setSelectedWeek(fresh.current_week ?? 1);
-          await saveProgramData(fresh);
-        } catch (err: any) {
-          // If 404, backend lost the user (in-memory store reset) — restore from cache
-          const isNotFound = err?.message?.includes('404');
-          if (isNotFound && cached) {
-            try {
-              const profile = await getProfile();
-              if (profile) {
-                await restoreUser(userId, profile, cached);
-                // After restore, fetch fresh to confirm
-                const fresh = await fetchProgram(userId);
-                setProgram(fresh);
-                setSelectedWeek(fresh.current_week ?? 1);
-                await saveProgramData(fresh);
-              }
-            } catch {
-              // Restore failed — keep using cached data
-            }
-          }
-          // Otherwise backend is down — cached data is already set above
-        }
+      try {
+        const fresh = await fetchProgram();
+        setProgram(fresh);
+        if (savedWeek == null) setSelectedWeekRaw(fresh.current_week ?? 1);
+        await saveProgramData(fresh);
+      } catch {
+        // Backend down — cached data is already set above
       }
     } catch {
       // Silently fail — loading state will show

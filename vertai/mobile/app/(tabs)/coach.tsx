@@ -4,7 +4,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
-import { getUserId } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
@@ -146,16 +145,8 @@ export default function CoachScreen() {
       setLoading(true);
       setLoadingMsg('Uploading video...');
 
-      // Get real user ID
-      const userId = await getUserId();
-      if (!userId) {
-        Alert.alert('Not signed in', 'Please complete onboarding first.');
-        setLoading(false);
-        return;
-      }
-
       // Upload
-      const { session_id } = await uploadVideo(videoUri, userId);
+      const { session_id } = await uploadVideo(videoUri);
       setLoadingMsg('Analyzing jump mechanics...');
 
       // Poll until complete

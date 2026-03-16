@@ -1,26 +1,34 @@
 import uuid
 from datetime import datetime, timedelta, date
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
-from app.mock_data import (
-    USER, DEMO_USER_ID, SESSIONS, MEASUREMENTS, COACHING,
-    PROGRAM, WORKOUT_LOGS, MILESTONES,
-)
-from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse, RestoreRequest
+from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
-from app import store
+from app.auth import get_current_user
+from app import repository as repo
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/onboard", response_model=OnboardingResponse)
-def onboard_user(req: OnboardingRequest, background_tasks: BackgroundTasks):
-    user_id = str(uuid.uuid4())
+def onboard_user(
+    req: OnboardingRequest,
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user),
+):
+    """Create user profile + AI-generated program. user_id comes from JWT."""
+    # Check if user already exists (re-onboarding shouldn't duplicate)
+    existing = repo.get_user(user_id)
+    if existing:
+        # Return existing program
+        program = repo.get_active_program(user_id)
+        if program:
+            return OnboardingResponse(user_id=user_id, program_id=program["id"])
+        # User exists but no program — fall through to generate one
 
-    user = {
-        "id": user_id,
+    user_data = {
         "email": "",
         "name": req.name,
         "gender": req.gender,
@@ -32,8 +40,11 @@ def onboard_user(req: OnboardingRequest, background_tasks: BackgroundTasks):
         "vertical_goal_inches": req.vertical_goal_inches,
         "current_vertical_inches": req.current_vertical_inches,
         "training_days_per_week": req.training_days_per_week,
-        "created_at": datetime.now().isoformat(),
+        "sport": req.sport,
     }
+
+    if not existing:
+        repo.create_user(user_id, user_data)
 
     try:
         program_data = generate_program(req.model_dump())
@@ -52,117 +63,64 @@ def onboard_user(req: OnboardingRequest, background_tasks: BackgroundTasks):
         "created_by": "ai",
         "active": True,
     }
+    repo.create_program(program)
 
-    store.USERS[user_id] = user
-    store.PROGRAMS[user_id] = program
-
-    # Generate a welcome nudge in the background
     background_tasks.add_task(generate_nudge, user_id)
 
     return OnboardingResponse(user_id=user_id, program_id=program_id)
 
 
-@router.post("/restore")
-def restore_user(req: RestoreRequest):
-    """Re-register a user + program from cached mobile data. No LLM call."""
-    user_id = req.user_id
-
-    user = {
-        "id": user_id,
-        "email": "",
-        "name": req.profile.name,
-        "gender": req.profile.gender,
-        "height_inches": req.profile.height_inches,
-        "weight_lbs": req.profile.weight_lbs,
-        "age": req.profile.age,
-        "experience_level": req.profile.experience_level,
-        "injury_notes": req.profile.injury_notes or "",
-        "vertical_goal_inches": req.profile.vertical_goal_inches,
-        "current_vertical_inches": req.profile.current_vertical_inches,
-        "training_days_per_week": req.profile.training_days_per_week,
-        "created_at": datetime.now().isoformat(),
-    }
-
-    # Fix rest days in restored programs that were generated before the fix
-    program = req.program
-    training_days = req.profile.training_days_per_week
-    exercises = program.get("exercises_json", {})
-    if exercises.get("weeks"):
-        exercises = _ensure_rest_days(exercises, training_days)
-        program["exercises_json"] = exercises
-
-    store.USERS[user_id] = user
-    store.PROGRAMS[user_id] = program
-    if req.workout_logs:
-        store.WORKOUT_LOGS[user_id] = req.workout_logs
-
-    return {"status": "restored"}
+@router.get("/me/check")
+def check_user_exists(user_id: str = Depends(get_current_user)):
+    """Check if the authenticated user has completed onboarding (has a user row)."""
+    user = repo.get_user(user_id)
+    if user:
+        program = repo.get_active_program(user_id)
+        return {
+            "exists": True,
+            "user_id": user_id,
+            "program_id": program["id"] if program else None,
+        }
+    return {"exists": False, "user_id": user_id, "program_id": None}
 
 
-def _get_user(user_id: str) -> dict:
-    """Look up user from store, falling back to demo data."""
-    if user_id in store.USERS:
-        return store.USERS[user_id]
-    if user_id == DEMO_USER_ID:
-        return USER
-    raise HTTPException(status_code=404, detail="User not found")
+@router.get("/me/dashboard", response_model=DashboardData)
+def get_dashboard(user_id: str = Depends(get_current_user)):
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
 
+    program = repo.get_active_program(user_id) or {}
+    user_logs = repo.get_workout_logs(user_id)
 
-def _get_program(user_id: str) -> dict:
-    """Look up program from store, falling back to demo data."""
-    if user_id in store.PROGRAMS:
-        return store.PROGRAMS[user_id]
-    if user_id == DEMO_USER_ID:
-        return PROGRAM
-    return {}
+    form_grade = "—"
+    form_score = 0.0
+    current_vertical = user.get("current_vertical_inches") or 0.0
 
-
-@router.get("/{user_id}/dashboard", response_model=DashboardData)
-def get_dashboard(user_id: str):
-    user = _get_user(user_id)
-    program = _get_program(user_id)
-
-    # For new users, use defaults; for demo user, use mock coaching
-    if user_id == DEMO_USER_ID:
-        latest_coaching = COACHING["aaaa1111-0000-0000-0000-000000000003"]
-        form_grade = latest_coaching["form_grade"]
-        form_score = latest_coaching["form_score"]
-        nudge_text = latest_coaching["nudge_text"]
-        current_vertical = 34.0
-        streak_days = 12
+    # Calculate streak from workout logs
+    if user_logs:
+        workout_dates = sorted(
+            {date.fromisoformat(str(log["date"])) for log in user_logs},
+            reverse=True,
+        )
+        streak_days = 1
+        for i in range(1, len(workout_dates)):
+            if (workout_dates[i - 1] - workout_dates[i]).days == 1:
+                streak_days += 1
+            else:
+                break
     else:
-        form_grade = "—"
-        form_score = 0.0
-        current_vertical = user.get("current_vertical_inches") or 0.0
+        streak_days = 0
 
-        # Calculate streak from real workout logs
-        user_logs = store.WORKOUT_LOGS.get(user_id, [])
-        if user_logs:
-            workout_dates = sorted(
-                {date.fromisoformat(str(log["date"])) for log in user_logs},
-                reverse=True,
-            )
-            streak_days = 1
-            for i in range(1, len(workout_dates)):
-                if (workout_dates[i - 1] - workout_dates[i]).days == 1:
-                    streak_days += 1
-                else:
-                    break
-        else:
-            streak_days = 0
-
-        # Use cached nudge if available, otherwise generate one live
-        nudge_text = store.NUDGES.get(user_id)
-        if not nudge_text:
-            nudge_text = generate_nudge(user_id)
+    nudge_text = repo.get_nudge(user_id)
+    if not nudge_text:
+        nudge_text = generate_nudge(user_id)
 
     today = date.today()
     weekday = today.weekday()
     week_calendar = []
     day_labels = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
-    # Collect dates the user actually worked out this week
-    user_logs = store.WORKOUT_LOGS.get(user_id, [])
     workout_date_set = {date.fromisoformat(str(log["date"])) for log in user_logs}
 
     for i in range(7):
@@ -181,41 +139,33 @@ def get_dashboard(user_id: str):
             "status": status,
         })
 
-    # Build recent activity from real workout logs
+    # Build recent activity from workout logs
     recent_activity = []
-    if user_id == DEMO_USER_ID:
-        recent_activity = [
-            {"type": "workout", "title": "Power Day completed", "subtitle": "65 min · High intensity", "time": "2 days ago"},
-            {"type": "analysis", "title": "Jump Analysis: A-", "subtitle": "34\" vertical · 2.4x force", "time": "Yesterday"},
-            {"type": "milestone", "title": "New PR: 34 inches", "subtitle": "Up 2\" from starting measurement", "time": "Yesterday"},
-        ]
-    elif user_logs:
-        for log in sorted(user_logs, key=lambda l: l.get("logged_at", ""), reverse=True)[:5]:
-            total_sets = sum(e.get("sets_done", 0) for e in log.get("exercises_completed", []))
-            duration = log.get("duration_min") or 0
-            subtitle_parts = []
-            if duration:
-                subtitle_parts.append(f"{duration} min")
-            subtitle_parts.append(f"{total_sets} sets")
+    for log in sorted(user_logs, key=lambda l: l.get("logged_at", l.get("date", "")), reverse=True)[:5]:
+        total_sets = sum(e.get("sets_done", 0) for e in log.get("exercises_completed", []))
+        duration = log.get("duration_min") or 0
+        subtitle_parts = []
+        if duration:
+            subtitle_parts.append(f"{duration} min")
+        subtitle_parts.append(f"{total_sets} sets")
 
-            # Friendly relative time
-            log_date = date.fromisoformat(str(log["date"]))
-            days_ago = (today - log_date).days
-            if days_ago == 0:
-                time_str = "Today"
-            elif days_ago == 1:
-                time_str = "Yesterday"
-            else:
-                time_str = f"{days_ago} days ago"
+        log_date = date.fromisoformat(str(log["date"]))
+        days_ago = (today - log_date).days
+        if days_ago == 0:
+            time_str = "Today"
+        elif days_ago == 1:
+            time_str = "Yesterday"
+        else:
+            time_str = f"{days_ago} days ago"
 
-            recent_activity.append({
-                "type": "workout",
-                "title": "Workout completed",
-                "subtitle": " · ".join(subtitle_parts),
-                "time": time_str,
-            })
+        recent_activity.append({
+            "type": "workout",
+            "title": "Workout completed",
+            "subtitle": " · ".join(subtitle_parts),
+            "time": time_str,
+        })
 
-    # Ring data: workouts completed this week vs planned
+    # Ring data
     monday = today - timedelta(days=weekday)
     sunday = monday + timedelta(days=6)
     workouts_done_this_week = sum(
@@ -224,7 +174,6 @@ def get_dashboard(user_id: str):
     )
     workouts_planned_this_week = user.get("training_days_per_week", 4)
 
-    # Today's set progress for inner ring
     today_logs = [log for log in user_logs if date.fromisoformat(str(log["date"])) == today]
     sets_done_today = 0
     sets_total_today = 0
@@ -243,7 +192,7 @@ def get_dashboard(user_id: str):
         program_name=program.get("name", "No program"),
         program_week=program.get("current_week", 1),
         program_day="Day 1",
-        nudge_text=nudge_text,
+        nudge_text=nudge_text or "",
         workouts_done_this_week=workouts_done_this_week,
         workouts_planned_this_week=workouts_planned_this_week,
         sets_done_today=sets_done_today,
@@ -253,42 +202,51 @@ def get_dashboard(user_id: str):
     )
 
 
-@router.get("/{user_id}/progress", response_model=ProgressData)
-def get_progress(user_id: str):
-    _get_user(user_id)  # validates user exists
+@router.get("/me/progress", response_model=ProgressData)
+def get_progress(user_id: str = Depends(get_current_user)):
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
 
-    if user_id == DEMO_USER_ID:
-        jump_history = [
-            {"week": 1, "vertical_inches": 32.0, "form_grade": "B-", "date": (datetime.now() - timedelta(days=14)).isoformat()},
-            {"week": 2, "vertical_inches": 33.0, "form_grade": "B", "date": (datetime.now() - timedelta(days=7)).isoformat()},
-            {"week": 3, "vertical_inches": 34.0, "form_grade": "A-", "date": (datetime.now() - timedelta(days=1)).isoformat()},
-        ]
-        return ProgressData(
-            personal_best=34.0,
-            starting_measurement=32.0,
-            total_gain=2.0,
-            jump_history=jump_history,
-            milestones=MILESTONES,
-        )
+    milestones = repo.get_milestones(user_id)
 
-    # New user — no data yet
+    # Build jump history from sessions
+    sessions = repo.get_user_sessions(user_id, status="complete")
+    jump_history = []
+    for session in sessions:
+        measurement = repo.get_measurement(session["id"])
+        coaching = repo.get_coaching(session["id"])
+        if measurement:
+            jump_history.append({
+                "vertical_inches": measurement.get("vertical_inches", 0),
+                "form_grade": coaching.get("form_grade", "—") if coaching else "—",
+                "date": session.get("recorded_at"),
+            })
+
+    personal_best = max((j["vertical_inches"] for j in jump_history), default=0.0)
+    starting = min((j["vertical_inches"] for j in jump_history), default=0.0)
+    total_gain = personal_best - starting if jump_history else 0.0
+
     return ProgressData(
-        personal_best=0.0,
-        starting_measurement=0.0,
-        total_gain=0.0,
-        jump_history=[],
-        milestones=[],
+        personal_best=personal_best,
+        starting_measurement=starting,
+        total_gain=total_gain,
+        jump_history=jump_history,
+        milestones=milestones,
     )
 
 
-@router.get("/{user_id}/program")
-def get_program(user_id: str):
-    user = _get_user(user_id)
-    program = _get_program(user_id)
+@router.get("/me/program")
+def get_program(user_id: str = Depends(get_current_user)):
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    program = repo.get_active_program(user_id)
     if not program:
         raise HTTPException(status_code=404, detail="No program found")
 
-    # Retroactively fix programs missing rest days
+    # Fix programs missing rest days
     training_days = user.get("training_days_per_week", 4)
     exercises = program.get("exercises_json", {})
     if exercises.get("weeks"):

@@ -1,13 +1,32 @@
 /**
  * VertAI API client — talks to the FastAPI backend.
  *
- * In development, the backend runs on your machine's LAN IP so Expo Go
- * on a physical device can reach it.  Update API_BASE as needed.
+ * All requests include the Supabase JWT for authentication.
+ * User identity comes from the JWT — no user_id in URLs or payloads.
  */
+
+import { supabase } from "./supabase";
 
 // Change this to your machine's LAN IP when testing on a physical device.
 // For simulators: "http://localhost:8000" usually works.
 const API_BASE = "http://localhost:8000";
+
+// ---------- Auth helper ----------
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function authHeadersMultipart(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 // ---------- Types matching backend models ----------
 
@@ -181,13 +200,28 @@ export interface ChatResponse {
 
 // ---------- API calls ----------
 
+/** Check if the authenticated user has completed onboarding (has a user row in DB). */
+export async function checkUserExists(): Promise<{
+  exists: boolean;
+  user_id: string;
+  program_id: string | null;
+}> {
+  const res = await fetch(`${API_BASE}/users/me/check`, {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(`Check user failed (${res.status})`);
+  }
+  return res.json();
+}
+
 /** Onboard a new user — creates profile + generates 8-week program. */
 export async function onboardUser(
   payload: import("./types").AthleteProfile,
 ): Promise<{ user_id: string; program_id: string }> {
   const res = await fetch(`${API_BASE}/users/onboard`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await authHeaders(),
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -197,42 +231,21 @@ export async function onboardUser(
   return res.json();
 }
 
-/** Restore a user + program to the backend without calling LLM. */
-export async function restoreUser(
-  userId: string,
-  profile: import("./types").AthleteProfile,
-  program: Program,
-  workoutLogs?: Record<string, unknown>[],
-): Promise<{ status: string }> {
-  const res = await fetch(`${API_BASE}/users/restore`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId, profile, program, workout_logs: workoutLogs }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Restore failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
-
 /** Upload a jump video. Returns session_id + status. */
 export async function uploadVideo(
   videoUri: string,
-  userId: string,
 ): Promise<{ session_id: string; status: string }> {
   const formData = new FormData();
 
-  // React Native FormData accepts this shape for file uploads
   formData.append("file", {
     uri: videoUri,
     name: "jump.mp4",
     type: "video/mp4",
   } as any);
-  formData.append("user_id", userId);
 
   const res = await fetch(`${API_BASE}/sessions/upload`, {
     method: "POST",
+    headers: await authHeadersMultipart(),
     body: formData,
   });
 
@@ -246,7 +259,9 @@ export async function uploadVideo(
 
 /** Fetch a session by ID (includes measurements + coaching when ready). */
 export async function getSession(sessionId: string): Promise<JumpSession> {
-  const res = await fetch(`${API_BASE}/sessions/${sessionId}`);
+  const res = await fetch(`${API_BASE}/sessions/${sessionId}`, {
+    headers: await authHeaders(),
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch session (${res.status})`);
   }
@@ -273,26 +288,32 @@ export async function pollSession(
 }
 
 /** Fetch the user's generated training program. */
-export async function fetchProgram(userId: string): Promise<Program> {
-  const res = await fetch(`${API_BASE}/users/${userId}/program`);
+export async function fetchProgram(): Promise<Program> {
+  const res = await fetch(`${API_BASE}/users/me/program`, {
+    headers: await authHeaders(),
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch program (${res.status})`);
   }
   return res.json();
 }
 
-/** Fetch assembled dashboard data for a user. */
-export async function fetchDashboard(userId: string): Promise<DashboardData> {
-  const res = await fetch(`${API_BASE}/users/${userId}/dashboard`);
+/** Fetch assembled dashboard data for the authenticated user. */
+export async function fetchDashboard(): Promise<DashboardData> {
+  const res = await fetch(`${API_BASE}/users/me/dashboard`, {
+    headers: await authHeaders(),
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch dashboard (${res.status})`);
   }
   return res.json();
 }
 
-/** Fetch progress stats for a user. */
-export async function fetchProgress(userId: string): Promise<ProgressData> {
-  const res = await fetch(`${API_BASE}/users/${userId}/progress`);
+/** Fetch progress stats for the authenticated user. */
+export async function fetchProgress(): Promise<ProgressData> {
+  const res = await fetch(`${API_BASE}/users/me/progress`, {
+    headers: await authHeaders(),
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch progress (${res.status})`);
   }
@@ -301,7 +322,6 @@ export async function fetchProgress(userId: string): Promise<ProgressData> {
 
 /** Log a completed workout session. */
 export async function logWorkout(payload: {
-  user_id: string;
   program_id?: string;
   date: string;
   exercises_completed: { id: string; name: string; sets_done: number; sets_total: number }[];
@@ -309,7 +329,7 @@ export async function logWorkout(payload: {
 }): Promise<{ id: string; status: string }> {
   const res = await fetch(`${API_BASE}/workouts/log`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await authHeaders(),
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -321,18 +341,45 @@ export async function logWorkout(payload: {
 
 /** Send a message to the AI coach and get a contextual reply. */
 export async function sendChatMessage(
-  userId: string,
   message: string,
   history: ChatMessage[],
 ): Promise<ChatResponse> {
   const res = await fetch(`${API_BASE}/chat/message`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId, message, history }),
+    headers: await authHeaders(),
+    body: JSON.stringify({ message, history }),
   });
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Chat failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Fetch chat history from the server. */
+export async function fetchChatHistory(): Promise<{
+  messages: { role: string; content: string; created_at: string }[];
+}> {
+  const res = await fetch(`${API_BASE}/chat/history`, {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch chat history (${res.status})`);
+  }
+  return res.json();
+}
+
+/** Generate instructions and notes for a swapped exercise. */
+export async function fetchExerciseInfo(
+  exerciseName: string,
+): Promise<{ instructions: string; notes: string }> {
+  const res = await fetch(`${API_BASE}/programs/exercises/info`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({ exercise_name: exerciseName }),
+  });
+  if (!res.ok) {
+    throw new Error(`Exercise info failed (${res.status})`);
   }
   return res.json();
 }

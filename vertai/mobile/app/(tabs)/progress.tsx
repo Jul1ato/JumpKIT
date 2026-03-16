@@ -5,7 +5,7 @@ import Svg, { Rect, Line, Polyline, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
 import type { ProgressData, ProgressMilestone } from '@/services/api';
-import { getUserId, getProfile } from '@/services/storage';
+import { getProfile } from '@/services/storage';
 
 function HeroStat({ personalBest }: { personalBest: number }) {
   return (
@@ -148,12 +148,10 @@ export default function ProgressScreen() {
 
   async function loadProgress() {
     try {
-      const [userId, profile] = await Promise.all([getUserId(), getProfile()]);
+      const profile = await getProfile();
       if (profile?.vertical_goal_inches) setGoal(profile.vertical_goal_inches);
-      if (userId) {
-        const progress = await fetchProgress(userId);
-        setData(progress);
-      }
+      const progress = await fetchProgress();
+      setData(progress);
     } catch {
       // Silently fail
     } finally {

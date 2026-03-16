@@ -4,18 +4,23 @@
 CREATE TYPE session_status AS ENUM ('processing', 'complete', 'failed');
 CREATE TYPE program_creator AS ENUM ('ai', 'coach', 'user');
 CREATE TYPE milestone_type AS ENUM ('pr', 'streak', 'form_grade');
+CREATE TYPE subscription_status AS ENUM ('active', 'expired', 'cancelled', 'trial');
 
--- Users
+-- Users (linked to Supabase Auth)
 CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     email TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
+    gender TEXT,
     height_inches REAL,
     weight_lbs REAL,
     age INTEGER,
     experience_level TEXT CHECK (experience_level IN ('beginner', 'intermediate', 'advanced')),
     injury_notes TEXT,
     vertical_goal_inches REAL,
+    current_vertical_inches REAL,
+    training_days_per_week INTEGER DEFAULT 4,
+    sport TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -67,6 +72,7 @@ CREATE TABLE programs (
     total_weeks INTEGER NOT NULL DEFAULT 8,
     current_week INTEGER NOT NULL DEFAULT 1,
     exercises_json JSONB NOT NULL DEFAULT '{}',
+    reasoning JSONB,
     created_by program_creator DEFAULT 'ai',
     active BOOLEAN DEFAULT true,
     created_at TIMESTAMPTZ DEFAULT now()
@@ -80,7 +86,8 @@ CREATE TABLE workout_logs (
     date DATE NOT NULL DEFAULT CURRENT_DATE,
     exercises_completed JSONB NOT NULL DEFAULT '[]',
     duration_min INTEGER,
-    intensity_tag TEXT CHECK (intensity_tag IN ('low', 'moderate', 'high', 'max'))
+    intensity_tag TEXT CHECK (intensity_tag IN ('low', 'moderate', 'high', 'max')),
+    logged_at TIMESTAMPTZ DEFAULT now()
 );
 
 -- Milestones
@@ -93,8 +100,63 @@ CREATE TABLE milestones (
     achieved_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Chat Messages
+CREATE TABLE chat_messages (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Nudges (cached per user)
+CREATE TABLE nudges (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Subscriptions (future payment support)
+CREATE TABLE subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL CHECK (platform IN ('ios', 'android', 'web')),
+    product_id TEXT NOT NULL,
+    original_transaction_id TEXT UNIQUE,
+    status subscription_status NOT NULL DEFAULT 'trial',
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
 -- Indexes
 CREATE INDEX idx_jump_sessions_user ON jump_sessions(user_id);
 CREATE INDEX idx_programs_user_active ON programs(user_id, active);
 CREATE INDEX idx_workout_logs_user ON workout_logs(user_id);
+CREATE INDEX idx_workout_logs_date ON workout_logs(user_id, date);
 CREATE INDEX idx_milestones_user ON milestones(user_id);
+CREATE INDEX idx_chat_messages_user ON chat_messages(user_id);
+
+-- Row Level Security (enabled but bypassed by service role key from backend)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE jump_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE measurement_sets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE coaching_outputs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE programs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workout_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE milestones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE nudges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+
+-- RLS policies: users can only access their own data
+CREATE POLICY "Users can view own data" ON users FOR SELECT USING (auth.uid() = id);
+CREATE POLICY "Users can update own data" ON users FOR UPDATE USING (auth.uid() = id);
+
+CREATE POLICY "Users can view own sessions" ON jump_sessions FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view own programs" ON programs FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view own workout_logs" ON workout_logs FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view own milestones" ON milestones FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view own chat" ON chat_messages FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view own nudges" ON nudges FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view own subscriptions" ON subscriptions FOR SELECT USING (auth.uid() = user_id);

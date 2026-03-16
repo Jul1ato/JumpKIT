@@ -15,8 +15,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Circle, Polyline, Line, Path } from 'react-native-svg';
 import { colors, fonts, radii } from '@/constants/theme';
 import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api';
-import { logWorkout } from '@/services/api';
-import { getProgramData, saveProgramData, getUserId, getProgramId, saveWorkoutLog } from '@/services/storage';
+import { logWorkout, fetchExerciseInfo } from '@/services/api';
+import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 // ---------- Helpers ----------
@@ -49,6 +49,8 @@ type ExerciseModifications = Record<string, {
   sets?: number;
   reps?: number | string;
   name?: string;
+  instructions?: string;
+  notes?: string;
 }>;
 
 type BlockOrder = Record<string, number[]>;
@@ -123,11 +125,14 @@ function SwapIcon() {
 function getEffectiveExercise(key: string, original: ProgramExercise, modifications: ExerciseModifications): ProgramExercise {
   const mod = modifications[key];
   if (!mod) return original;
+  const nameChanged = mod.name != null && mod.name !== original.name;
   return {
     ...original,
     sets: mod.sets ?? original.sets,
     reps: mod.reps ?? original.reps,
     name: mod.name ?? original.name,
+    // Use fetched instructions/notes for swapped exercises, or clear stale ones
+    ...(nameChanged ? { instructions: mod.instructions, notes: mod.notes } : {}),
   };
 }
 
@@ -487,6 +492,68 @@ function SwapExerciseModal({
   );
 }
 
+// ---------- Add Exercise Modal ----------
+
+function AddExerciseModal({
+  onConfirm,
+  onCancel,
+}: {
+  onConfirm: (name: string, sets: number, reps: number) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [sets, setSets] = useState(3);
+  const [reps, setReps] = useState(10);
+
+  return (
+    <Modal transparent animationType="fade" visible>
+      <View style={s.restOverlay}>
+        <View style={s.swapCard}>
+          <Text style={s.swapLabel}>Add exercise</Text>
+          <TextInput
+            style={s.swapInput}
+            placeholder="Exercise name"
+            placeholderTextColor={colors.ink3}
+            value={name}
+            onChangeText={setName}
+            autoFocus
+          />
+          <View style={{ flexDirection: 'row', gap: 16, marginBottom: 16 }}>
+            <Stepper label="Sets" value={sets} onDecrement={() => setSets(Math.max(1, sets - 1))} onIncrement={() => setSets(sets + 1)} />
+            <Stepper label="Reps" value={reps} onDecrement={() => setReps(Math.max(1, reps - 1))} onIncrement={() => setReps(reps + 1)} />
+          </View>
+          <View style={s.swapBtnRow}>
+            <Pressable style={s.swapCancelBtn} onPress={onCancel}>
+              <Text style={s.swapCancelBtnText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              style={[s.swapConfirmBtn, !name.trim() && { opacity: 0.4 }]}
+              onPress={() => name.trim() && onConfirm(name.trim(), sets, reps)}
+              disabled={!name.trim()}
+            >
+              <Text style={s.swapConfirmBtnText}>Add</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------- Add Exercise Button ----------
+
+function AddExerciseButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable style={s.addExerciseBtn} onPress={onPress}>
+      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2.5} strokeLinecap="round">
+        <Line x1={12} y1={5} x2={12} y2={19} />
+        <Line x1={5} y1={12} x2={19} y2={12} />
+      </Svg>
+      <Text style={s.addExerciseBtnText}>Add Exercise</Text>
+    </Pressable>
+  );
+}
+
 // ---------- Main Screen ----------
 
 export default function SessionScreen() {
@@ -514,12 +581,15 @@ export default function SessionScreen() {
   const [blockOrders, setBlockOrders] = useState<BlockOrder>({});
   const [swapTarget, setSwapTarget] = useState<string | null>(null);
   const [swapTargetName, setSwapTargetName] = useState('');
+  const [addedExercises, setAddedExercises] = useState<Record<string, ProgramExercise[]>>({});
+  const [addTarget, setAddTarget] = useState<string | null>(null); // block key like 'block-0' or 'warmup'
 
   // Snapshot for cancel
   const editSnapshot = useRef<{
     skipped: Set<string>;
     mods: ExerciseModifications;
     orders: BlockOrder;
+    added: Record<string, ProgramExercise[]>;
   } | null>(null);
 
   const startTime = useRef(Date.now());
@@ -583,18 +653,25 @@ export default function SessionScreen() {
       skipped: new Set(skippedExercises),
       mods: { ...modifications },
       orders: { ...blockOrders },
+      added: { ...addedExercises },
     };
     setEditMode(true);
-  }, [skippedExercises, modifications, blockOrders]);
+  }, [skippedExercises, modifications, blockOrders, addedExercises]);
 
   const cancelEdit = useCallback(() => {
+    // If opened directly in edit mode from train screen, go back instead of entering session
+    if (params.editMode === 'true') {
+      router.back();
+      return;
+    }
     if (editSnapshot.current) {
       setSkippedExercises(editSnapshot.current.skipped);
       setModifications(editSnapshot.current.mods);
       setBlockOrders(editSnapshot.current.orders);
+      setAddedExercises(editSnapshot.current.added);
     }
     setEditMode(false);
-  }, []);
+  }, [params.editMode, router]);
 
   const confirmEdit = useCallback(async () => {
     // If opened from train screen in edit mode, persist changes and go back
@@ -608,13 +685,24 @@ export default function SessionScreen() {
           // Apply modifications to warmup
           if (updated.warmup) {
             const warmupOrder = getOrderedIndices('warmup', updated.warmup.length, blockOrders);
-            updated.warmup = warmupOrder
-              .filter(i => !skippedExercises.has(exKey('warmup', 0, i)))
-              .map(i => {
-                const ex = updated.warmup![i];
-                const mod = modifications[exKey('warmup', 0, i)];
-                return mod ? { ...ex, sets: mod.sets ?? ex.sets, reps: mod.reps ?? ex.reps, name: mod.name ?? ex.name } : ex;
-              });
+            updated.warmup = [
+              ...warmupOrder
+                .filter(i => !skippedExercises.has(exKey('warmup', 0, i)))
+                .map(i => {
+                  const ex = updated.warmup![i];
+                  const mod = modifications[exKey('warmup', 0, i)];
+                  if (!mod) return ex;
+                  const nameChanged = mod.name != null && mod.name !== ex.name;
+                  return {
+                    ...ex,
+                    sets: mod.sets ?? ex.sets,
+                    reps: mod.reps ?? ex.reps,
+                    name: mod.name ?? ex.name,
+                    ...(nameChanged ? { instructions: mod.instructions, notes: mod.notes } : {}),
+                  };
+                }),
+              ...(addedExercises['warmup'] ?? []),
+            ];
           }
 
           // Apply modifications to blocks
@@ -622,13 +710,24 @@ export default function SessionScreen() {
             updated.blocks = updated.blocks.map((block, bi) => {
               const blockKey = `block-${bi}`;
               const order = getOrderedIndices(blockKey, block.exercises.length, blockOrders);
-              const exercises = order
-                .filter(i => !skippedExercises.has(exKey('block', bi, i)))
-                .map(i => {
-                  const ex = block.exercises[i];
-                  const mod = modifications[exKey('block', bi, i)];
-                  return mod ? { ...ex, sets: mod.sets ?? ex.sets, reps: mod.reps ?? ex.reps, name: mod.name ?? ex.name } : ex;
-                });
+              const exercises = [
+                ...order
+                  .filter(i => !skippedExercises.has(exKey('block', bi, i)))
+                  .map(i => {
+                    const ex = block.exercises[i];
+                    const mod = modifications[exKey('block', bi, i)];
+                    if (!mod) return ex;
+                    const nameChanged = mod.name != null && mod.name !== ex.name;
+                    return {
+                      ...ex,
+                      sets: mod.sets ?? ex.sets,
+                      reps: mod.reps ?? ex.reps,
+                      name: mod.name ?? ex.name,
+                      ...(nameChanged ? { instructions: mod.instructions, notes: mod.notes } : {}),
+                    };
+                  }),
+                ...(addedExercises[blockKey] ?? []),
+              ];
               return { ...block, exercises };
             });
           }
@@ -660,10 +759,19 @@ export default function SessionScreen() {
           next[key] = Array(next[key].length).fill(false);
         }
       }
+      // Init set trackers for added exercises
+      for (const [, exercises] of Object.entries(addedExercises)) {
+        for (const ex of exercises) {
+          const addedKey = `added-${ex.id}`;
+          if (!next[addedKey]) {
+            next[addedKey] = Array(ex.sets || 1).fill(false);
+          }
+        }
+      }
       return next;
     });
     setEditMode(false);
-  }, [skippedExercises, modifications, params.editMode, dayData, blockOrders, week, day, router]);
+  }, [skippedExercises, modifications, addedExercises, params.editMode, dayData, blockOrders, week, day, router]);
 
   const toggleSkip = useCallback((key: string) => {
     setSkippedExercises(prev => {
@@ -703,13 +811,53 @@ export default function SessionScreen() {
 
   const confirmSwap = useCallback((newName: string) => {
     if (!swapTarget) return;
+    const targetKey = swapTarget;
+    // Set the name immediately, clear old instructions
     setModifications(prev => ({
       ...prev,
-      [swapTarget]: { ...prev[swapTarget], name: newName },
+      [targetKey]: { ...prev[targetKey], name: newName, instructions: undefined, notes: undefined },
     }));
     setSwapTarget(null);
     setSwapTargetName('');
+    // Fetch new instructions in the background
+    fetchExerciseInfo(newName)
+      .then(({ instructions, notes }) => {
+        setModifications(prev => ({
+          ...prev,
+          [targetKey]: { ...prev[targetKey], instructions, notes },
+        }));
+      })
+      .catch(() => {
+        // Silently fail — user just won't see generated instructions
+      });
   }, [swapTarget]);
+
+  const confirmAdd = useCallback((name: string, sets: number, reps: number) => {
+    if (!addTarget) return;
+    const exercise: ProgramExercise = {
+      id: `added-${Date.now()}`,
+      name,
+      sets,
+      reps,
+    };
+    setAddedExercises(prev => ({
+      ...prev,
+      [addTarget]: [...(prev[addTarget] ?? []), exercise],
+    }));
+    setAddTarget(null);
+    // Fetch instructions in background
+    fetchExerciseInfo(name)
+      .then(({ instructions, notes }) => {
+        setAddedExercises(prev => {
+          const list = prev[addTarget!] ?? [];
+          return {
+            ...prev,
+            [addTarget!]: list.map(ex => ex.id === exercise.id ? { ...ex, instructions, notes } : ex),
+          };
+        });
+      })
+      .catch(() => {});
+  }, [addTarget]);
 
   // ---------- Session mode handlers ----------
 
@@ -735,24 +883,37 @@ export default function SessionScreen() {
   const effectiveWarmup = useMemo(() => {
     if (!dayData?.warmup) return [];
     const order = getOrderedIndices('warmup', dayData.warmup.length, blockOrders);
-    return order.map(origIdx => {
+    const original = order.map(origIdx => {
       const key = exKey('warmup', 0, origIdx);
       return { exercise: getEffectiveExercise(key, dayData.warmup[origIdx], modifications), key, origIdx };
     });
-  }, [dayData, modifications, blockOrders]);
+    // Append added exercises
+    const added = (addedExercises['warmup'] ?? []).map((ex, i) => ({
+      exercise: ex,
+      key: `added-warmup-${i}`,
+      origIdx: -1,
+    }));
+    return [...original, ...added];
+  }, [dayData, modifications, blockOrders, addedExercises]);
 
   const effectiveBlocks = useMemo(() => {
     if (!dayData?.blocks) return [];
     return dayData.blocks.map((block, bi) => {
       const blockKey = `block-${bi}`;
       const order = getOrderedIndices(blockKey, block.exercises.length, blockOrders);
-      const exercises = order.map(origIdx => {
+      const original = order.map(origIdx => {
         const key = exKey('block', bi, origIdx);
         return { exercise: getEffectiveExercise(key, block.exercises[origIdx], modifications), key, origIdx };
       });
-      return { ...block, exercises, blockIdx: bi };
+      // Append added exercises
+      const added = (addedExercises[blockKey] ?? []).map((ex, i) => ({
+        exercise: ex,
+        key: `added-${blockKey}-${i}`,
+        origIdx: -1,
+      }));
+      return { ...block, exercises: [...original, ...added], blockIdx: bi };
     });
-  }, [dayData, modifications, blockOrders]);
+  }, [dayData, modifications, blockOrders, addedExercises]);
 
   // Estimated time (recalculates with modifications)
   const estimatedMinutes = useMemo(() => {
@@ -811,7 +972,6 @@ export default function SessionScreen() {
   const handleComplete = async () => {
     setCompleting(true);
     try {
-      const userId = await getUserId();
       const programId = await getProgramId();
       const durationMin = Math.round(elapsedSeconds / 60);
 
@@ -841,23 +1001,18 @@ export default function SessionScreen() {
         }
       }
 
-      if (userId) {
-        const logPayload = {
-          user_id: userId,
-          program_id: programId ?? undefined,
-          week,
-          day,
-          date: new Date().toISOString().split('T')[0],
-          exercises_completed: exercisesCompleted,
-          duration_min: durationMin,
-        };
-        try {
-          await logWorkout(logPayload);
-        } catch {
-          // Backend may be unavailable — will be synced later via restore
-        }
-        await saveWorkoutLog(logPayload);
+      const logPayload = {
+        program_id: programId ?? undefined,
+        date: new Date().toISOString().split('T')[0],
+        exercises_completed: exercisesCompleted,
+        duration_min: durationMin,
+      };
+      try {
+        await logWorkout(logPayload);
+      } catch {
+        // Backend may be unavailable — will be synced later
       }
+      await saveWorkoutLog(logPayload);
     } finally {
       setCompleting(false);
       setShowComplete({
@@ -993,11 +1148,11 @@ export default function SessionScreen() {
                   exercise={exercise}
                   exerciseKey={key}
                   isSkipped={skippedExercises.has(key)}
-                  onToggleSkip={() => toggleSkip(key)}
-                  onAdjustSets={(d) => adjustSets(key, dayData.warmup[origIdx], d)}
-                  onAdjustReps={(d) => adjustReps(key, dayData.warmup[origIdx], d)}
-                  onMoveUp={visualIdx > 0 ? () => moveExercise('warmup', dayData.warmup, visualIdx, 'up') : null}
-                  onMoveDown={visualIdx < effectiveWarmup.length - 1 ? () => moveExercise('warmup', dayData.warmup, visualIdx, 'down') : null}
+                  onToggleSkip={() => origIdx >= 0 ? toggleSkip(key) : undefined}
+                  onAdjustSets={(d) => origIdx >= 0 ? adjustSets(key, dayData.warmup[origIdx], d) : undefined}
+                  onAdjustReps={(d) => origIdx >= 0 ? adjustReps(key, dayData.warmup[origIdx], d) : undefined}
+                  onMoveUp={visualIdx > 0 && origIdx >= 0 ? () => moveExercise('warmup', dayData.warmup, visualIdx, 'up') : null}
+                  onMoveDown={visualIdx < effectiveWarmup.length - 1 && origIdx >= 0 ? () => moveExercise('warmup', dayData.warmup, visualIdx, 'down') : null}
                   onSwap={() => { setSwapTarget(key); setSwapTargetName(exercise.name); }}
                 />
               ) : (
@@ -1015,6 +1170,7 @@ export default function SessionScreen() {
                 />
               )
             )}
+            {editMode && <AddExerciseButton onPress={() => setAddTarget('warmup')} />}
           </>
         )}
 
@@ -1029,11 +1185,11 @@ export default function SessionScreen() {
                   exercise={exercise}
                   exerciseKey={key}
                   isSkipped={skippedExercises.has(key)}
-                  onToggleSkip={() => toggleSkip(key)}
-                  onAdjustSets={(d) => adjustSets(key, dayData.blocks[block.blockIdx].exercises[origIdx], d)}
-                  onAdjustReps={(d) => adjustReps(key, dayData.blocks[block.blockIdx].exercises[origIdx], d)}
-                  onMoveUp={visualIdx > 0 ? () => moveExercise(`block-${block.blockIdx}`, dayData.blocks[block.blockIdx].exercises, visualIdx, 'up') : null}
-                  onMoveDown={visualIdx < block.exercises.length - 1 ? () => moveExercise(`block-${block.blockIdx}`, dayData.blocks[block.blockIdx].exercises, visualIdx, 'down') : null}
+                  onToggleSkip={() => origIdx >= 0 ? toggleSkip(key) : undefined}
+                  onAdjustSets={(d) => origIdx >= 0 ? adjustSets(key, dayData.blocks[block.blockIdx].exercises[origIdx], d) : undefined}
+                  onAdjustReps={(d) => origIdx >= 0 ? adjustReps(key, dayData.blocks[block.blockIdx].exercises[origIdx], d) : undefined}
+                  onMoveUp={visualIdx > 0 && origIdx >= 0 ? () => moveExercise(`block-${block.blockIdx}`, dayData.blocks[block.blockIdx].exercises, visualIdx, 'up') : null}
+                  onMoveDown={visualIdx < block.exercises.length - 1 && origIdx >= 0 ? () => moveExercise(`block-${block.blockIdx}`, dayData.blocks[block.blockIdx].exercises, visualIdx, 'down') : null}
                   onSwap={() => { setSwapTarget(key); setSwapTargetName(exercise.name); }}
                 />
               ) : (
@@ -1051,6 +1207,7 @@ export default function SessionScreen() {
                 />
               )
             )}
+            {editMode && <AddExerciseButton onPress={() => setAddTarget(`block-${block.blockIdx}`)} />}
           </View>
         ))}
       </ScrollView>
@@ -1091,6 +1248,13 @@ export default function SessionScreen() {
           currentName={swapTargetName}
           onConfirm={confirmSwap}
           onCancel={() => { setSwapTarget(null); setSwapTargetName(''); }}
+        />
+      )}
+
+      {addTarget != null && (
+        <AddExerciseModal
+          onConfirm={confirmAdd}
+          onCancel={() => setAddTarget(null)}
         />
       )}
     </SafeAreaView>
@@ -1233,4 +1397,8 @@ const s = StyleSheet.create({
   completeStatDivider: { width: 1, height: 32, backgroundColor: colors.border },
   completeDoneBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 64, alignItems: 'center' },
   completeDoneBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: '#fff' },
+
+  // Add exercise button
+  addExerciseBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, borderStyle: 'dashed', marginBottom: 10 },
+  addExerciseBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.apex },
 });

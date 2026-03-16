@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Line } from 'react-native-svg';
 import { colors, fonts, spacing, radii } from '@/constants/theme';
 import { sendChatMessage, ChatMessage } from '@/services/api';
-import { getUserId } from '@/services/storage';
 import { saveChatHistory, getChatHistory } from '@/services/storage';
 import { CoachIcon } from '@/app/(tabs)/_layout';
 
@@ -37,13 +36,11 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [userId, setUserId] = useState<string | null>(null);
   const flatListRef = useRef<FlatList>(null);
 
-  // Load user ID and chat history on mount
+  // Load chat history on mount
   useEffect(() => {
     if (visible) {
-      getUserId().then(setUserId);
       getChatHistory().then((history) => {
         setMessages(history as ChatMessage[]);
       });
@@ -52,7 +49,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
 
   const handleSend = useCallback(async (text?: string) => {
     const messageText = text || inputText.trim();
-    if (!messageText || !userId || isLoading) return;
+    if (!messageText || isLoading) return;
 
     setInputText('');
     Keyboard.dismiss();
@@ -65,7 +62,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
     try {
       // Send last 10 messages as context
       const history = updatedMessages.slice(-10);
-      const response = await sendChatMessage(userId, messageText, history.slice(0, -1));
+      const response = await sendChatMessage(messageText, history.slice(0, -1));
 
       const assistantMessage: ChatMessage = { role: 'assistant', content: response.reply };
       const finalMessages = [...updatedMessages, assistantMessage];
@@ -81,7 +78,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [inputText, userId, isLoading, messages]);
+  }, [inputText, isLoading, messages]);
 
   const renderMessage = ({ item }: { item: ChatMessage }) => {
     const isUser = item.role === 'user';

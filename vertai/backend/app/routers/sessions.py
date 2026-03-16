@@ -1,14 +1,14 @@
 import os
 import logging
 import uuid
-from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile
-from app.mock_data import SESSIONS, MEASUREMENTS, COACHING, USER, PROGRAM
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
 from app.models import UploadResponse
 from app.config import UPLOAD_DIR
 from app.cv.pipeline import run_pipeline
 from app.coaching import generate_coaching, CoachingError
+from app.auth import get_current_user
+from app import repository as repo
 
 logger = logging.getLogger(__name__)
 
@@ -16,69 +16,76 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 
 @router.get("/{session_id}")
-def get_session(session_id: str):
-    session = next((s for s in SESSIONS if s["id"] == session_id), None)
+def get_session(session_id: str, user_id: str = Depends(get_current_user)):
+    session = repo.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
+    if session.get("user_id") != user_id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
     result = {**session}
-    if session_id in MEASUREMENTS:
-        result["measurements"] = MEASUREMENTS[session_id]
-    if session_id in COACHING:
-        result["coaching"] = COACHING[session_id]
+    measurement = repo.get_measurement(session_id)
+    if measurement:
+        result["measurements"] = measurement
+    coaching = repo.get_coaching(session_id)
+    if coaching:
+        result["coaching"] = coaching
     return result
 
 
 @router.get("/{session_id}/coaching")
-def get_coaching(session_id: str):
-    if session_id not in COACHING:
+def get_coaching(session_id: str, user_id: str = Depends(get_current_user)):
+    session = repo.get_session(session_id)
+    if not session or session.get("user_id") != user_id:
         raise HTTPException(status_code=404, detail="Coaching output not found")
-    return COACHING[session_id]
+
+    coaching = repo.get_coaching(session_id)
+    if not coaching:
+        raise HTTPException(status_code=404, detail="Coaching output not found")
+    return coaching
 
 
 @router.post("/upload", response_model=UploadResponse)
 async def upload_session(
     file: UploadFile,
-    user_id: str = Form(...),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user),
 ):
-    """Upload a jump video for analysis.
-
-    Saves the video, creates a session with status 'processing',
-    and triggers the CV pipeline in the background.
-    """
+    """Upload a jump video for analysis."""
     if file.content_type and not file.content_type.startswith("video/"):
         raise HTTPException(status_code=400, detail="File must be a video")
 
-    session_id = str(uuid.uuid4())
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
 
     # Save video to disk
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     ext = os.path.splitext(file.filename or "video.mp4")[1] or ".mp4"
+
+    session_id = str(uuid.uuid4())
     video_path = os.path.join(UPLOAD_DIR, f"{session_id}{ext}")
 
     content = await file.read()
     with open(video_path, "wb") as f:
         f.write(content)
 
-    # Create session entry
-    session = {
+    # Create session in DB
+    repo.create_session({
         "id": session_id,
         "user_id": user_id,
-        "recorded_at": datetime.now().isoformat(),
         "video_url": video_path,
         "status": "processing",
-    }
-    SESSIONS.append(session)
+    })
 
-    # Look up user profile for height/weight (needed by CV pipeline)
-    user_height = USER.get("height_inches", 70.0)
-    user_weight = USER.get("weight_lbs", 170.0)
+    user_height = user.get("height_inches", 70.0)
+    user_weight = user.get("weight_lbs", 170.0)
 
-    # Trigger CV pipeline in background
     background_tasks.add_task(
         _process_jump_video,
         session_id=session_id,
+        user_id=user_id,
         video_path=video_path,
         user_height=user_height,
         user_weight=user_weight,
@@ -89,60 +96,54 @@ async def upload_session(
 
 def _process_jump_video(
     session_id: str,
+    user_id: str,
     video_path: str,
     user_height: float,
     user_weight: float,
 ):
-    """Background task: run CV pipeline and store results."""
-    session = next((s for s in SESSIONS if s["id"] == session_id), None)
-    if session is None:
-        logger.error("Session %s not found for processing", session_id)
-        return
-
+    """Background task: run CV pipeline and store results in DB."""
     try:
         logger.info("Processing video for session %s", session_id)
         measurement = run_pipeline(video_path, user_height, user_weight)
         measurement["session_id"] = session_id
 
-        MEASUREMENTS[session_id] = measurement
-        session["status"] = "complete"
+        repo.create_measurement(measurement)
+        repo.update_session(session_id, {"status": "complete"})
         logger.info("Session %s processing complete", session_id)
 
         # Generate coaching from measurements via LLM
         try:
-            user_id = session["user_id"]
+            user = repo.get_user(user_id)
+            program = repo.get_active_program(user_id)
 
-            # Gather history: previous completed sessions for this user
-            prev_sessions = [
-                s for s in SESSIONS
-                if s["user_id"] == user_id
-                and s["id"] != session_id
-                and s["status"] == "complete"
-            ]
+            # Gather history: previous completed sessions
+            prev_sessions = repo.get_user_sessions(user_id, status="complete")
             history = []
-            for ps in sorted(prev_sessions, key=lambda s: s.get("recorded_at", ""), reverse=True)[:5]:
+            for ps in prev_sessions[:5]:
+                if ps["id"] == session_id:
+                    continue
                 entry = {"recorded_at": ps.get("recorded_at")}
-                if ps["id"] in MEASUREMENTS:
-                    entry["measurements"] = MEASUREMENTS[ps["id"]]
-                if ps["id"] in COACHING:
-                    entry["coaching"] = COACHING[ps["id"]]
+                m = repo.get_measurement(ps["id"])
+                if m:
+                    entry["measurements"] = m
+                c = repo.get_coaching(ps["id"])
+                if c:
+                    entry["coaching"] = c
                 history.append(entry)
-
-            program = PROGRAM if PROGRAM.get("user_id") == user_id else None
 
             coaching_result = generate_coaching(
                 measurements=measurement,
-                user=USER,
+                user=user,
                 history=history,
                 program=program,
             )
             coaching_result["session_id"] = session_id
-            COACHING[session_id] = coaching_result
+            repo.create_coaching(coaching_result)
             logger.info("Coaching generated for session %s", session_id)
 
         except (CoachingError, Exception):
-            logger.exception("Coaching generation failed for session %s (session still complete)", session_id)
+            logger.exception("Coaching generation failed for session %s", session_id)
 
     except Exception:
-        session["status"] = "failed"
+        repo.update_session(session_id, {"status": "failed"})
         logger.exception("CV pipeline failed for session %s", session_id)

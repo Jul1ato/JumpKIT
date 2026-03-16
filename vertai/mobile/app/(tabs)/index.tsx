@@ -5,9 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { fetchDashboard, restoreUser } from '@/services/api';
+import { fetchDashboard } from '@/services/api';
 import type { DashboardData } from '@/services/api';
-import { getUserId, getProfile, getProgramData, getWorkoutLogs } from '@/services/storage';
+import { getProfile, getProgramData, getWorkoutLogs } from '@/services/storage';
 import { ChatContext } from './_layout';
 
 function VertLogo() {
@@ -207,63 +207,38 @@ export default function HomeScreen() {
 
   async function loadDashboard() {
     try {
-      const userId = await getUserId();
-      if (userId) {
-        try {
-          const data = await fetchDashboard(userId);
-          setDashboard(data);
-        } catch (err: any) {
-          const isNotFound = err?.message?.includes('404');
-          const profile = await getProfile();
-
-          // Server is up but user was lost (in-memory store reset) — restore from cache
-          if (isNotFound && profile) {
-            try {
-              const cachedProgram = await getProgramData();
-              if (cachedProgram) {
-                const cachedLogs = await getWorkoutLogs();
-                await restoreUser(userId, profile, cachedProgram, cachedLogs.length ? cachedLogs : undefined);
-                const data = await fetchDashboard(userId);
-                setDashboard(data);
-                return;
-              }
-            } catch {
-              // Restore failed — fall through to offline fallback
-            }
-          }
-
-          // Backend truly offline — build fallback from cached profile
-          if (profile) {
-            const today = new Date();
-            const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-            const weekday = (today.getDay() + 6) % 7; // Mon=0
-            setDashboard({
-              user: { id: userId, email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
-              current_vertical_inches: profile.current_vertical_inches ?? 0,
-              vertical_goal_inches: profile.vertical_goal_inches ?? 0,
-              streak_days: 0,
-              form_grade: '—',
-              form_score: 0,
-              program_name: 'Your Program',
-              program_week: 1,
-              program_day: 'Day 1',
-              nudge_text: 'Backend is offline. Start the server to sync your data.',
-              workouts_done_this_week: 0,
-              workouts_planned_this_week: 0,
-              sets_done_today: 0,
-              sets_total_today: 0,
-              week_calendar: dayLabels.map((label, i) => ({
-                label,
-                date: today.getDate() - weekday + i,
-                status: i === weekday ? 'today' : i < weekday ? 'completed' : 'upcoming',
-              })),
-              recent_activity: [],
-            });
-          }
-        }
+      const data = await fetchDashboard();
+      setDashboard(data);
+    } catch (err: any) {
+      // Backend offline — build fallback from cached profile
+      const profile = await getProfile();
+      if (profile) {
+        const today = new Date();
+        const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+        const weekday = (today.getDay() + 6) % 7; // Mon=0
+        setDashboard({
+          user: { id: '', email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
+          current_vertical_inches: profile.current_vertical_inches ?? 0,
+          vertical_goal_inches: profile.vertical_goal_inches ?? 0,
+          streak_days: 0,
+          form_grade: '—',
+          form_score: 0,
+          program_name: 'Your Program',
+          program_week: 1,
+          program_day: 'Day 1',
+          nudge_text: 'Backend is offline. Start the server to sync your data.',
+          workouts_done_this_week: 0,
+          workouts_planned_this_week: 0,
+          sets_done_today: 0,
+          sets_total_today: 0,
+          week_calendar: dayLabels.map((label, i) => ({
+            label,
+            date: today.getDate() - weekday + i,
+            status: i === weekday ? 'today' : 'rest',
+          })),
+          recent_activity: [],
+        });
       }
-    } catch {
-      // No userId — truly not onboarded
     } finally {
       setLoading(false);
     }
@@ -301,49 +276,11 @@ export default function HomeScreen() {
         <AiNudge text={dashboard.nudge_text} />
 
         <Text style={styles.sectionLabel}>Your Biomechanics</Text>
-        <View style={styles.bioGrid}>
-          <View style={styles.bioCard}>
-            <View style={styles.bioIconWrap}>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M12 2L12 22" />
-                <Path d="M2 12L22 12" />
-                <Path d="M7 7L17 17" />
-              </Svg>
-            </View>
-            <Text style={styles.bioValue}>138°</Text>
-            <Text style={styles.bioLabel}>Knee Angle</Text>
-            <Text style={styles.bioHint}>at takeoff</Text>
-          </View>
-          <View style={styles.bioCard}>
-            <View style={[styles.bioIconWrap, { backgroundColor: colors.gainLight }]}>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-              </Svg>
-            </View>
-            <Text style={styles.bioValue}>3.2</Text>
-            <Text style={styles.bioLabel}>Force Ratio</Text>
-            <Text style={styles.bioHint}>x bodyweight</Text>
-          </View>
-          <View style={styles.bioCard}>
-            <View style={[styles.bioIconWrap, { backgroundColor: colors.signalLight }]}>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.signal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Circle cx={12} cy={12} r={10} />
-                <Polyline points="12 6 12 12 16 14" />
-              </Svg>
-            </View>
-            <Text style={styles.bioValue}>0.24s</Text>
-            <Text style={styles.bioLabel}>Contact Time</Text>
-            <Text style={styles.bioHint}>ground phase</Text>
-          </View>
-          <View style={styles.bioCard}>
-            <View style={[styles.bioIconWrap, { backgroundColor: colors.apexLight }]}>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.apexMid} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-              </Svg>
-            </View>
-            <Text style={styles.bioValue}>2.8</Text>
-            <Text style={styles.bioLabel}>Approach Speed</Text>
-            <Text style={styles.bioHint}>m/s avg</Text>
+        <View style={styles.logCard}>
+          <View style={styles.logCardContent}>
+            <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
+              Record a jump analysis with AI Coach to see your biomechanics data here.
+            </Text>
           </View>
         </View>
 

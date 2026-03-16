@@ -1,0 +1,306 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  SafeAreaView,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  KeyboardAvoidingView,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { colors, fonts, spacing, radii } from "@/constants/theme";
+import { useAuth } from "@/contexts/AuthContext";
+import Svg, { Path } from "react-native-svg";
+
+export default function SignUpScreen() {
+  const router = useRouter();
+  const { signUp, signInWithApple } = useAuth();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSignUp = async () => {
+    if (!email || !password) {
+      Alert.alert("Missing Fields", "Please enter your email and password");
+      return;
+    }
+    if (password.length < 6) {
+      Alert.alert("Weak Password", "Password must be at least 6 characters");
+      return;
+    }
+    setLoading(true);
+    try {
+      await signUp(email.trim(), password, name.trim());
+      // Session is created immediately (no email verification),
+      // auth state change will handle navigation
+    } catch (err: any) {
+      const msg = err.message || "Something went wrong";
+      if (msg.toLowerCase().includes("already") || msg.toLowerCase().includes("exists")) {
+        Alert.alert(
+          "Account Exists",
+          "An account with this email already exists. Please sign in instead.",
+          [
+            { text: "Sign In", onPress: () => router.replace("/(auth)/sign-in") },
+            { text: "Cancel", style: "cancel" },
+          ]
+        );
+      } else {
+        Alert.alert("Sign Up Failed", msg);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAppleSignIn = async () => {
+    setLoading(true);
+    try {
+      await signInWithApple();
+    } catch (err: any) {
+      if (err.code !== "ERR_REQUEST_CANCELED") {
+        Alert.alert("Sign In Failed", err.message || "Something went wrong");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Back button */}
+      <Pressable style={styles.backButton} onPress={() => router.back()}>
+        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M15 18l-6-6 6-6"
+            stroke={colors.ink2}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Pressable>
+
+      <KeyboardAvoidingView
+        style={styles.inner}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {/* Title section */}
+        <View style={styles.titleSection}>
+          <Text style={styles.title}>Create Account</Text>
+          <Text style={styles.subtitle}>
+            Sign up to sync your data across devices
+          </Text>
+        </View>
+
+        {/* Form section — pushed to bottom */}
+        <View style={styles.formSection}>
+          <TextInput
+            style={styles.input}
+            placeholder="Name (optional)"
+            placeholderTextColor={colors.ink3}
+            value={name}
+            onChangeText={setName}
+            autoCapitalize="words"
+            autoComplete="name"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Email"
+            placeholderTextColor={colors.ink3}
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            autoComplete="email"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Password"
+            placeholderTextColor={colors.ink3}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="new-password"
+          />
+
+          <Pressable
+            style={styles.signUpButton}
+            onPress={handleSignUp}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.signUpButtonText}>CREATE ACCOUNT</Text>
+            )}
+          </Pressable>
+
+          {Platform.OS === "ios" && (
+            <>
+              <View style={styles.divider}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerText}>or</Text>
+                <View style={styles.dividerLine} />
+              </View>
+
+              <Pressable
+                style={styles.appleButton}
+                onPress={handleAppleSignIn}
+                disabled={loading}
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="#FFFFFF">
+                  <Path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+                </Svg>
+                <Text style={styles.appleButtonText}>
+                  Sign up with Apple
+                </Text>
+              </Pressable>
+            </>
+          )}
+
+          <Pressable style={styles.switchLink} onPress={() => router.back()}>
+            <Text style={styles.switchText}>
+              Already have an account?{" "}
+              <Text style={styles.switchTextBold}>Sign in</Text>
+            </Text>
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  backButton: {
+    position: "absolute",
+    top: 56,
+    left: 20,
+    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  inner: {
+    flex: 1,
+    paddingHorizontal: 28,
+  },
+  titleSection: {
+    alignItems: "center",
+    paddingTop: 100,
+    marginBottom: 32,
+  },
+  title: {
+    fontFamily: fonts.displayBold,
+    fontSize: 36,
+    color: colors.ink,
+    letterSpacing: -1,
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontFamily: fonts.body,
+    fontSize: 16,
+    color: colors.ink3,
+    textAlign: "center",
+  },
+  formSection: {
+    gap: 12,
+  },
+  input: {
+    height: 56,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  signUpButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: colors.apex,
+    marginTop: 4,
+    shadowColor: "rgba(240,78,0,1)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  signUpButtonText: {
+    fontFamily: fonts.display,
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+    color: "#FFFFFF",
+  },
+  divider: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 2,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  dividerText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink3,
+  },
+  appleButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#000000",
+    height: 56,
+    borderRadius: 16,
+    gap: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  appleButtonText: {
+    fontFamily: fonts.display700,
+    fontSize: 17,
+    color: "#FFFFFF",
+  },
+  switchLink: {
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  switchText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink3,
+  },
+  switchTextBold: {
+    fontFamily: fonts.bodySemiBold,
+    color: colors.apex,
+    textDecorationLine: "underline",
+  },
+});

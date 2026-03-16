@@ -67,59 +67,74 @@ const TAB_ICONS: Record<string, React.FC<{ color: string }>> = {
 };
 
 function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  // Filter out coach from normal tabs
-  const regularTabs = state.routes.filter((r) => r.name !== 'coach');
+  // Split tabs: left pair, center FAB, right pair
+  const leftTabs = state.routes.filter((r) => r.name === 'index' || r.name === 'train');
+  const rightTabs = state.routes.filter((r) => r.name === 'progress' || r.name === 'settings');
   const coachRoute = state.routes.find((r) => r.name === 'coach');
   const coachIndex = state.routes.findIndex((r) => r.name === 'coach');
   const isCoachFocused = state.index === coachIndex;
 
+  const renderTab = (route: typeof state.routes[0]) => {
+    const globalIndex = state.routes.indexOf(route);
+    const { options } = descriptors[route.key];
+    const isFocused = state.index === globalIndex;
+    const color = isFocused ? colors.apex : colors.ink3;
+    const IconComponent = TAB_ICONS[route.name];
+
+    return (
+      <Pressable
+        key={route.key}
+        style={styles.tabItem}
+        onPress={() => {
+          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!event.defaultPrevented) {
+            navigation.navigate(route.name);
+          }
+        }}
+      >
+        <View style={styles.tabIconWrap}>
+          {IconComponent && <IconComponent color={color} />}
+          {isFocused && <View style={styles.activeDot} />}
+        </View>
+        <Text style={[styles.tabLabel, { color }]}>
+          {options.title ?? route.name}
+        </Text>
+      </Pressable>
+    );
+  };
+
   return (
     <View style={styles.tabBarContainer}>
-      {/* FAB — AI Coach (jump analysis) */}
+      {/* Center FAB — AI Coach */}
       {coachRoute && (
-        <Pressable
-          style={[styles.fab, isCoachFocused && styles.fabActive]}
-          onPress={() => {
-            const event = navigation.emit({ type: 'tabPress', target: coachRoute.key, canPreventDefault: true });
-            if (!event.defaultPrevented) {
-              navigation.navigate(coachRoute.name);
-            }
-          }}
-        >
-          <CoachIcon color="#FFFFFF" />
-        </Pressable>
-      )}
-
-      {/* Regular tabs */}
-      <View style={styles.tabBar}>
-        {regularTabs.map((route) => {
-          const globalIndex = state.routes.indexOf(route);
-          const { options } = descriptors[route.key];
-          const isFocused = state.index === globalIndex;
-          const color = isFocused ? colors.apex : colors.ink3;
-          const IconComponent = TAB_ICONS[route.name];
-
-          return (
+        <View style={styles.fabWrapper}>
+          <View style={styles.fabRing}>
             <Pressable
-              key={route.key}
-              style={styles.tabItem}
+              style={[styles.fab, isCoachFocused && styles.fabActive]}
               onPress={() => {
-                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                const event = navigation.emit({ type: 'tabPress', target: coachRoute.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
-                  navigation.navigate(route.name);
+                  navigation.navigate(coachRoute.name);
                 }
               }}
             >
-              <View style={styles.tabIconWrap}>
-                {IconComponent && <IconComponent color={color} />}
-                {isFocused && <View style={styles.activeDot} />}
-              </View>
-              <Text style={[styles.tabLabel, { color }]}>
-                {options.title ?? route.name}
-              </Text>
+              <CoachIcon color="#FFFFFF" size={22} />
             </Pressable>
-          );
-        })}
+          </View>
+          <Text style={[styles.fabLabel, isCoachFocused && styles.fabLabelActive]}>Coach</Text>
+        </View>
+      )}
+
+      {/* Tab bar */}
+      <View style={styles.tabBar}>
+        <View style={styles.tabGroup}>
+          {leftTabs.map(renderTab)}
+        </View>
+        {/* Spacer for center FAB */}
+        <View style={styles.fabSpacer} />
+        <View style={styles.tabGroup}>
+          {rightTabs.map(renderTab)}
+        </View>
       </View>
     </View>
   );
@@ -149,7 +164,7 @@ export default function TabLayout() {
 
 // ---------- Styles ----------
 
-const FAB_SIZE = 56;
+const FAB_SIZE = 52;
 
 const styles = StyleSheet.create({
   tabBarContainer: {
@@ -160,9 +175,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 28,
-    height: 80,
+    height: 78,
+  },
+  tabGroup: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  fabSpacer: {
+    width: 72,
   },
   tabItem: {
     flex: 1,
@@ -186,24 +208,49 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginTop: 2,
   },
-  fab: {
+  fabWrapper: {
     position: 'absolute',
-    right: 20,
-    top: -FAB_SIZE / 2,
+    alignSelf: 'center',
+    left: '50%',
+    marginLeft: -36,
+    top: -22,
+    zIndex: 10,
+    alignItems: 'center',
+    width: 72,
+  },
+  fabRing: {
+    width: FAB_SIZE + 8,
+    height: FAB_SIZE + 8,
+    borderRadius: (FAB_SIZE + 8) / 2,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fab: {
     width: FAB_SIZE,
     height: FAB_SIZE,
     borderRadius: FAB_SIZE / 2,
     backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.18,
     shadowRadius: 8,
     elevation: 8,
   },
   fabActive: {
-    backgroundColor: colors.signal,
+    backgroundColor: colors.apex,
+  },
+  fabLabel: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+    color: colors.ink3,
+    marginTop: 2,
+  },
+  fabLabelActive: {
+    color: colors.apex,
   },
 });
