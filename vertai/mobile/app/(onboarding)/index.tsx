@@ -17,13 +17,14 @@ import SelectionCard from "../../components/onboarding/SelectionCard";
 import ChipSelect from "../../components/onboarding/ChipSelect";
 import RulerSlider from "../../components/onboarding/RulerSlider";
 import ScrollPicker from "../../components/onboarding/ScrollPicker";
-import { onboardUser, fetchProgram } from "../../services/api";
+import { onboardUser, fetchProgram, generateGuestProgram } from "../../services/api";
 import {
   setOnboardingComplete,
   saveProfile,
   saveUserId,
   saveProgramId,
   saveProgramData,
+  setGuestMode,
 } from "../../services/storage";
 import { useAuth } from "../../contexts/AuthContext";
 import { LinearGradient } from "expo-linear-gradient";
@@ -710,20 +711,146 @@ function ProgramReadyScreen({
   injuryNotes: string;
   onStart: () => void;
 }) {
+  const checkScale = useRef(new Animated.Value(0)).current;
+  const checkRotate = useRef(new Animated.Value(0)).current;
+  const headerOpacity = useRef(new Animated.Value(0)).current;
+  const headerTranslate = useRef(new Animated.Value(18)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
+  const cardTranslate = useRef(new Animated.Value(30)).current;
+  const journeyOpacity = useRef(new Animated.Value(0)).current;
+  const journeyTranslate = useRef(new Animated.Value(30)).current;
+  const ctaOpacity = useRef(new Animated.Value(0)).current;
+  const ctaTranslate = useRef(new Animated.Value(24)).current;
+  const journeyProgress = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    // Check icon: spring scale + spin
+    Animated.parallel([
+      Animated.spring(checkScale, {
+        toValue: 1,
+        tension: 80,
+        friction: 6,
+        useNativeDriver: true,
+      }),
+      Animated.timing(checkRotate, {
+        toValue: 1,
+        duration: 600,
+        easing: Easing.out(Easing.back(1.5)),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // Staggered fade-ins
+    const stagger = (opacity: Animated.Value, translate: Animated.Value, delay: number) =>
+      Animated.parallel([
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 450,
+          delay,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(translate, {
+          toValue: 0,
+          duration: 450,
+          delay,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]);
+
+    Animated.parallel([
+      stagger(headerOpacity, headerTranslate, 250),
+      stagger(cardOpacity, cardTranslate, 450),
+      stagger(journeyOpacity, journeyTranslate, 600),
+      stagger(ctaOpacity, ctaTranslate, 750),
+    ]).start();
+
+    // Journey bar fill
+    Animated.timing(journeyProgress, {
+      toValue: 1,
+      duration: 1200,
+      delay: 900,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+
+    // Gentle pulse on CTA
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.03,
+          duration: 1800,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+
+  const spinInterpolate = checkRotate.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["-90deg", "0deg"],
+  });
+
+  const progressWidth = journeyProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0%", "35%"],
+  });
+
   return (
     <SafeAreaView style={s.readyContainer}>
       <View style={s.readyScrollContent}>
         {/* Header */}
         <View style={s.readyHeader}>
-          <View style={s.readyCheckCircle}>
-            <CheckIcon color={colors.gain} size={24} />
-          </View>
-          <Text style={s.readyTitle}>Your program is ready</Text>
-          <Text style={s.readySub}>Built by AI, personalized for you</Text>
+          <Animated.View
+            style={[
+              s.readyCheckCircle,
+              {
+                transform: [
+                  { scale: checkScale },
+                  { rotate: spinInterpolate },
+                ],
+              },
+            ]}
+          >
+            <CheckIcon color={colors.gain} size={28} />
+          </Animated.View>
+          <Animated.View
+            style={{
+              alignItems: "center",
+              opacity: headerOpacity,
+              transform: [{ translateY: headerTranslate }],
+            }}
+          >
+            <Text style={s.readyTitle}>Your program is ready</Text>
+            <Text style={s.readySub}>Built by AI, personalized for you</Text>
+          </Animated.View>
         </View>
 
         {/* Program card */}
-        <View style={s.readyCard}>
+        <Animated.View
+          style={[
+            s.readyCard,
+            {
+              opacity: cardOpacity,
+              transform: [{ translateY: cardTranslate }],
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={["rgba(255,75,0,0.06)", "rgba(255,75,0,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={s.readyCardGradient}
+          />
           <View style={s.readyCardTop}>
             <View>
               <Text style={s.eyebrow}>Your Program</Text>
@@ -733,46 +860,79 @@ function ProgramReadyScreen({
               <Text style={s.tagApexText}>AI GENERATED</Text>
             </View>
           </View>
+
+          <View style={s.readyDivider} />
+
           <View style={s.readyStatGrid}>
             <View style={s.readyStat}>
               <Text style={s.readyStatVal}>8</Text>
               <Text style={s.readyStatLabel}>WEEKS</Text>
             </View>
+            <View style={s.readyStatDivider} />
             <View style={s.readyStat}>
               <Text style={s.readyStatVal}>{trainingDays}</Text>
               <Text style={s.readyStatLabel}>DAYS/WK</Text>
             </View>
+            <View style={s.readyStatDivider} />
             <View style={s.readyStat}>
               <Text style={s.readyStatVal}>~35</Text>
               <Text style={s.readyStatLabel}>MIN/DAY</Text>
             </View>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Journey bar */}
-        <View style={s.journeyCard}>
+        <Animated.View
+          style={[
+            s.journeyCard,
+            {
+              opacity: journeyOpacity,
+              transform: [{ translateY: journeyTranslate }],
+            },
+          ]}
+        >
           <View style={s.journeyVal}>
+            <Text style={s.journeyLabel}>NOW</Text>
             <Text style={[s.journeyNum, { color: colors.ink3 }]}>
               {currentVert || "?"}"
             </Text>
-            <Text style={s.journeyLabel}>START</Text>
           </View>
           <View style={s.journeyTrack}>
             <View style={s.journeyBar}>
-              <View style={s.journeyBarFill} />
+              <Animated.View style={[s.journeyBarFillAnimated, { width: progressWidth }]}>
+                <LinearGradient
+                  colors={[colors.apex, colors.apexMid]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{ flex: 1, borderRadius: 8 }}
+                />
+              </Animated.View>
+            </View>
+            <View style={s.journeyArrowRow}>
+              <Svg width={16} height={10} viewBox="0 0 16 10" fill="none">
+                <Path d="M1 5h12M10 1.5L13 5l-3 3.5" stroke={colors.apex} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
             </View>
           </View>
           <View style={s.journeyVal}>
-            <Text style={[s.journeyNum, { color: colors.ink }]}>
+            <Text style={s.journeyLabel}>GOAL</Text>
+            <Text style={[s.journeyNum, { color: colors.apex }]}>
               {goalVert}"
             </Text>
-            <Text style={s.journeyLabel}>GOAL</Text>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Info note */}
         {injuryNotes.length > 0 && (
-          <View style={s.readyNote}>
+          <Animated.View
+            style={[
+              s.readyNote,
+              {
+                opacity: journeyOpacity,
+                transform: [{ translateY: journeyTranslate }],
+              },
+            ]}
+          >
             <View style={s.readyNoteIcon}>
               <ShieldIcon color={colors.signal} />
             </View>
@@ -782,27 +942,42 @@ function ProgramReadyScreen({
               </Text>{" "}
               The AI avoided risky exercises. Your program adapts as you record jumps.
             </Text>
-          </View>
+          </Animated.View>
         )}
 
         <View style={{ flex: 1 }} />
 
         {/* CTAs */}
-        <View style={s.readyCtas}>
-          <TouchableOpacity
-            onPress={onStart}
-            style={s.ctaBtn}
-            activeOpacity={0.85}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <BoltIcon color={colors.white} size={16} />
-              <Text style={s.ctaBtnText}>Start Day 1</Text>
-            </View>
-          </TouchableOpacity>
+        <Animated.View
+          style={[
+            s.readyCtas,
+            {
+              opacity: ctaOpacity,
+              transform: [{ translateY: ctaTranslate }],
+            },
+          ]}
+        >
+          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+            <TouchableOpacity
+              onPress={onStart}
+              activeOpacity={0.85}
+              style={{ borderRadius: 16, overflow: "hidden" }}
+            >
+              <LinearGradient
+                colors={[colors.apex, "#E03D00"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={s.readyCtaGradient}
+              >
+                <BoltIcon color={colors.white} size={18} />
+                <Text style={s.readyCtaBtnText}>Start Day 1</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animated.View>
           <TouchableOpacity style={s.ctaSecondary} activeOpacity={0.7}>
             <Text style={s.ctaSecondaryText}>View Full Program</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       </View>
     </SafeAreaView>
   );
@@ -867,12 +1042,13 @@ export default function OnboardingScreen() {
   const [programReady, setProgramReady] = useState(false);
   const [genStepIdx, setGenStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [showAccountChoice, setShowAccountChoice] = useState(false);
 
   // Auto-resume build after sign-up provides a session
   useEffect(() => {
     if (session && pendingBuild.current) {
       pendingBuild.current = false;
-      handleSubmit();
+      handleAuthenticatedSubmit();
     }
   }, [session]);
 
@@ -949,13 +1125,16 @@ export default function OnboardingScreen() {
   }
 
   async function handleSubmit() {
-    // If not signed in, send to sign-up first — they'll come back here after
+    // If not signed in, show account choice (create account or skip)
     if (!session) {
-      pendingBuild.current = true;
-      router.push("/(auth)/sign-up");
+      setShowAccountChoice(true);
       return;
     }
 
+    await handleAuthenticatedSubmit();
+  }
+
+  async function handleAuthenticatedSubmit() {
     setLoading(true);
     setError(null);
     setGenStepIdx(0);
@@ -1006,6 +1185,43 @@ export default function OnboardingScreen() {
     }
   }
 
+  async function handleGuestSubmit() {
+    setShowAccountChoice(false);
+    setLoading(true);
+    setError(null);
+    setGenStepIdx(0);
+
+    const profile = buildProfile();
+    try {
+      const program = await generateGuestProgram(profile);
+      await saveProfile(profile);
+      await saveProgramData(program);
+      await setGuestMode(true);
+      await setOnboardingComplete();
+      setLoading(false);
+      setProgramReady(true);
+    } catch (err: any) {
+      const msg = err.message || "";
+      if (msg.includes("credit balance") || msg.includes("billing")) {
+        setError("Our servers are temporarily unavailable. Please try again later.");
+      } else if (msg.includes("Network request failed") || msg.includes("fetch")) {
+        setError("No internet connection. Check your network and try again.");
+      } else {
+        console.error("Guest onboard error:", msg);
+        const detail = msg.match(/\(\d+\):\s*(.*)/s)?.[1] || "";
+        const shortDetail = detail.length > 120 ? detail.slice(0, 120) + "..." : detail;
+        setError(`Something went wrong building your program.${shortDetail ? `\n${shortDetail}` : ""}\nTap retry to try again.`);
+      }
+      setLoading(false);
+    }
+  }
+
+  function handleCreateAccount() {
+    setShowAccountChoice(false);
+    pendingBuild.current = true;
+    router.push("/(auth)/sign-up");
+  }
+
   function handleNext() {
     if (step === TOTAL_STEPS) {
       handleSubmit();
@@ -1043,6 +1259,38 @@ export default function OnboardingScreen() {
         ? filtered.filter((v) => v !== val)
         : [...filtered, val];
     });
+  }
+
+  // ─── Account Choice (create account or skip) ───
+  if (showAccountChoice) {
+    return (
+      <SafeAreaView style={s.safeArea}>
+        <View style={s.accountChoiceContainer}>
+          <View style={s.accountChoiceContent}>
+            <Text style={s.accountChoiceTitle}>Create an Account?</Text>
+            <Text style={s.accountChoiceSubtitle}>
+              An account lets you back up your program and access it on any device. You can always create one later in Settings.
+            </Text>
+
+            <TouchableOpacity
+              onPress={handleCreateAccount}
+              style={s.accountChoicePrimaryBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={s.accountChoicePrimaryBtnText}>Create Account</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleGuestSubmit}
+              style={s.accountChoiceSecondaryBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={s.accountChoiceSecondaryBtnText}>Skip for Now</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   // ─── Program Ready ───
@@ -2121,62 +2369,80 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   readyCheckCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     backgroundColor: colors.gainLight,
+    borderWidth: 2.5,
+    borderColor: colors.gain,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 14,
+    marginBottom: 18,
   },
   readyTitle: {
     fontFamily: fonts.display,
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: "800",
     color: colors.ink,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   readySub: {
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.ink3,
   },
   readyCard: {
     backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 18,
-    padding: 22,
+    borderRadius: 20,
+    padding: 24,
     marginBottom: 14,
+    overflow: "hidden",
+  },
+  readyCardGradient: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 20,
   },
   readyCardTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 14,
+    marginBottom: 0,
   },
   readyCardTitle: {
     fontFamily: fonts.display,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "800",
     color: colors.ink,
     marginTop: 4,
   },
+  readyDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 18,
+  },
   readyStatGrid: {
     flexDirection: "row",
-    gap: 10,
-    marginTop: 16,
+    alignItems: "center",
   },
   readyStat: {
     flex: 1,
     alignItems: "center",
-    paddingVertical: 12,
-    backgroundColor: colors.surface2,
-    borderRadius: 12,
+    paddingVertical: 4,
+  },
+  readyStatDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: colors.border,
   },
   readyStatVal: {
     fontFamily: fonts.displayBold,
-    fontSize: 24,
+    fontSize: 26,
     color: colors.ink,
   },
   readyStatLabel: {
@@ -2191,9 +2457,9 @@ const s = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 18,
-    padding: 20,
-    paddingHorizontal: 22,
+    borderRadius: 20,
+    padding: 22,
+    paddingHorizontal: 24,
     marginBottom: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -2204,8 +2470,8 @@ const s = StyleSheet.create({
   },
   journeyNum: {
     fontFamily: fonts.displayBold,
-    fontSize: 30,
-    lineHeight: 30,
+    fontSize: 32,
+    lineHeight: 34,
   },
   journeyLabel: {
     fontFamily: fonts.data,
@@ -2213,24 +2479,28 @@ const s = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 2,
     color: colors.ink3,
-    marginTop: 4,
+    marginBottom: 2,
   },
   journeyTrack: {
     flex: 1,
     alignItems: "center",
-    gap: 6,
+    gap: 4,
   },
   journeyBar: {
     width: "100%",
-    height: 6,
+    height: 7,
     backgroundColor: colors.surface2,
     borderRadius: 8,
     overflow: "hidden",
   },
-  journeyBarFill: {
+  journeyBarFillAnimated: {
     height: "100%",
-    width: "0%",
     borderRadius: 8,
+    overflow: "hidden",
+  },
+  journeyArrowRow: {
+    alignItems: "center",
+    marginTop: 2,
   },
   readyNote: {
     backgroundColor: colors.surface,
@@ -2262,9 +2532,83 @@ const s = StyleSheet.create({
     lineHeight: 19,
     flex: 1,
   },
+  readyCtaGradient: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 17,
+    borderRadius: 16,
+  },
+  readyCtaBtnText: {
+    fontFamily: fonts.display,
+    fontSize: 17,
+    fontWeight: "800",
+    color: colors.white,
+    letterSpacing: 0.3,
+  },
   readyCtas: {
     paddingTop: 16,
     paddingBottom: 44,
     gap: 10,
+  },
+
+  // ─── Account Choice ───
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  accountChoiceContainer: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 28,
+  },
+  accountChoiceContent: {
+    alignItems: "center",
+  },
+  accountChoiceTitle: {
+    fontFamily: fonts.displayBold,
+    fontSize: 26,
+    fontWeight: "800",
+    color: colors.ink,
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  accountChoiceSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink3,
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 36,
+    paddingHorizontal: 8,
+  },
+  accountChoicePrimaryBtn: {
+    backgroundColor: colors.apex,
+    borderRadius: radii.lg,
+    paddingVertical: 16,
+    alignItems: "center" as const,
+    width: "100%" as any,
+    marginBottom: 12,
+  },
+  accountChoicePrimaryBtnText: {
+    fontFamily: fonts.displayBold,
+    fontSize: 16,
+    fontWeight: "700" as const,
+    color: "#fff",
+  },
+  accountChoiceSecondaryBtn: {
+    borderRadius: radii.lg,
+    paddingVertical: 16,
+    alignItems: "center" as const,
+    width: "100%" as any,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  accountChoiceSecondaryBtnText: {
+    fontFamily: fonts.displayBold,
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: colors.ink2,
   },
 });

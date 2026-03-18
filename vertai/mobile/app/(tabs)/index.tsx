@@ -7,8 +7,9 @@ import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchDashboard } from '@/services/api';
 import type { DashboardData } from '@/services/api';
-import { getProfile, getProgramData, getWorkoutLogs } from '@/services/storage';
+import { getProfile, getProgramData, getWorkoutLogs, isGuestMode } from '@/services/storage';
 import { ChatContext } from './_layout';
+import { useUnits } from '@/contexts/UnitsContext';
 
 function VertLogo() {
   return (
@@ -46,6 +47,8 @@ function WeekStrip({ calendar }: { calendar: DashboardData['week_calendar'] }) {
 
 function HeroGrid({ data }: { data: DashboardData }) {
   const router = useRouter();
+  const { units, formatInches } = useUnits();
+  const isCm = units === 'cm';
   const goal = data.vertical_goal_inches || 1;
   const current = data.current_vertical_inches;
   const progressPct = goal > 0 ? Math.min(Math.round((current / goal) * 100), 100) : 0;
@@ -68,13 +71,13 @@ function HeroGrid({ data }: { data: DashboardData }) {
           <Text style={styles.eyebrow}>Current Vertical</Text>
         </View>
         <View style={styles.heroLeftCenter}>
-          <Text style={styles.heroNumber}>{current > 0 ? `${current}"` : '—'}</Text>
+          <Text style={styles.heroNumber}>{current > 0 ? formatInches(current) : '—'}</Text>
         </View>
-        {current > 0 && <Text style={styles.heroDelta}>Goal: {goal}"</Text>}
+        {current > 0 && <Text style={styles.heroDelta}>Goal: {isCm ? `${Math.round(goal * 2.54)} cm` : `${goal}"`}</Text>}
         <View style={styles.heroLeftBottom}>
           <View style={styles.heroLeftBottomRow}>
             {current > 0 && <View style={styles.tagGain}><Text style={styles.tagGainText}>Tracking</Text></View>}
-            <Text style={styles.heroGoalText}>{goal}"</Text>
+            <Text style={styles.heroGoalText}>{formatInches(goal)}</Text>
           </View>
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
@@ -205,40 +208,68 @@ export default function HomeScreen() {
     }, [])
   );
 
+  async function buildLocalDashboard(nudge: string) {
+    const profile = await getProfile();
+    const program = await getProgramData();
+    const logs = await getWorkoutLogs();
+    if (profile) {
+      const today = new Date();
+      const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+      const weekday = (today.getDay() + 6) % 7; // Mon=0
+
+      const todayStr = today.toISOString().split('T')[0];
+      const monday = new Date(today);
+      monday.setDate(today.getDate() - weekday);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+
+      const logDates = new Set(logs.map((l: any) => l.date));
+      const workoutsDone = logs.filter((l: any) => {
+        const d = new Date(l.date);
+        return d >= monday && d <= sunday;
+      }).length;
+
+      setDashboard({
+        user: { id: '', email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
+        current_vertical_inches: profile.current_vertical_inches ?? 0,
+        vertical_goal_inches: profile.vertical_goal_inches ?? 0,
+        streak_days: 0,
+        form_grade: '—',
+        form_score: 0,
+        program_name: program?.name ?? 'Your Program',
+        program_week: program?.current_week ?? 1,
+        program_day: 'Day 1',
+        nudge_text: nudge,
+        workouts_done_this_week: workoutsDone,
+        workouts_planned_this_week: profile.training_days_per_week ?? 0,
+        sets_done_today: 0,
+        sets_total_today: 0,
+        week_calendar: dayLabels.map((label, i) => {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + i);
+          const dStr = d.toISOString().split('T')[0];
+          return {
+            label,
+            date: d.getDate(),
+            status: logDates.has(dStr) ? 'completed' : dStr === todayStr ? 'today' : 'rest',
+          };
+        }),
+        recent_activity: [],
+      });
+    }
+  }
+
   async function loadDashboard() {
     try {
+      const guest = await isGuestMode();
+      if (guest) {
+        await buildLocalDashboard("Head to the Train tab to start your program. Create an account in Settings to sync across devices.");
+        return;
+      }
       const data = await fetchDashboard();
       setDashboard(data);
     } catch (err: any) {
-      // Backend offline — build fallback from cached profile
-      const profile = await getProfile();
-      if (profile) {
-        const today = new Date();
-        const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-        const weekday = (today.getDay() + 6) % 7; // Mon=0
-        setDashboard({
-          user: { id: '', email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
-          current_vertical_inches: profile.current_vertical_inches ?? 0,
-          vertical_goal_inches: profile.vertical_goal_inches ?? 0,
-          streak_days: 0,
-          form_grade: '—',
-          form_score: 0,
-          program_name: 'Your Program',
-          program_week: 1,
-          program_day: 'Day 1',
-          nudge_text: 'Backend is offline. Start the server to sync your data.',
-          workouts_done_this_week: 0,
-          workouts_planned_this_week: 0,
-          sets_done_today: 0,
-          sets_total_today: 0,
-          week_calendar: dayLabels.map((label, i) => ({
-            label,
-            date: today.getDate() - weekday + i,
-            status: i === weekday ? 'today' : 'rest',
-          })),
-          recent_activity: [],
-        });
-      }
+      await buildLocalDashboard('Could not reach server. Your local data is shown.');
     } finally {
       setLoading(false);
     }

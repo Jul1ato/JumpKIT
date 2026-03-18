@@ -74,6 +74,7 @@ export interface Program {
   reasoning?: ProgramReasoning | null;
   created_by: string;
   active: boolean;
+  created_at?: string;
 }
 
 // Dashboard types
@@ -371,6 +372,56 @@ export async function fetchChatHistory(): Promise<{
   });
   if (!res.ok) {
     throw new Error(`Failed to fetch chat history (${res.status})`);
+  }
+  return res.json();
+}
+
+/** Generate a program without authentication (guest mode). */
+export async function generateGuestProgram(
+  payload: import("./types").AthleteProfile,
+): Promise<Program> {
+  const res = await fetch(`${API_BASE}/programs/generate-guest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Guest program generation failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Sync locally-stored guest data to the backend after signing up. */
+export async function syncGuestData(
+  payload: import("./types").AthleteProfile,
+  program: Program,
+): Promise<{ user_id: string; program_id: string }> {
+  const res = await fetch(`${API_BASE}/users/sync-guest`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({ ...payload, program }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Guest sync failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Submit an in-app support request. */
+export async function submitSupportRequest(
+  subject: string,
+  message: string,
+): Promise<{ id: string; status: string }> {
+  const res = await fetch(`${API_BASE}/support/submit`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({ subject, message }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Support request failed (${res.status}): ${text}`);
   }
   return res.json();
 }

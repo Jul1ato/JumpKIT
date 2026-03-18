@@ -21,6 +21,7 @@ CREATE TABLE users (
     current_vertical_inches REAL,
     training_days_per_week INTEGER DEFAULT 4,
     sport TEXT,
+    equipment JSONB DEFAULT '[]',
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -75,6 +76,8 @@ CREATE TABLE programs (
     reasoning JSONB,
     created_by program_creator DEFAULT 'ai',
     active BOOLEAN DEFAULT true,
+    sequence_number INTEGER NOT NULL DEFAULT 1,
+    previous_program_id UUID REFERENCES programs(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -129,6 +132,15 @@ CREATE TABLE subscriptions (
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Support Requests
+CREATE TABLE support_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
 -- Indexes
 CREATE INDEX idx_jump_sessions_user ON jump_sessions(user_id);
 CREATE INDEX idx_programs_user_active ON programs(user_id, active);
@@ -136,6 +148,7 @@ CREATE INDEX idx_workout_logs_user ON workout_logs(user_id);
 CREATE INDEX idx_workout_logs_date ON workout_logs(user_id, date);
 CREATE INDEX idx_milestones_user ON milestones(user_id);
 CREATE INDEX idx_chat_messages_user ON chat_messages(user_id);
+CREATE INDEX idx_support_requests_user ON support_requests(user_id);
 
 -- Row Level Security (enabled but bypassed by service role key from backend)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
@@ -148,6 +161,7 @@ ALTER TABLE milestones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nudges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE support_requests ENABLE ROW LEVEL SECURITY;
 
 -- RLS policies: users can only access their own data
 CREATE POLICY "Users can view own data" ON users FOR SELECT USING (auth.uid() = id);

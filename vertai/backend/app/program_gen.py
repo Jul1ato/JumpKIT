@@ -267,7 +267,48 @@ Use consistent kebab-case IDs across weeks:
 You MUST respond by calling the training_weeks tool with valid JSON."""
 
 
-def _build_user_prompt(profile: dict) -> str:
+def _summarize_previous_program(previous_program: dict) -> str:
+    """Extract a compact summary of a completed program for progression context."""
+    lines = [
+        f"\n## Previous Program Context (Mesocycle {previous_program.get('sequence_number', 1)})",
+        f"Program name: {previous_program.get('name', 'Unknown')}",
+        "Duration: 8 weeks (completed)",
+        "",
+        "### Peak Phase Exercises (Weeks 7-8):",
+    ]
+
+    exercises_json = previous_program.get("exercises_json", {})
+    weeks = exercises_json.get("weeks", {})
+    seen = set()
+
+    for week_num in ["7", "8"]:
+        week = weeks.get(week_num, {})
+        for day_key, day in week.get("days", {}).items():
+            for block in day.get("blocks", []):
+                for ex in block.get("exercises", []):
+                    name = ex.get("name", "")
+                    if name and name not in seen:
+                        seen.add(name)
+                        parts = [f"- {name}"]
+                        if ex.get("sets"):
+                            parts.append(f"{ex['sets']}x{ex.get('reps', '?')}")
+                        if ex.get("load_pct"):
+                            parts.append(f"@ {ex['load_pct']}% 1RM")
+                        lines.append(" ".join(parts))
+
+    lines += [
+        "",
+        "### Progression Requirements for New Program",
+        "- Start the new accumulation phase at a HIGHER baseline than the previous program's accumulation",
+        "- Increase working loads by approximately 5-10%",
+        "- Introduce exercise variations to prevent staleness while maintaining movement patterns",
+        "- Build on the athlete's adaptations from the previous mesocycle",
+    ]
+
+    return "\n".join(lines)
+
+
+def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> str:
     lines = [
         "## Athlete Profile",
         f"Name: {profile.get('name')}",
@@ -309,12 +350,15 @@ def _build_user_prompt(profile: dict) -> str:
     else:
         lines.append("No injuries or limitations reported.")
 
+    if previous_program:
+        lines.append(_summarize_previous_program(previous_program))
+
     return "\n".join(lines)
 
 
-def _build_batch_user_prompt(profile: dict, phase: dict) -> str:
+def _build_batch_user_prompt(profile: dict, phase: dict, previous_program: dict | None = None) -> str:
     """Build the user prompt for a specific phase batch."""
-    base = _build_user_prompt(profile)
+    base = _build_user_prompt(profile, previous_program=previous_program)
     week_nums = phase["weeks"]
     return (
         f"{base}\n\n"
@@ -624,12 +668,16 @@ def _generate_reasoning(profile: dict, program_data: dict) -> dict | None:
 
 # ---------- Main entry point ----------
 
-def generate_program(profile: dict) -> dict:
+def generate_program(profile: dict, previous_program: dict | None = None) -> dict:
     """Generate an 8-week training program from an athlete profile.
 
     Phases are generated sequentially to preserve progressive overload
     continuity across weeks. The reasoning call runs in parallel with
     the last phase to save time without sacrificing quality.
+
+    If previous_program is provided, progression context from that completed
+    program is included in the LLM prompts to ensure the new mesocycle
+    builds on the athlete's prior adaptations.
     """
     if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
         raise ProgramGenError("No API keys configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
@@ -642,7 +690,7 @@ def generate_program(profile: dict) -> dict:
 
     # Generate phases sequentially for quality (each phase builds on prior context)
     for i, phase in enumerate(PHASES):
-        user_prompt = _build_batch_user_prompt(profile, phase)
+        user_prompt = _build_batch_user_prompt(profile, phase, previous_program=previous_program)
         week_numbers = phase["weeks"]
 
         logger.info("Generating %s phase (weeks %s)...", phase["name"], week_numbers)

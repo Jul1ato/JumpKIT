@@ -4,7 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { isGuestMode } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
+import { useUnits } from '@/contexts/UnitsContext';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
 let ImagePicker: typeof import('expo-image-picker') | null = null;
@@ -34,13 +36,13 @@ function GradeRing({ grade, score }: { grade: string; score: number }) {
   );
 }
 
-function StatStrip({ session }: { session: JumpSession | null }) {
+function StatStrip({ session, formatInches }: { session: JumpSession | null; formatInches: (v: number) => string }) {
   const m = session?.measurements;
   const stats = [
     { val: m?.knee_angle != null ? `${Math.round(m.knee_angle)}°` : '--', label: 'Knee', color: colors.apex },
     { val: m?.trunk_lean != null ? `${Math.round(m.trunk_lean)}°` : '--', label: 'Trunk', color: colors.signal },
     { val: m?.force_multiplier != null ? `${m.force_multiplier.toFixed(1)}x` : '--', label: 'Force', color: colors.gain },
-    { val: m?.vertical_inches != null ? `${Math.round(m.vertical_inches)}"` : '--', label: 'Vert', color: colors.ink },
+    { val: m?.vertical_inches != null ? formatInches(Math.round(m.vertical_inches)) : '--', label: 'Vert', color: colors.ink },
   ];
   return (
     <View style={styles.statStrip}>
@@ -111,6 +113,7 @@ function statusColor(status: string): string {
 
 export default function CoachScreen() {
   const { openChat } = useContext(ChatContext);
+  const { formatInches } = useUnits();
   const [session, setSession] = useState<JumpSession | null>(null);
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
@@ -120,6 +123,14 @@ export default function CoachScreen() {
 
   const handleAnalyzeJump = async () => {
     try {
+      const guest = await isGuestMode();
+      if (guest) {
+        Alert.alert('Account Required', 'Create an account to use AI jump analysis. You can do this in Settings.', [
+          { text: 'OK' },
+        ]);
+        return;
+      }
+
       if (!ImagePicker) {
         Alert.alert('Not available', 'Video picker requires a development build. Run: npx expo run:ios');
         return;
@@ -192,7 +203,7 @@ export default function CoachScreen() {
           <GradeRing grade={grade} score={score} />
         </View>
 
-        <StatStrip session={session} />
+        <StatStrip session={session} formatInches={formatInches} />
 
         {/* Action Buttons */}
         <View style={styles.actionRow}>
@@ -243,7 +254,7 @@ export default function CoachScreen() {
                     ? [
                         { val: `${item.current_value}`, label: 'Current', color: colors.apex },
                         { val: item.optimal_range, label: 'Optimal', color: colors.gain },
-                        { val: item.estimated_gain_inches > 0 ? `+${item.estimated_gain_inches}"` : '--', label: 'Potential', color: colors.signal },
+                        { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
                       ]
                     : undefined
                 }

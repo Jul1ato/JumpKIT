@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
-from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse
+from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse, GuestSyncRequest
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
 from app.auth import get_current_user
@@ -44,6 +44,7 @@ def onboard_user(
             "current_vertical_inches": req.current_vertical_inches,
             "training_days_per_week": req.training_days_per_week,
             "sport": req.sport,
+            "equipment": req.equipment,
         }
 
         if not existing:
@@ -75,6 +76,57 @@ def onboard_user(
         tb = traceback.format_exc()
         print(f"ONBOARD ERROR for user {user_id}: {tb}")
         raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
+
+
+@router.post("/sync-guest", response_model=OnboardingResponse)
+def sync_guest_data(
+    req: GuestSyncRequest,
+    user_id: str = Depends(get_current_user),
+):
+    """Sync locally-stored guest data after the user creates an account.
+    Stores the profile and program without re-generating."""
+    # If user already exists, return existing program
+    existing = repo.get_user(user_id)
+    if existing:
+        program = repo.get_active_program(user_id)
+        if program:
+            return OnboardingResponse(user_id=user_id, program_id=program["id"])
+
+    user_data = {
+        "email": "",
+        "name": req.name,
+        "gender": req.gender,
+        "height_inches": req.height_inches,
+        "weight_lbs": req.weight_lbs,
+        "age": req.age,
+        "experience_level": req.experience_level,
+        "injury_notes": req.injury_notes or "",
+        "vertical_goal_inches": req.vertical_goal_inches,
+        "current_vertical_inches": req.current_vertical_inches,
+        "training_days_per_week": req.training_days_per_week,
+        "sport": req.sport,
+        "equipment": req.equipment,
+    }
+
+    if not existing:
+        repo.create_user(user_id, user_data)
+
+    # Store the program from local storage with the real user_id
+    program_id = str(uuid.uuid4())
+    program = {
+        "id": program_id,
+        "user_id": user_id,
+        "name": req.program.get("name", "Vertical Jump Program"),
+        "total_weeks": req.program.get("total_weeks", 8),
+        "current_week": req.program.get("current_week", 1),
+        "exercises_json": req.program.get("exercises_json", {}),
+        "reasoning": req.program.get("reasoning"),
+        "created_by": "ai",
+        "active": True,
+    }
+    repo.create_program(program)
+
+    return OnboardingResponse(user_id=user_id, program_id=program_id)
 
 
 @router.get("/me/check")
@@ -253,6 +305,26 @@ def get_program(user_id: str = Depends(get_current_user)):
     if not program:
         raise HTTPException(status_code=404, detail="No program found")
 
+    # Check if program is completed (past 8 weeks) and auto-renew
+    created_at = program.get("created_at")
+    total_weeks = program.get("total_weeks", 8)
+    if created_at:
+        from datetime import timezone
+        created = datetime.fromisoformat(str(created_at))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        elapsed_days = (now - created).days
+        program_duration_days = total_weeks * 7
+
+        if elapsed_days >= program_duration_days:
+            try:
+                program = _renew_program(user_id, user, program)
+            except Exception as e:
+                import traceback
+                print(f"PROGRAM RENEWAL ERROR for user {user_id}: {traceback.format_exc()}")
+                # Fall through and return the old program so the user isn't blocked
+
     # Fix programs missing rest days
     training_days = user.get("training_days_per_week", 4)
     exercises = program.get("exercises_json", {})
@@ -260,3 +332,47 @@ def get_program(user_id: str = Depends(get_current_user)):
         program["exercises_json"] = _ensure_rest_days(exercises, training_days)
 
     return program
+
+
+def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
+    """Archive the completed program and generate a new one with progression."""
+    # Build profile from user record
+    profile = {
+        "name": user.get("name", "Athlete"),
+        "gender": user.get("gender"),
+        "age": user.get("age"),
+        "height_inches": user.get("height_inches"),
+        "weight_lbs": user.get("weight_lbs"),
+        "experience_level": user.get("experience_level"),
+        "current_vertical_inches": user.get("current_vertical_inches"),
+        "vertical_goal_inches": user.get("vertical_goal_inches"),
+        "training_days_per_week": user.get("training_days_per_week", 4),
+        "equipment": user.get("equipment", []),
+        "injury_notes": user.get("injury_notes", ""),
+        "sport": user.get("sport"),
+    }
+
+    # Generate new program with previous program context for progression
+    program_data = generate_program(profile, previous_program=old_program)
+
+    # Archive old program
+    repo.deactivate_program(old_program["id"])
+
+    # Create new program
+    new_sequence = (old_program.get("sequence_number") or 1) + 1
+    new_program = {
+        "id": str(uuid.uuid4()),
+        "user_id": user_id,
+        "name": program_data.get("program_name", "Vertical Jump Program"),
+        "total_weeks": 8,
+        "current_week": 1,
+        "exercises_json": {"weeks": program_data.get("weeks", {})},
+        "reasoning": program_data.get("reasoning"),
+        "created_by": "ai",
+        "active": True,
+        "sequence_number": new_sequence,
+        "previous_program_id": old_program["id"],
+    }
+    repo.create_program(new_program)
+
+    return repo.get_active_program(user_id)

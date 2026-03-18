@@ -27,6 +27,7 @@ def create_user(user_id: str, data: dict) -> dict:
         "current_vertical_inches": data.get("current_vertical_inches"),
         "training_days_per_week": data.get("training_days_per_week", 4),
         "sport": data.get("sport"),
+        "equipment": data.get("equipment", []),
     }
     result = get_client().table("users").insert(row).execute()
     return result.data[0]
@@ -58,6 +59,8 @@ def create_program(data: dict) -> dict:
         "reasoning": data.get("reasoning"),
         "created_by": data.get("created_by", "ai"),
         "active": data.get("active", True),
+        "sequence_number": data.get("sequence_number", 1),
+        "previous_program_id": data.get("previous_program_id"),
     }
     result = get_client().table("programs").insert(row).execute()
     return result.data[0]
@@ -81,6 +84,12 @@ def get_active_program(user_id: str) -> dict | None:
 def get_program_by_id(program_id: str) -> dict | None:
     """Get a program by its ID."""
     result = get_client().table("programs").select("*").eq("id", program_id).execute()
+    return result.data[0] if result.data else None
+
+
+def deactivate_program(program_id: str) -> dict | None:
+    """Mark a program as inactive (archived)."""
+    result = get_client().table("programs").update({"active": False}).eq("id", program_id).execute()
     return result.data[0] if result.data else None
 
 
@@ -312,3 +321,17 @@ def get_nudge(user_id: str) -> str | None:
         .execute()
     )
     return result.data[0]["text"] if result.data else None
+
+
+# ── Support Requests ──────────────────────────────────────────────────
+
+def create_support_request(user_id: str, subject: str, message: str) -> dict:
+    """Insert a support request."""
+    row = {
+        "id": str(uuid.uuid4()),
+        "user_id": user_id,
+        "subject": subject,
+        "message": message,
+    }
+    result = get_client().table("support_requests").insert(row).execute()
+    return result.data[0]

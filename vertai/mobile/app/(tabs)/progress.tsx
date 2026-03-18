@@ -6,12 +6,13 @@ import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
 import type { ProgressData, ProgressMilestone } from '@/services/api';
 import { getProfile } from '@/services/storage';
+import { useUnits } from '@/contexts/UnitsContext';
 
-function HeroStat({ personalBest }: { personalBest: number }) {
+function HeroStat({ personalBest, formatInches }: { personalBest: number; formatInches: (v: number) => string }) {
   return (
     <View style={styles.heroStat}>
       <Text style={styles.eyebrow}>Vertical Jump</Text>
-      <Text style={styles.heroVal}>{personalBest > 0 ? `${personalBest}"` : '—'}</Text>
+      <Text style={styles.heroVal}>{personalBest > 0 ? formatInches(personalBest) : '—'}</Text>
       <View style={styles.heroTagRow}>
         <View style={styles.tagGain}><Text style={styles.tagGainText}>{personalBest > 0 ? 'Personal Best' : 'No Data Yet'}</Text></View>
       </View>
@@ -20,26 +21,26 @@ function HeroStat({ personalBest }: { personalBest: number }) {
   );
 }
 
-function StatCards({ starting, gain, goal }: { starting: number; gain: number; goal: number }) {
+function StatCards({ starting, gain, goal, formatInches }: { starting: number; gain: number; goal: number; formatInches: (v: number) => string }) {
   return (
     <View style={styles.statGrid}>
       <View style={styles.statCard}>
         <Text style={styles.statCardLabel}>Started</Text>
-        <Text style={[styles.statCardVal, { color: colors.ink }]}>{starting > 0 ? `${starting}"` : '—'}</Text>
+        <Text style={[styles.statCardVal, { color: colors.ink }]}>{starting > 0 ? formatInches(starting) : '—'}</Text>
       </View>
       <View style={styles.statCard}>
         <Text style={styles.statCardLabel}>Gained</Text>
-        <Text style={[styles.statCardVal, { color: colors.gain }]}>{gain > 0 ? `+${gain}"` : '—'}</Text>
+        <Text style={[styles.statCardVal, { color: colors.gain }]}>{gain > 0 ? `+${formatInches(gain)}` : '—'}</Text>
       </View>
       <View style={styles.statCard}>
         <Text style={styles.statCardLabel}>Goal</Text>
-        <Text style={[styles.statCardVal, { color: colors.apex }]}>{goal > 0 ? `${goal}"` : '—'}</Text>
+        <Text style={[styles.statCardVal, { color: colors.apex }]}>{goal > 0 ? formatInches(goal) : '—'}</Text>
       </View>
     </View>
   );
 }
 
-function JumpChart({ history }: { history: ProgressData['jump_history'] }) {
+function JumpChart({ history, formatInches }: { history: ProgressData['jump_history']; formatInches: (v: number) => string }) {
   if (history.length === 0) {
     return (
       <View style={styles.chartCard}>
@@ -72,7 +73,7 @@ function JumpChart({ history }: { history: ProgressData['jump_history'] }) {
       <View style={styles.chartArea}>
         <View style={styles.chartYLabels}>
           {[maxVal, Math.round((maxVal + minVal) / 2), minVal].map((label, i) => (
-            <Text key={i} style={styles.chartYLabel}>{label}"</Text>
+            <Text key={i} style={styles.chartYLabel}>{formatInches(label)}</Text>
           ))}
         </View>
         <View style={styles.chartBars}>
@@ -138,6 +139,7 @@ function milestoneIcon(type: string): { icon: string; iconBg: string; iconColor:
 }
 
 export default function ProgressScreen() {
+  const { formatInches } = useUnits();
   const [data, setData] = useState<ProgressData | null>(null);
   const [goal, setGoal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -186,9 +188,9 @@ export default function ProgressScreen() {
           </Pressable>
         </View>
 
-        <HeroStat personalBest={progress.personal_best} />
-        <StatCards starting={progress.starting_measurement} gain={progress.total_gain} goal={goal} />
-        <JumpChart history={progress.jump_history} />
+        <HeroStat personalBest={progress.personal_best} formatInches={formatInches} />
+        <StatCards starting={progress.starting_measurement} gain={progress.total_gain} goal={goal} formatInches={formatInches} />
+        <JumpChart history={progress.jump_history} formatInches={formatInches} />
 
         {progress.milestones.length > 0 ? (
           <>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -6,7 +6,7 @@ import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'reac
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgram } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
-import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay } from '@/services/storage';
+import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay, isGuestMode } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 function formatSets(ex: ProgramExercise): string {
@@ -75,21 +75,29 @@ type WeekSelectorProps = {
   dayData: Record<string, TrainingDay>;
   completedLogs: Map<string, { duration_min: number; exercise_count: number }>;
   currentWeek: number;
+  programCreatedAt?: string;
 };
 
-function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData, completedLogs, currentWeek }: WeekSelectorProps) {
+function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData, completedLogs, currentWeek, programCreatedAt }: WeekSelectorProps) {
+  const programStart = programCreatedAt ? new Date(programCreatedAt) : new Date();
+
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.daySelector} contentContainerStyle={styles.daySelectorContent}>
       {dayKeys.map((key, i) => {
         const day = dayData[key];
         const rest = isRestDay(day?.name, day?.blocks);
         const done = completedLogs.has(`${currentWeek}-${key}`);
+        // Calculate actual calendar date for this day
+        const dayOffset = (currentWeek - 1) * 7 + i;
+        const actualDate = new Date(programStart);
+        actualDate.setDate(actualDate.getDate() + dayOffset);
+        const dayLabel = WEEK_LABELS[actualDate.getDay() === 0 ? 6 : actualDate.getDay() - 1] ?? `D${key}`;
         return (
           <DayPill
             key={key}
-            day={i < WEEK_LABELS.length ? WEEK_LABELS[i] : `D${key}`}
-            num={i + 1}
-            status={rest ? 'rest' : key === selectedDay ? 'active' : done ? 'done' : 'upcoming'}
+            day={dayLabel}
+            num={actualDate.getDate()}
+            status={key === selectedDay ? 'active' : rest ? 'rest' : done ? 'done' : 'upcoming'}
             isDone={done}
             onPress={() => onSelectDay(key)}
           />
@@ -137,21 +145,15 @@ function ExerciseRow({ name, desc, sets, isLast }: ExerciseRowProps) {
 
 type WorkoutBlockProps = {
   title?: string;
-  tag?: string;
   exercises: { name: string; desc: string; sets: string }[];
 };
 
-function WorkoutBlock({ title, tag, exercises }: WorkoutBlockProps) {
+function WorkoutBlock({ title, exercises }: WorkoutBlockProps) {
   return (
     <View style={styles.workoutBlock}>
       {title && (
         <View style={styles.workoutBlockHeader}>
           <Text style={styles.workoutBlockTitle}>{title}</Text>
-          {tag && (
-            <View style={styles.tagApex}>
-              <Text style={styles.tagApexText}>{tag}</Text>
-            </View>
-          )}
         </View>
       )}
       <View style={styles.workoutBlockBody}>
@@ -263,11 +265,23 @@ export default function TrainScreen() {
         setLoading(false);
       }
 
-      // Then try to fetch fresh from backend
+      // Then try to fetch fresh from backend (skip in guest mode)
+      const guest = await isGuestMode();
+      if (guest) { setLoading(false); return; }
       try {
         const fresh = await fetchProgram();
+
+        // Detect if a new program was generated (auto-renewal after week 8)
+        if (cached && fresh.id !== cached.id) {
+          setSelectedWeekRaw(1);
+          setSelectedDay('1');
+          await saveSelectedWeek(1);
+          await saveSelectedDay('1');
+        } else if (savedWeek == null) {
+          setSelectedWeekRaw(fresh.current_week ?? 1);
+        }
+
         setProgram(fresh);
-        if (savedWeek == null) setSelectedWeekRaw(fresh.current_week ?? 1);
         await saveProgramData(fresh);
       } catch {
         // Backend down — cached data is already set above
@@ -278,6 +292,30 @@ export default function TrainScreen() {
       setLoading(false);
     }
   }
+
+  // Compute today's week and day within the program (date-only, no time-of-day drift)
+  const today = useMemo(() => {
+    if (!program?.created_at) return null;
+    const created = new Date(program.created_at);
+    const now = new Date();
+    // Normalize to midnight local time to avoid hour/minute drift
+    const createdDate = new Date(created.getFullYear(), created.getMonth(), created.getDate());
+    const nowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((nowDate.getTime() - createdDate.getTime()) / (1000 * 60 * 60 * 24));
+    const week = Math.min(Math.floor(diffDays / 7) + 1, program.total_weeks);
+    const day = String((diffDays % 7) + 1);
+    return week > 0 ? { week, day } : null;
+  }, [program?.created_at, program?.total_weeks]);
+
+  // Navigate to today's week and day when program loads
+  useEffect(() => {
+    if (today) {
+      setSelectedWeekRaw(today.week);
+      setSelectedDayRaw(today.day);
+    }
+  }, [today?.week, today?.day]);
+
+  const isViewingTodayWeek = today != null && selectedWeek === today.week;
 
   // Derive current day data from program
   const weekData = program?.exercises_json?.weeks?.[String(selectedWeek)];
@@ -333,12 +371,34 @@ export default function TrainScreen() {
           onChangeWeek={setSelectedWeek}
         />
 
-        <Pressable style={styles.calHeader} onPress={() => setCalOpen(!calOpen)}>
-          <Text style={styles.calMonth}>March 2026</Text>
-          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={calOpen ? { transform: [{ rotate: '180deg' }] } : undefined}>
-            <Polyline points="6 9 12 15 18 9" />
-          </Svg>
-        </Pressable>
+        <View style={styles.calHeaderRow}>
+          <Pressable style={styles.calHeader} onPress={() => setCalOpen(!calOpen)}>
+            <Text style={styles.calMonth}>{(() => {
+              const start = program?.created_at ? new Date(program.created_at) : new Date();
+              const weekStart = new Date(start);
+              weekStart.setDate(weekStart.getDate() + (selectedWeek - 1) * 7);
+              return weekStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            })()}</Text>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={calOpen ? { transform: [{ rotate: '180deg' }] } : undefined}>
+              <Polyline points="6 9 12 15 18 9" />
+            </Svg>
+          </Pressable>
+          {!isViewingTodayWeek && today && (
+            <Pressable
+              style={styles.todayBtn}
+              onPress={() => {
+                setSelectedWeek(today.week);
+                setSelectedDay(today.day);
+                setCalOpen(false);
+              }}
+            >
+              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="15 18 9 12 15 6" />
+              </Svg>
+              <Text style={styles.todayBtnText}>Back to Today</Text>
+            </Pressable>
+          )}
+        </View>
 
         {!calOpen && dayKeys.length > 0 && (
           <WeekSelector
@@ -348,9 +408,20 @@ export default function TrainScreen() {
             dayData={weekData?.days ?? {}}
             completedLogs={completedLogs}
             currentWeek={selectedWeek}
+            programCreatedAt={program?.created_at}
           />
         )}
-        {calOpen && <MonthGrid />}
+        {calOpen && <MonthGrid
+          programCreatedAt={program?.created_at}
+          totalWeeks={program?.total_weeks ?? 8}
+          completedLogs={completedLogs}
+          selectedWeek={selectedWeek}
+          onSelectDate={(week, day) => {
+            setSelectedWeek(week);
+            setSelectedDay(day);
+            setCalOpen(false);
+          }}
+        />}
 
         {completedLogs.has(`${selectedWeek}-${selectedDay}`) && (() => {
           const log = completedLogs.get(`${selectedWeek}-${selectedDay}`)!;
@@ -375,7 +446,7 @@ export default function TrainScreen() {
               <WorkoutBlock
                 key={i}
                 title={block.name}
-                tag="AI Generated"
+
                 exercises={block.exercises.map(ex => ({
                   name: ex.name,
                   desc: ex.notes || '',
@@ -476,17 +547,94 @@ export default function TrainScreen() {
   );
 }
 
-function MonthGrid() {
+function MonthGrid({ programCreatedAt, totalWeeks, completedLogs, selectedWeek, onSelectDate }: {
+  programCreatedAt?: string;
+  totalWeeks: number;
+  completedLogs: Map<string, { duration_min: number; exercise_count: number }>;
+  selectedWeek: number;
+  onSelectDate: (week: number, day: string) => void;
+}) {
   type CellStatus = 'dim' | 'done' | 'today' | 'train' | 'rest' | 'normal';
-  const weeks: { num: number | null; status: CellStatus }[][] = [
-    [{ num: 24, status: 'dim' }, { num: 25, status: 'dim' }, { num: 26, status: 'dim' }, { num: 27, status: 'dim' }, { num: 28, status: 'dim' }, { num: 1, status: 'done' }, { num: 2, status: 'rest' }],
-    [{ num: 3, status: 'done' }, { num: 4, status: 'today' }, { num: 5, status: 'train' }, { num: 6, status: 'rest' }, { num: 7, status: 'train' }, { num: 8, status: 'rest' }, { num: 9, status: 'train' }],
-    [{ num: 10, status: 'train' }, { num: 11, status: 'train' }, { num: 12, status: 'train' }, { num: 13, status: 'rest' }, { num: 14, status: 'train' }, { num: 15, status: 'rest' }, { num: 16, status: 'train' }],
-    [{ num: 17, status: 'train' }, { num: 18, status: 'train' }, { num: 19, status: 'train' }, { num: 20, status: 'rest' }, { num: 21, status: 'train' }, { num: 22, status: 'rest' }, { num: 23, status: 'train' }],
-    [{ num: 24, status: 'train' }, { num: 25, status: 'train' }, { num: 26, status: 'train' }, { num: 27, status: 'rest' }, { num: 28, status: 'train' }, { num: 29, status: 'rest' }, { num: 30, status: 'normal' }],
-    [{ num: 31, status: 'normal' }, { num: null, status: 'dim' }, { num: null, status: 'dim' }, { num: null, status: 'dim' }, { num: null, status: 'dim' }, { num: null, status: 'dim' }, { num: null, status: 'dim' }],
-  ];
+  type Cell = { num: number | null; status: CellStatus; programWeek?: number; programDay?: string };
   const dayHeaders = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  const programStart = programCreatedAt ? new Date(programCreatedAt) : new Date();
+  // Show the month that the selected week falls in
+  const weekStartDate = new Date(programStart);
+  weekStartDate.setDate(weekStartDate.getDate() + (selectedWeek - 1) * 7);
+  const year = weekStartDate.getFullYear();
+  const month = weekStartDate.getMonth();
+  const today = new Date();
+
+  const programEnd = new Date(programStart);
+  programEnd.setDate(programEnd.getDate() + totalWeeks * 7 - 1);
+
+  // Build completed dates set from logs
+  const completedDates = new Set<string>();
+  completedLogs.forEach((_, key) => {
+    const [w, d] = key.split('-').map(Number);
+    if (w && d) {
+      const logDate = new Date(programStart);
+      logDate.setDate(logDate.getDate() + (w - 1) * 7 + (d - 1));
+      completedDates.add(`${logDate.getFullYear()}-${logDate.getMonth()}-${logDate.getDate()}`);
+    }
+  });
+
+  // First day of the month and days in month
+  const firstOfMonth = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startWeekday = (firstOfMonth.getDay() + 6) % 7;
+
+  // Helper: map a date to program week + day
+  function dateToProgramWeekDay(d: Date): { week: number; day: string } | null {
+    const programStartDate = new Date(programStart.getFullYear(), programStart.getMonth(), programStart.getDate());
+    const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((target.getTime() - programStartDate.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0 || diffDays >= totalWeeks * 7) return null;
+    const week = Math.floor(diffDays / 7) + 1;
+    const day = String((diffDays % 7) + 1);
+    return { week, day };
+  }
+
+  // Build grid
+  const weeks: Cell[][] = [];
+  let row: Cell[] = [];
+
+  // Previous month filler
+  const prevMonthDays = new Date(year, month, 0).getDate();
+  for (let i = 0; i < startWeekday; i++) {
+    row.push({ num: prevMonthDays - startWeekday + 1 + i, status: 'dim' });
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const d = new Date(year, month, day);
+    const dateKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const isToday = d.toDateString() === today.toDateString();
+    const inProgram = d >= new Date(programStart.getFullYear(), programStart.getMonth(), programStart.getDate()) && d <= programEnd;
+    const isDone = completedDates.has(dateKey);
+
+    let status: CellStatus = 'normal';
+    if (isToday) status = 'today';
+    else if (isDone) status = 'done';
+    else if (inProgram && d < today) status = 'rest';
+    else if (inProgram) status = 'train';
+
+    const wd = dateToProgramWeekDay(d);
+    row.push({ num: day, status, programWeek: wd?.week, programDay: wd?.day });
+    if (row.length === 7) {
+      weeks.push(row);
+      row = [];
+    }
+  }
+
+  // Next month filler
+  if (row.length > 0) {
+    let nextDay = 1;
+    while (row.length < 7) {
+      row.push({ num: nextDay++, status: 'dim' });
+    }
+    weeks.push(row);
+  }
 
   return (
     <View style={styles.monthGridWrap}>
@@ -496,7 +644,16 @@ function MonthGrid() {
       {weeks.map((week, wi) => (
         <View key={wi} style={styles.monthRow}>
           {week.map((cell, ci) => (
-            <View key={ci} style={styles.monthCell}>
+            <Pressable
+              key={ci}
+              style={styles.monthCell}
+              onPress={() => {
+                if (cell.programWeek && cell.programDay) {
+                  onSelectDate(cell.programWeek, cell.programDay);
+                }
+              }}
+              disabled={!cell.programWeek}
+            >
               <View style={[
                 styles.monthCellInner,
                 cell.status === 'today' && styles.monthCellInnerToday,
@@ -510,7 +667,7 @@ function MonthGrid() {
                 cell.status === 'rest' && { color: colors.ink3 },
                 cell.status === 'today' && { color: '#fff' },
               ]}>{cell.num ?? ''}</Text>
-            </View>
+            </Pressable>
           ))}
         </View>
       ))}
@@ -565,8 +722,11 @@ const styles = StyleSheet.create({
   weekPillTextActive: { color: '#fff' },
 
   // Calendar Toggle
-  calHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
+  calHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, position: 'relative' },
+  calHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   calMonth: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink },
+  todayBtn: { position: 'absolute', right: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.apexLight },
+  todayBtnText: { fontFamily: fonts.dataMedium, fontSize: 12, color: colors.apex, letterSpacing: 0.5 },
 
   // Day Selector
   daySelector: { marginBottom: 20 },
@@ -592,8 +752,6 @@ const styles = StyleSheet.create({
   workoutBlock: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, marginBottom: 12, overflow: 'hidden' },
   workoutBlockHeader: { paddingVertical: 14, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.border },
   workoutBlockTitle: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink },
-  tagApex: { backgroundColor: colors.apexLight, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1, borderColor: 'rgba(255,75,0,0.2)' },
-  tagApexText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 3, textTransform: 'uppercase', color: colors.apex },
   workoutBlockBody: { paddingHorizontal: 18, paddingVertical: 4 },
 
   // Exercise Row

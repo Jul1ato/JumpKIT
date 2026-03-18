@@ -21,7 +21,8 @@ import {
 } from '@expo-google-fonts/manrope';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
-import { isOnboardingComplete, setOnboardingComplete } from '../services/storage';
+import { UnitsProvider } from '../contexts/UnitsContext';
+import { isOnboardingComplete, setOnboardingComplete, isGuestMode } from '../services/storage';
 import { checkUserExists } from '../services/api';
 
 // DEV ONLY: expose a global reset so you can call it from the JS debugger
@@ -48,7 +49,13 @@ function RootNavigator() {
 
     (async () => {
       if (!session) {
-        setDestination('onboarding');
+        const localDone = await isOnboardingComplete();
+        const guest = await isGuestMode();
+        if (localDone && guest) {
+          setDestination('tabs');
+        } else {
+          setDestination('onboarding');
+        }
         setChecked(true);
         return;
       }
@@ -98,6 +105,8 @@ function RootNavigator() {
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="session" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="plan-reasoning" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="privacy" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }
@@ -125,7 +134,9 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <RootNavigator />
+      <UnitsProvider>
+        <RootNavigator />
+      </UnitsProvider>
     </AuthProvider>
   );
 }

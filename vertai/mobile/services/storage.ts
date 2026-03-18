@@ -11,6 +11,7 @@ const WORKOUT_LOGS_KEY = "@vertai/workout_logs";
 const CHAT_HISTORY_KEY = "@vertai/chat_history";
 const SELECTED_WEEK_KEY = "@vertai/selected_week";
 const SELECTED_DAY_KEY = "@vertai/selected_day";
+const GUEST_MODE_KEY = "@vertai/guest_mode";
 
 export async function isOnboardingComplete(): Promise<boolean> {
   const value = await AsyncStorage.getItem(ONBOARDING_KEY);
@@ -99,4 +100,17 @@ export async function saveSelectedDay(day: string): Promise<void> {
 
 export async function getSelectedDay(): Promise<string | null> {
   return AsyncStorage.getItem(SELECTED_DAY_KEY);
+}
+
+export async function setGuestMode(isGuest: boolean): Promise<void> {
+  if (isGuest) {
+    await AsyncStorage.setItem(GUEST_MODE_KEY, "true");
+  } else {
+    await AsyncStorage.removeItem(GUEST_MODE_KEY);
+  }
+}
+
+export async function isGuestMode(): Promise<boolean> {
+  const value = await AsyncStorage.getItem(GUEST_MODE_KEY);
+  return value === "true";
 }

@@ -1,16 +1,57 @@
 import logging
+import time
+import uuid
+from collections import defaultdict
 
 import anthropic
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.config import ANTHROPIC_API_KEY
 from app.auth import get_current_user
+from app.models import OnboardingRequest
+from app.program_gen import generate_program
 from app import repository as repo
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/programs", tags=["programs"])
+
+# Simple in-memory rate limiter for guest endpoint: IP -> list of timestamps
+_guest_rate: dict[str, list[float]] = defaultdict(list)
+_GUEST_RATE_LIMIT = 3  # max generations per IP per hour
+_GUEST_RATE_WINDOW = 3600  # seconds
+
+
+@router.post("/generate-guest")
+def generate_guest_program(req: OnboardingRequest, request: Request):
+    """Generate a program without authentication. Returns the program JSON
+    directly without storing it in the database."""
+    ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    # Clean old entries and check rate limit
+    _guest_rate[ip] = [t for t in _guest_rate[ip] if now - t < _GUEST_RATE_WINDOW]
+    if len(_guest_rate[ip]) >= _GUEST_RATE_LIMIT:
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
+    _guest_rate[ip].append(now)
+
+    try:
+        program_data = generate_program(req.model_dump())
+    except Exception as e:
+        logger.exception("Guest program generation failed")
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
+
+    return {
+        "id": str(uuid.uuid4()),
+        "user_id": "guest",
+        "name": program_data.get("program_name", "Vertical Jump Program"),
+        "total_weeks": 8,
+        "current_week": 1,
+        "exercises_json": {"weeks": program_data.get("weeks", {})},
+        "reasoning": program_data.get("reasoning"),
+        "created_by": "ai",
+        "active": True,
+    }
 
 
 @router.get("/{program_id}")
