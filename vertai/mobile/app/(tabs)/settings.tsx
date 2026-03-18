@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnits } from '@/contexts/UnitsContext';
+import { useSubscription } from '@/contexts/SubscriptionContext';
 import { isGuestMode, setGuestMode, getProfile, getProgramData, saveUserId, saveProgramId } from '@/services/storage';
 import { syncGuestData } from '@/services/api';
 
@@ -25,6 +26,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { user, session, signOut } = useAuth();
   const { units, toggleUnits } = useUnits();
+  const { isPro, presentPaywall, presentCustomerCenter } = useSubscription();
   const [notifications, setNotifications] = useState(true);
   const [guest, setGuest] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -116,6 +118,40 @@ export default function SettingsScreen() {
             </Pressable>
           </>
         ) : null}
+
+        {/* Subscription */}
+        <Text style={styles.sectionHeader}>SUBSCRIPTION</Text>
+        <View style={styles.card}>
+          {isPro ? (
+            <Pressable
+              style={styles.row}
+              onPress={() => presentCustomerCenter()}
+            >
+              <View style={styles.rowLeft}>
+                <Ionicons name="diamond-outline" size={20} color={colors.signal} />
+                <View>
+                  <Text style={[styles.rowLabel, { color: colors.signal }]}>Pro Plan</Text>
+                  <Text style={styles.guestHint}>Manage your subscription</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+            </Pressable>
+          ) : (
+            <Pressable
+              style={styles.row}
+              onPress={() => presentPaywall()}
+            >
+              <View style={styles.rowLeft}>
+                <Ionicons name="flash-outline" size={20} color={colors.apex} />
+                <View>
+                  <Text style={[styles.rowLabel, { color: colors.apex }]}>Upgrade to Pro</Text>
+                  <Text style={styles.guestHint}>Unlock AI coaching, video analysis & more</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.apex} />
+            </Pressable>
+          )}
+        </View>
 
         {/* Preferences */}
         <Text style={styles.sectionHeader}>PREFERENCES</Text>

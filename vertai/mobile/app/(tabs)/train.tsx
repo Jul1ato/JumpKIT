@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Dimensions, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
@@ -8,6 +8,7 @@ import { fetchProgram } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
 import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay, isGuestMode } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
+import { useSubscription } from '@/contexts/SubscriptionContext';
 
 function formatSets(ex: ProgramExercise): string {
   if (ex.sets && ex.reps != null) {
@@ -36,6 +37,96 @@ function ProgramHeader({ name, currentWeek, totalWeeks, dayName, estimatedMinute
       </View>
       <View style={styles.progressTrack}>
         <View style={[styles.progressFill, { width: `${pct}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+const CARD_WIDTH = Dimensions.get('window').width - 40;
+
+function LockedProgramCard() {
+  return (
+    <View style={[styles.programHeader, styles.lockedCard, { width: CARD_WIDTH }]}>
+      <View style={styles.lockedLockCircle}>
+        <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z" />
+          <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </Svg>
+      </View>
+      <Text style={styles.lockedEyebrow}>NEXT PROGRAM</Text>
+      <Text style={styles.lockedTitle}>Your Next Chapter</Text>
+      <Text style={styles.lockedSubtitle}>Unlocks after completing Week 8</Text>
+    </View>
+  );
+}
+
+type ProgramCardCarouselProps = {
+  name: string;
+  currentWeek: number;
+  totalWeeks: number;
+  dayName?: string;
+  estimatedMinutes?: number;
+};
+
+function ProgramCardCarousel({ name, currentWeek, totalWeeks, dayName, estimatedMinutes }: ProgramCardCarouselProps) {
+  const scrollRef = useRef<FlatList>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
+    if (viewableItems.length > 0 && viewableItems[0].index != null) {
+      setActiveIndex(viewableItems[0].index);
+    }
+  }).current;
+
+  const data = [{ type: 'active' as const }, { type: 'locked' as const }];
+
+  return (
+    <View style={styles.carouselWrap}>
+      <FlatList
+        ref={scrollRef}
+        data={data}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        keyExtractor={(item) => item.type}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
+        getItemLayout={(_, index) => ({ length: CARD_WIDTH, offset: CARD_WIDTH * index, index })}
+        renderItem={({ item }) =>
+          item.type === 'active' ? (
+            <View style={{ width: CARD_WIDTH }}>
+              <ProgramHeader
+                name={name}
+                currentWeek={currentWeek}
+                totalWeeks={totalWeeks}
+                dayName={dayName}
+                estimatedMinutes={estimatedMinutes}
+              />
+            </View>
+          ) : (
+            <LockedProgramCard />
+          )
+        }
+      />
+
+      {activeIndex === 0 && (
+        <Pressable style={styles.arrowRight} onPress={() => scrollRef.current?.scrollToIndex({ index: 1, animated: true })}>
+          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <Polyline points="9 6 15 12 9 18" />
+          </Svg>
+        </Pressable>
+      )}
+      {activeIndex === 1 && (
+        <Pressable style={styles.arrowLeft} onPress={() => scrollRef.current?.scrollToIndex({ index: 0, animated: true })}>
+          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <Polyline points="15 18 9 12 15 6" />
+          </Svg>
+        </Pressable>
+      )}
+
+      <View style={styles.dotRow}>
+        <View style={[styles.dot, activeIndex === 0 ? styles.dotActive : styles.dotInactive]} />
+        <View style={[styles.dot, activeIndex === 1 ? styles.dotActive : styles.dotInactive]} />
       </View>
     </View>
   );
@@ -205,6 +296,8 @@ function PlanInsightTeaser({ onPress }: { onPress: () => void }) {
 
 export default function TrainScreen() {
   const router = useRouter();
+  const { isPro } = useSubscription();
+  const prevIsPro = useRef(isPro);
   const [calOpen, setCalOpen] = useState(false);
   const [program, setProgram] = useState<Program | null>(null);
   const [loading, setLoading] = useState(true);
@@ -230,6 +323,22 @@ export default function TrainScreen() {
     })();
     loadProgram();
   }, []);
+
+  // When user upgrades to Pro, fetch the AI-generated program from backend
+  useEffect(() => {
+    if (isPro && !prevIsPro.current) {
+      (async () => {
+        try {
+          const fresh = await fetchProgram();
+          setProgram(fresh);
+          await saveProgramData(fresh);
+        } catch {
+          // Backend down — keep current program
+        }
+      })();
+    }
+    prevIsPro.current = isPro;
+  }, [isPro]);
 
   // Reload cached data and completed status when returning to this screen
   useFocusEffect(
@@ -355,7 +464,7 @@ export default function TrainScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <Text style={styles.screenTitle}>Training</Text>
-        <ProgramHeader
+        <ProgramCardCarousel
           name={program.name}
           currentWeek={selectedWeek}
           totalWeeks={program.total_weeks}
@@ -698,8 +807,22 @@ const styles = StyleSheet.create({
   restDayTipDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.borderDark },
   restDayTipText: { fontFamily: fonts.dataMedium, fontSize: 13, letterSpacing: 1, color: colors.ink3 },
 
+  // Carousel
+  carouselWrap: { position: 'relative', marginBottom: 20 },
+  lockedCard: { alignItems: 'center', justifyContent: 'center', paddingVertical: 28, opacity: 0.7 },
+  lockedLockCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.apexLight, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  lockedEyebrow: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, color: colors.apex, marginBottom: 8 },
+  lockedTitle: { fontFamily: fonts.display700, fontSize: 20, color: colors.ink3, marginBottom: 6 },
+  lockedSubtitle: { fontFamily: fonts.body, fontSize: 13, color: colors.borderDark },
+  dotRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 2 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  dotActive: { backgroundColor: colors.apex },
+  dotInactive: { backgroundColor: colors.borderDark },
+  arrowRight: { position: 'absolute', right: 4, top: '45%', width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  arrowLeft: { position: 'absolute', left: 4, top: '45%', width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+
   // Program Header
-  programHeader: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 20 },
+  programHeader: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 0 },
   programWeek: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 6 },
   programName: { fontFamily: fonts.display700, fontSize: 22, color: colors.ink, marginBottom: 14 },
   progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },

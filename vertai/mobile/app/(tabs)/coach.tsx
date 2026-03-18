@@ -7,6 +7,7 @@ import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from 
 import { isGuestMode } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
+import ProGate from '@/components/ProGate';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
 let ImagePicker: typeof import('expo-image-picker') | null = null;
@@ -188,6 +189,7 @@ export default function CoachScreen() {
   const recommendations = coaching?.recommendations ?? [];
 
   return (
+    <ProGate feature="AI Jump Analysis" description="Upload a jump video and get AI-powered coaching feedback, form grading, and personalized recommendations.">
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {/* Header */}
@@ -301,6 +303,7 @@ export default function CoachScreen() {
         </Pressable>
       </ScrollView>
     </SafeAreaView>
+    </ProGate>
   );
 }
 

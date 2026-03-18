@@ -11,3 +11,4 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "")          # Gmail address to receive support emails
 SUPPORT_EMAIL_PASSWORD = os.getenv("SUPPORT_EMAIL_PASSWORD", "")  # Gmail app password
+REVENUECAT_WEBHOOK_SECRET = os.getenv("REVENUECAT_WEBHOOK_SECRET", "")  # RevenueCat webhook auth secret

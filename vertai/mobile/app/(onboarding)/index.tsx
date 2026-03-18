@@ -1301,7 +1301,7 @@ export default function OnboardingScreen() {
         goalVert={goalSkipped ? 0 : goalVert}
         trainingDays={trainingDays}
         injuryNotes={injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes : "")}
-        onStart={() => router.replace("/(tabs)")}
+        onStart={() => router.replace("/paywall")}
       />
     );
   }

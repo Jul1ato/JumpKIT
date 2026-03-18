@@ -11,6 +11,7 @@ const WORKOUT_LOGS_KEY = "@vertai/workout_logs";
 const CHAT_HISTORY_KEY = "@vertai/chat_history";
 const SELECTED_WEEK_KEY = "@vertai/selected_week";
 const SELECTED_DAY_KEY = "@vertai/selected_day";
+const EXERCISE_HISTORY_KEY = "@vertai/exercise_history";
 const GUEST_MODE_KEY = "@vertai/guest_mode";
 
 export async function isOnboardingComplete(): Promise<boolean> {
@@ -100,6 +101,22 @@ export async function saveSelectedDay(day: string): Promise<void> {
 
 export async function getSelectedDay(): Promise<string | null> {
   return AsyncStorage.getItem(SELECTED_DAY_KEY);
+}
+
+export async function saveExerciseHistory(
+  history: Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[] }>,
+): Promise<void> {
+  // Merge with existing history (keep most recent per exercise)
+  const existing = await getExerciseHistory();
+  const merged = { ...existing, ...history };
+  await AsyncStorage.setItem(EXERCISE_HISTORY_KEY, JSON.stringify(merged));
+}
+
+export async function getExerciseHistory(): Promise<
+  Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[] }>
+> {
+  const raw = await AsyncStorage.getItem(EXERCISE_HISTORY_KEY);
+  return raw ? JSON.parse(raw) : {};
 }
 
 export async function setGuestMode(isGuest: boolean): Promise<void> {

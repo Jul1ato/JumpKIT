@@ -18,6 +18,8 @@ import { colors, fonts, spacing, radii } from '@/constants/theme';
 import { sendChatMessage, ChatMessage } from '@/services/api';
 import { saveChatHistory, getChatHistory } from '@/services/storage';
 import { CoachIcon } from '@/app/(tabs)/_layout';
+import { useSubscription } from '@/contexts/SubscriptionContext';
+import ProGate from '@/components/ProGate';
 
 interface ChatModalProps {
   visible: boolean;
@@ -33,6 +35,7 @@ const QUICK_REPLIES = [
 
 export default function ChatModal({ visible, onClose }: ChatModalProps) {
   const insets = useSafeAreaInsets();
+  const { isPro } = useSubscription();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -143,8 +146,12 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
             <View style={styles.headerSpacer} />
           </View>
 
-          {/* Messages */}
-          {messages.length === 0 && !isLoading ? (
+          {/* Pro gate */}
+          {!isPro ? (
+            <ProGate feature="AI Coach Chat" description="Get personalized coaching advice powered by AI that knows your program, stats, and goals.">
+              <View />
+            </ProGate>
+          ) : messages.length === 0 && !isLoading ? (
             renderEmptyState()
           ) : (
             <FlatList
@@ -159,7 +166,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
           )}
 
           {/* Typing indicator */}
-          {isLoading && (
+          {isPro && isLoading && (
             <View style={styles.typingWrap}>
               <View style={styles.coachBadge}>
                 <Text style={styles.coachBadgeText}>AI</Text>
@@ -170,7 +177,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
           )}
 
           {/* Input */}
-          <View style={styles.inputBar}>
+          {!isPro ? null : <View style={styles.inputBar}>
             <TextInput
               style={styles.input}
               placeholder="Ask your coach..."
@@ -194,7 +201,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
                 <Path d="M22 2L15 22 11 13 2 9z" />
               </Svg>
             </Pressable>
-          </View>
+          </View>}
         </KeyboardAvoidingView>
       </View>
     </Modal>

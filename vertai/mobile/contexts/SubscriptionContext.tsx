@@ -1,0 +1,240 @@
+/**
+ * Subscription context — wraps the app and provides Pro subscription state.
+ *
+ * Uses RevenueCat (react-native-purchases + react-native-purchases-ui)
+ * to manage in-app subscriptions with built-in Paywall and Customer Center.
+ */
+
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { Alert } from "react-native";
+import Purchases, {
+  type CustomerInfo,
+  type PurchasesOfferings,
+  type PurchasesPackage,
+  LOG_LEVEL,
+} from "react-native-purchases";
+import RevenueCatUI from "react-native-purchases-ui";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useAuth } from "./AuthContext";
+
+const IS_PRO_KEY = "@vertai/is_pro";
+const HAS_SEEN_PAYWALL_KEY = "@vertai/has_seen_paywall";
+
+// RevenueCat API key (Apple — use platform-specific keys if you add Android)
+const REVENUECAT_API_KEY = "test_dQaYJpLvipFnZFUhTFLydPhFthP";
+
+const PRO_ENTITLEMENT = "VertAI Pro";
+
+interface SubscriptionContextType {
+  isPro: boolean;
+  loading: boolean;
+  offerings: PurchasesOfferings | null;
+  purchaseMonthly: () => Promise<void>;
+  purchaseAnnual: () => Promise<void>;
+  purchaseLifetime: () => Promise<void>;
+  presentPaywall: () => Promise<boolean>;
+  presentCustomerCenter: () => Promise<void>;
+  restorePurchases: () => Promise<void>;
+  hasSeenPaywall: boolean;
+  setPaywallSeen: () => Promise<void>;
+}
+
+const SubscriptionContext = createContext<SubscriptionContextType>({
+  isPro: false,
+  loading: true,
+  offerings: null,
+  purchaseMonthly: async () => {},
+  purchaseAnnual: async () => {},
+  purchaseLifetime: async () => {},
+  presentPaywall: async () => false,
+  presentCustomerCenter: async () => {},
+  restorePurchases: async () => {},
+  hasSeenPaywall: false,
+  setPaywallSeen: async () => {},
+});
+
+export function useSubscription() {
+  return useContext(SubscriptionContext);
+}
+
+export function SubscriptionProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [isPro, setIsPro] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [offerings, setOfferings] = useState<PurchasesOfferings | null>(null);
+  const [hasSeenPaywall, setHasSeenPaywall] = useState(false);
+  const [configured, setConfigured] = useState(false);
+
+  // Load cached state on mount
+  useEffect(() => {
+    (async () => {
+      const [cachedPro, cachedPaywall] = await Promise.all([
+        AsyncStorage.getItem(IS_PRO_KEY),
+        AsyncStorage.getItem(HAS_SEEN_PAYWALL_KEY),
+      ]);
+      if (cachedPro === "true") setIsPro(true);
+      if (cachedPaywall === "true") setHasSeenPaywall(true);
+    })();
+  }, []);
+
+  // Configure RevenueCat
+  useEffect(() => {
+    if (configured) return;
+
+    try {
+      Purchases.setLogLevel(LOG_LEVEL.VERBOSE);
+      Purchases.configure({ apiKey: REVENUECAT_API_KEY });
+      setConfigured(true);
+    } catch (e) {
+      console.warn("RevenueCat configuration failed:", e);
+      setLoading(false);
+    }
+  }, [configured]);
+
+  // Login/logout with RevenueCat when auth changes
+  useEffect(() => {
+    if (!configured) return;
+
+    (async () => {
+      try {
+        if (user?.id) {
+          const { customerInfo } = await Purchases.logIn(user.id);
+          updateProStatus(customerInfo);
+        } else {
+          await Purchases.logOut();
+        }
+      } catch (e) {
+        console.warn("RevenueCat login/logout error:", e);
+      }
+    })();
+  }, [user?.id, configured]);
+
+  // Fetch offerings and initial customer info
+  useEffect(() => {
+    if (!configured) return;
+
+    (async () => {
+      try {
+        const [offeringsResult, customerInfo] = await Promise.all([
+          Purchases.getOfferings(),
+          Purchases.getCustomerInfo(),
+        ]);
+        setOfferings(offeringsResult);
+        updateProStatus(customerInfo);
+      } catch (e) {
+        console.warn("RevenueCat fetch error:", e);
+      } finally {
+        setLoading(false);
+      }
+    })();
+
+    // Listen for subscription changes
+    const listener = (info: CustomerInfo) => {
+      updateProStatus(info);
+    };
+    Purchases.addCustomerInfoUpdateListener(listener);
+
+    return () => {
+      Purchases.removeCustomerInfoUpdateListener(listener);
+    };
+  }, [configured]);
+
+  const updateProStatus = useCallback(async (info: CustomerInfo) => {
+    const active = typeof info.entitlements.active[PRO_ENTITLEMENT] !== "undefined";
+    setIsPro(active);
+    await AsyncStorage.setItem(IS_PRO_KEY, String(active));
+  }, []);
+
+  const purchasePackage = useCallback(async (pkg: PurchasesPackage) => {
+    const { customerInfo } = await Purchases.purchasePackage(pkg);
+    updateProStatus(customerInfo);
+  }, [updateProStatus]);
+
+  const purchaseMonthly = useCallback(async () => {
+    const monthly = offerings?.current?.monthly;
+    if (!monthly) throw new Error("Monthly package not available");
+    await purchasePackage(monthly);
+  }, [offerings, purchasePackage]);
+
+  const purchaseAnnual = useCallback(async () => {
+    const annual = offerings?.current?.annual;
+    if (!annual) throw new Error("Annual package not available");
+    await purchasePackage(annual);
+  }, [offerings, purchasePackage]);
+
+  const purchaseLifetime = useCallback(async () => {
+    const lifetime = offerings?.current?.lifetime;
+    if (!lifetime) throw new Error("Lifetime package not available");
+    await purchasePackage(lifetime);
+  }, [offerings, purchasePackage]);
+
+  /**
+   * Present RevenueCat's built-in Paywall UI.
+   * Returns true if the user purchased/restored (now has Pro), false otherwise.
+   */
+  const presentPaywall = useCallback(async (): Promise<boolean> => {
+    try {
+      await RevenueCatUI.presentPaywallIfNeeded({
+        requiredEntitlementIdentifier: PRO_ENTITLEMENT,
+        displayCloseButton: true,
+      });
+      // After paywall dismisses, check entitlement status
+      const customerInfo = await Purchases.getCustomerInfo();
+      const nowPro = typeof customerInfo.entitlements.active[PRO_ENTITLEMENT] !== "undefined";
+      updateProStatus(customerInfo);
+      return nowPro;
+    } catch (e: any) {
+      console.warn("Paywall presentation error:", e);
+      Alert.alert(
+        "Paywall Unavailable",
+        "Could not load the subscription paywall. Please make sure you have an internet connection and try again.",
+      );
+      return false;
+    }
+  }, [updateProStatus]);
+
+  /**
+   * Present RevenueCat's built-in Customer Center for subscription management.
+   */
+  const presentCustomerCenter = useCallback(async () => {
+    try {
+      await RevenueCatUI.presentCustomerCenter();
+    } catch (e) {
+      console.warn("Customer Center error:", e);
+      Alert.alert(
+        "Unavailable",
+        "Could not open subscription management. Please try again later.",
+      );
+    }
+  }, []);
+
+  const restorePurchases = useCallback(async () => {
+    const info = await Purchases.restorePurchases();
+    updateProStatus(info);
+  }, [updateProStatus]);
+
+  const setPaywallSeen = useCallback(async () => {
+    setHasSeenPaywall(true);
+    await AsyncStorage.setItem(HAS_SEEN_PAYWALL_KEY, "true");
+  }, []);
+
+  return (
+    <SubscriptionContext.Provider
+      value={{
+        isPro,
+        loading,
+        offerings,
+        purchaseMonthly,
+        purchaseAnnual,
+        purchaseLifetime,
+        presentPaywall,
+        presentCustomerCenter,
+        restorePurchases,
+        hasSeenPaywall,
+        setPaywallSeen,
+      }}
+    >
+      {children}
+    </SubscriptionContext.Provider>
+  );
+}

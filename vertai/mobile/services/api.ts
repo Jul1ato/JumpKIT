@@ -331,7 +331,13 @@ export async function fetchProgress(): Promise<ProgressData> {
 export async function logWorkout(payload: {
   program_id?: string;
   date: string;
-  exercises_completed: { id: string; name: string; sets_done: number; sets_total: number }[];
+  exercises_completed: {
+    id: string;
+    name: string;
+    sets_done: number;
+    sets_total: number;
+    sets?: { weight: number | null; reps: number | null; completed: boolean }[];
+  }[];
   duration_min?: number;
 }): Promise<{ id: string; status: string }> {
   const res = await fetch(`${API_BASE}/workouts/log`, {
@@ -426,6 +432,20 @@ export async function submitSupportRequest(
   return res.json();
 }
 
+/** Fetch previous performance data for a batch of exercises. */
+export async function fetchBatchHistory(
+  exerciseNames: string[],
+): Promise<Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[]; sets_done: number; sets_total: number }>> {
+  const res = await fetch(`${API_BASE}/workouts/batch-history`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({ exercise_names: exerciseNames }),
+  });
+  if (!res.ok) throw new Error(`Batch history failed (${res.status})`);
+  const data = await res.json();
+  return data.history;
+}
+
 /** Generate instructions and notes for a swapped exercise. */
 export async function fetchExerciseInfo(
   exerciseName: string,
@@ -437,6 +457,48 @@ export async function fetchExerciseInfo(
   });
   if (!res.ok) {
     throw new Error(`Exercise info failed (${res.status})`);
+  }
+  return res.json();
+}
+
+/** Get subscription status for the authenticated user. */
+export async function getSubscriptionStatus(): Promise<{
+  is_pro: boolean;
+  status: string;
+  product_id?: string;
+  expires_at?: string;
+}> {
+  const res = await fetch(`${API_BASE}/subscriptions/status`, {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error(`Subscription check failed (${res.status})`);
+  return res.json();
+}
+
+/** Get a premade program for free-tier users (authenticated). */
+export async function getPremadeProgram(): Promise<Program> {
+  const res = await fetch(`${API_BASE}/programs/premade`, {
+    method: "POST",
+    headers: await authHeaders(),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Premade program failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Get a premade program for free-tier guest users. */
+export async function getPremadeGuestProgram(
+  experienceLevel: string = "beginner",
+): Promise<Program> {
+  const res = await fetch(
+    `${API_BASE}/programs/premade-guest?experience_level=${encodeURIComponent(experienceLevel)}`,
+    { method: "POST", headers: { "Content-Type": "application/json" } },
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Premade guest program failed (${res.status}): ${text}`);
   }
   return res.json();
 }

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends
+from pydantic import BaseModel
 from app.models import WorkoutLogIn
 from app.auth import get_current_user
 from app import repository as repo
@@ -25,3 +26,16 @@ def log_workout(
     background_tasks.add_task(generate_nudge, user_id)
 
     return record
+
+
+class BatchHistoryRequest(BaseModel):
+    exercise_names: list[str]
+
+
+@router.post("/batch-history")
+def get_batch_history(
+    body: BatchHistoryRequest,
+    user_id: str = Depends(get_current_user),
+):
+    history = repo.get_exercise_history(user_id, body.exercise_names)
+    return {"history": history}

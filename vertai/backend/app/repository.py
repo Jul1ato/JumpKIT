@@ -130,6 +130,28 @@ def get_workout_logs(user_id: str, limit: int = 100) -> list[dict]:
     return result.data
 
 
+def get_exercise_history(user_id: str, exercise_names: list[str], limit: int = 1) -> dict[str, dict]:
+    """Find the most recent workout log containing each exercise, return its set data."""
+    logs = get_workout_logs(user_id, limit=50)
+    results: dict[str, dict] = {}
+    remaining = set(name.lower() for name in exercise_names)
+
+    for log in logs:
+        if not remaining:
+            break
+        for ex in log.get("exercises_completed", []):
+            name_lower = ex.get("name", "").lower()
+            if name_lower in remaining:
+                results[ex["name"]] = {
+                    "date": log.get("date"),
+                    "sets": ex.get("sets", []),
+                    "sets_done": ex.get("sets_done", 0),
+                    "sets_total": ex.get("sets_total", 0),
+                }
+                remaining.discard(name_lower)
+    return results
+
+
 # ── Jump Sessions ──────────────────────────────────────────────────────
 
 def create_session(data: dict) -> dict:
@@ -321,6 +343,33 @@ def get_nudge(user_id: str) -> str | None:
         .execute()
     )
     return result.data[0]["text"] if result.data else None
+
+
+# ── Subscriptions ─────────────────────────────────────────────────────
+
+def get_subscription(user_id: str) -> dict | None:
+    """Get the active subscription for a user."""
+    result = (
+        get_client()
+        .table("subscriptions")
+        .select("*")
+        .eq("user_id", user_id)
+        .order("updated_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def upsert_subscription(user_id: str, data: dict) -> dict:
+    """Create or update a subscription for a user."""
+    row = {
+        "user_id": user_id,
+        **data,
+        "updated_at": datetime.now().isoformat(),
+    }
+    result = get_client().table("subscriptions").upsert(row, on_conflict="user_id").execute()
+    return result.data[0] if result.data else row
 
 
 # ── Support Requests ──────────────────────────────────────────────────

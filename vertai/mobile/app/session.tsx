@@ -15,8 +15,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Circle, Polyline, Line, Path } from 'react-native-svg';
 import { colors, fonts, radii } from '@/constants/theme';
 import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api';
-import { logWorkout, fetchExerciseInfo } from '@/services/api';
-import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog } from '@/services/storage';
+import { logWorkout, fetchExerciseInfo, fetchBatchHistory } from '@/services/api';
+import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog, saveExerciseHistory, getExerciseHistory } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 
 // ---------- Helpers ----------
@@ -43,7 +43,14 @@ function isNumericReps(reps: number | string | undefined): boolean {
 
 // ---------- Types ----------
 
-type SetTracker = Record<string, boolean[]>;
+interface SetData {
+  weight: number | null;  // lbs
+  reps: number | null;
+  completed: boolean;
+}
+
+type SetTracker = Record<string, SetData[]>;
+type PreviousPerformance = Record<string, { weight: number | null; reps: number | null }[]>;
 
 type ExerciseModifications = Record<string, {
   sets?: number;
@@ -142,29 +149,93 @@ function getOrderedIndices(blockKey: string, length: number, blockOrders: BlockO
 
 // ---------- Subcomponents ----------
 
-function SetCheckboxes({
+function SetRows({
   exerciseKey,
   totalSets,
   completedSets,
+  previousPerformance,
   onToggle,
+  onUpdateWeight,
+  onUpdateReps,
+  onAddSet,
+  prescribedReps,
 }: {
   exerciseKey: string;
   totalSets: number;
   completedSets: SetTracker;
+  previousPerformance: PreviousPerformance;
   onToggle: (key: string, setIdx: number) => void;
+  onUpdateWeight: (key: string, setIdx: number, weight: number | null) => void;
+  onUpdateReps: (key: string, setIdx: number, reps: number | null) => void;
+  onAddSet: (key: string) => void;
+  prescribedReps?: number | string;
 }) {
-  const sets = completedSets[exerciseKey] ?? Array(totalSets).fill(false);
+  const sets = completedSets[exerciseKey] ?? Array(totalSets).fill(null).map(() => ({ weight: null, reps: null, completed: false }));
+  const prev = previousPerformance[exerciseKey];
+  const repsPlaceholder = prescribedReps != null ? String(prescribedReps) : '';
+
   return (
-    <View style={s.setCheckboxRow}>
-      {sets.map((done, i) => (
-        <Pressable
-          key={i}
-          onPress={() => onToggle(exerciseKey, i)}
-          style={[s.setCheckbox, done && s.setCheckboxDone]}
-        >
-          {done ? <CheckIcon size={12} /> : <Text style={s.setCheckboxLabel}>{i + 1}</Text>}
-        </Pressable>
-      ))}
+    <View style={s.setRowsContainer}>
+      {/* Header */}
+      <View style={s.setRowHeader}>
+        <Text style={[s.setRowHeaderText, { width: 30 }]}>SET</Text>
+        <Text style={[s.setRowHeaderText, { flex: 1 }]}>PREVIOUS</Text>
+        <Text style={[s.setRowHeaderText, { width: 64 }]}>LBS</Text>
+        <Text style={[s.setRowHeaderText, { width: 50 }]}>REPS</Text>
+        <View style={{ width: 32 }} />
+      </View>
+
+      {/* Set rows */}
+      {sets.map((setData, i) => {
+        const prevSet = prev?.[i];
+        const prevText = prevSet && prevSet.weight != null
+          ? `${prevSet.weight} × ${prevSet.reps ?? '?'}`
+          : '—';
+
+        return (
+          <View key={i} style={[s.setRow, setData.completed && s.setRowDone]}>
+            <Text style={[s.setRowNum, setData.completed && s.setRowTextDone]}>{i + 1}</Text>
+            <Text style={[s.setRowPrev, setData.completed && s.setRowTextDone]}>{prevText}</Text>
+            <TextInput
+              style={[s.setRowInput, { width: 64 }, setData.completed && s.setRowInputDone]}
+              keyboardType="number-pad"
+              placeholder="—"
+              placeholderTextColor={colors.ink3}
+              value={setData.weight != null ? String(setData.weight) : ''}
+              onChangeText={(t) => {
+                const n = t === '' ? null : parseInt(t, 10);
+                if (t !== '' && isNaN(n!)) return;
+                onUpdateWeight(exerciseKey, i, n);
+              }}
+              selectTextOnFocus
+            />
+            <TextInput
+              style={[s.setRowInput, { width: 50 }, setData.completed && s.setRowInputDone]}
+              keyboardType="number-pad"
+              placeholder={repsPlaceholder || '—'}
+              placeholderTextColor={colors.ink3}
+              value={setData.reps != null ? String(setData.reps) : ''}
+              onChangeText={(t) => {
+                const n = t === '' ? null : parseInt(t, 10);
+                if (t !== '' && isNaN(n!)) return;
+                onUpdateReps(exerciseKey, i, n);
+              }}
+              selectTextOnFocus
+            />
+            <Pressable
+              onPress={() => onToggle(exerciseKey, i)}
+              style={[s.setCheckbox, setData.completed && s.setCheckboxDone]}
+            >
+              {setData.completed ? <CheckIcon size={12} /> : <Text style={s.setCheckboxLabel}>{i + 1}</Text>}
+            </Pressable>
+          </View>
+        );
+      })}
+
+      {/* Add set button */}
+      <Pressable style={s.addSetBtn} onPress={() => onAddSet(exerciseKey)}>
+        <Text style={s.addSetBtnText}>+ Add Set</Text>
+      </Pressable>
     </View>
   );
 }
@@ -181,7 +252,11 @@ function ExerciseCard({
   exercise,
   exerciseKey,
   completedSets,
+  previousPerformance,
   onToggleSet,
+  onUpdateWeight,
+  onUpdateReps,
+  onAddSet,
   isExpanded,
   onToggleExpand,
   onStartRest,
@@ -191,7 +266,11 @@ function ExerciseCard({
   exercise: ProgramExercise;
   exerciseKey: string;
   completedSets: SetTracker;
+  previousPerformance: PreviousPerformance;
   onToggleSet: (key: string, setIdx: number) => void;
+  onUpdateWeight: (key: string, setIdx: number, weight: number | null) => void;
+  onUpdateReps: (key: string, setIdx: number, reps: number | null) => void;
+  onAddSet: (key: string) => void;
   isExpanded: boolean;
   onToggleExpand: () => void;
   onStartRest: (seconds: number) => void;
@@ -199,8 +278,8 @@ function ExerciseCard({
   isActive?: boolean;
 }) {
   const sets = completedSets[exerciseKey] ?? [];
-  const doneCount = sets.filter(Boolean).length;
-  const allDone = !isSkipped && doneCount === (exercise.sets || 1);
+  const doneCount = sets.filter(sd => sd.completed).length;
+  const allDone = !isSkipped && doneCount === (exercise.sets || 1) && sets.length > 0;
 
   if (isSkipped) {
     return (
@@ -241,11 +320,16 @@ function ExerciseCard({
       )}
 
       <View style={s.exerciseCardBody}>
-        <SetCheckboxes
+        <SetRows
           exerciseKey={exerciseKey}
           totalSets={exercise.sets || 1}
           completedSets={completedSets}
+          previousPerformance={previousPerformance}
           onToggle={onToggleSet}
+          onUpdateWeight={onUpdateWeight}
+          onUpdateReps={onUpdateReps}
+          onAddSet={onAddSet}
+          prescribedReps={exercise.reps}
         />
         {exercise.rest_s && exercise.rest_s > 0 && (
           <Pressable style={s.restBtn} onPress={() => onStartRest(exercise.rest_s!)}>
@@ -566,6 +650,7 @@ export default function SessionScreen() {
   const [dayData, setDayData] = useState<TrainingDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [completedSets, setCompletedSets] = useState<SetTracker>({});
+  const [previousPerformance, setPreviousPerformance] = useState<PreviousPerformance>({});
   const [expandedExercise, setExpandedExercise] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [restTimer, setRestTimer] = useState<{ active: boolean; remaining: number; total: number }>({
@@ -604,12 +689,14 @@ export default function SessionScreen() {
           if (d) {
             setDayData(d);
             const tracker: SetTracker = {};
+            const makeEmptySets = (n: number): SetData[] =>
+              Array(n).fill(null).map(() => ({ weight: null, reps: null, completed: false }));
             d.warmup?.forEach((ex, ei) => {
-              tracker[exKey('warmup', 0, ei)] = Array(ex.sets || 1).fill(false);
+              tracker[exKey('warmup', 0, ei)] = makeEmptySets(ex.sets || 1);
             });
             d.blocks?.forEach((block, bi) => {
               block.exercises.forEach((ex, ei) => {
-                tracker[exKey('block', bi, ei)] = Array(ex.sets || 1).fill(false);
+                tracker[exKey('block', bi, ei)] = makeEmptySets(ex.sets || 1);
               });
             });
             setCompletedSets(tracker);
@@ -620,6 +707,46 @@ export default function SessionScreen() {
       }
     })();
   }, []);
+
+  // Load previous performance data for each exercise
+  useEffect(() => {
+    if (!dayData) return;
+    const allExercises: { name: string; key: string }[] = [];
+    dayData.warmup?.forEach((ex, ei) => {
+      allExercises.push({ name: ex.name, key: exKey('warmup', 0, ei) });
+    });
+    dayData.blocks?.forEach((block, bi) => {
+      block.exercises.forEach((ex, ei) => {
+        allExercises.push({ name: ex.name, key: exKey('block', bi, ei) });
+      });
+    });
+    const uniqueNames = [...new Set(allExercises.map(e => e.name))];
+
+    const buildPrevPerf = (history: Record<string, { sets: { weight: number | null; reps: number | null; completed: boolean }[] }>) => {
+      const prev: PreviousPerformance = {};
+      for (const { name, key } of allExercises) {
+        const h = history[name];
+        if (h?.sets?.length) {
+          prev[key] = h.sets
+            .filter(sd => sd.completed)
+            .map(sd => ({ weight: sd.weight, reps: sd.reps }));
+        }
+      }
+      return prev;
+    };
+
+    // Try local cache first (offline-first)
+    getExerciseHistory().then(local => {
+      if (Object.keys(local).length > 0) {
+        setPreviousPerformance(buildPrevPerf(local));
+      }
+    }).catch(() => {});
+
+    // Then try API for fresher data
+    fetchBatchHistory(uniqueNames).then(history => {
+      setPreviousPerformance(buildPrevPerf(history));
+    }).catch(() => {});
+  }, [dayData]);
 
   // Elapsed timer (paused in edit mode)
   useEffect(() => {
@@ -743,6 +870,7 @@ export default function SessionScreen() {
     // In-session edit: sync completedSets with modifications
     setCompletedSets(prev => {
       const next = { ...prev };
+      const emptySet = (): SetData => ({ weight: null, reps: null, completed: false });
       for (const key of skippedExercises) {
         delete next[key];
       }
@@ -750,13 +878,13 @@ export default function SessionScreen() {
         if (mod.sets != null && next[key]) {
           const current = next[key];
           if (mod.sets > current.length) {
-            next[key] = [...current, ...Array(mod.sets - current.length).fill(false)];
+            next[key] = [...current, ...Array(mod.sets - current.length).fill(null).map(emptySet)];
           } else if (mod.sets < current.length) {
             next[key] = current.slice(0, mod.sets);
           }
         }
         if (mod.name != null && next[key]) {
-          next[key] = Array(next[key].length).fill(false);
+          next[key] = Array(next[key].length).fill(null).map(emptySet);
         }
       }
       // Init set trackers for added exercises
@@ -764,7 +892,7 @@ export default function SessionScreen() {
         for (const ex of exercises) {
           const addedKey = `added-${ex.id}`;
           if (!next[addedKey]) {
-            next[addedKey] = Array(ex.sets || 1).fill(false);
+            next[addedKey] = Array(ex.sets || 1).fill(null).map(emptySet);
           }
         }
       }
@@ -863,8 +991,48 @@ export default function SessionScreen() {
 
   const toggleSet = useCallback((key: string, setIdx: number) => {
     setCompletedSets(prev => {
+      const sets = [...(prev[key] ?? [])].map(sd => ({ ...sd }));
+      if (!sets[setIdx]) return prev;
+      sets[setIdx].completed = !sets[setIdx].completed;
+      // Auto-fill weight/reps if completing and fields are empty
+      if (sets[setIdx].completed) {
+        if (sets[setIdx].weight == null) {
+          const prevSet = sets[setIdx - 1];
+          const prevPerf = previousPerformance[key]?.[setIdx];
+          sets[setIdx].weight = prevSet?.weight ?? prevPerf?.weight ?? null;
+        }
+        if (sets[setIdx].reps == null) {
+          const prevSet = sets[setIdx - 1];
+          const prevPerf = previousPerformance[key]?.[setIdx];
+          sets[setIdx].reps = prevSet?.reps ?? prevPerf?.reps ?? null;
+        }
+      }
+      return { ...prev, [key]: sets };
+    });
+  }, [previousPerformance]);
+
+  const updateSetWeight = useCallback((key: string, setIdx: number, weight: number | null) => {
+    setCompletedSets(prev => {
+      const sets = [...(prev[key] ?? [])].map(sd => ({ ...sd }));
+      if (!sets[setIdx]) return prev;
+      sets[setIdx].weight = weight;
+      return { ...prev, [key]: sets };
+    });
+  }, []);
+
+  const updateSetReps = useCallback((key: string, setIdx: number, reps: number | null) => {
+    setCompletedSets(prev => {
+      const sets = [...(prev[key] ?? [])].map(sd => ({ ...sd }));
+      if (!sets[setIdx]) return prev;
+      sets[setIdx].reps = reps;
+      return { ...prev, [key]: sets };
+    });
+  }, []);
+
+  const addSet = useCallback((key: string) => {
+    setCompletedSets(prev => {
       const sets = [...(prev[key] ?? [])];
-      sets[setIdx] = !sets[setIdx];
+      sets.push({ weight: null, reps: null, completed: false });
       return { ...prev, [key]: sets };
     });
   }, []);
@@ -945,10 +1113,10 @@ export default function SessionScreen() {
   }, [effectiveWarmup, effectiveBlocks, skippedExercises]);
 
   const totalSets = activeKeys.reduce((acc, key) => acc + (completedSets[key]?.length ?? 0), 0);
-  const doneSets = activeKeys.reduce((acc, key) => acc + (completedSets[key]?.filter(Boolean).length ?? 0), 0);
+  const doneSets = activeKeys.reduce((acc, key) => acc + (completedSets[key]?.filter(sd => sd.completed).length ?? 0), 0);
   const completedExerciseCount = activeKeys.filter(key => {
     const sets = completedSets[key];
-    return sets && sets.length > 0 && sets.every(Boolean);
+    return sets && sets.length > 0 && sets.every(sd => sd.completed);
   }).length;
 
   // Top muscle groups for header subtitle
@@ -963,7 +1131,7 @@ export default function SessionScreen() {
   const currentExerciseKey = useMemo(() => {
     return activeKeys.find(key => {
       const sets = completedSets[key];
-      return sets && sets.some(s => !s);
+      return sets && sets.some(sd => !sd.completed);
     }) ?? null;
   }, [activeKeys, completedSets]);
 
@@ -975,7 +1143,7 @@ export default function SessionScreen() {
       const programId = await getProgramId();
       const durationMin = Math.round(elapsedSeconds / 60);
 
-      const exercisesCompleted: { id: string; name: string; sets_done: number; sets_total: number }[] = [];
+      const exercisesCompleted: { id: string; name: string; sets_done: number; sets_total: number; sets: { weight: number | null; reps: number | null; completed: boolean }[] }[] = [];
 
       for (const { exercise, key } of effectiveWarmup) {
         if (skippedExercises.has(key)) continue;
@@ -983,8 +1151,9 @@ export default function SessionScreen() {
         exercisesCompleted.push({
           id: exercise.id ?? `warmup-${key}`,
           name: exercise.name,
-          sets_done: sets.filter(Boolean).length,
+          sets_done: sets.filter(sd => sd.completed).length,
           sets_total: sets.length,
+          sets: sets.map(sd => ({ weight: sd.weight, reps: sd.reps, completed: sd.completed })),
         });
       }
 
@@ -995,8 +1164,9 @@ export default function SessionScreen() {
           exercisesCompleted.push({
             id: exercise.id,
             name: exercise.name,
-            sets_done: sets.filter(Boolean).length,
+            sets_done: sets.filter(sd => sd.completed).length,
             sets_total: sets.length,
+            sets: sets.map(sd => ({ weight: sd.weight, reps: sd.reps, completed: sd.completed })),
           });
         }
       }
@@ -1013,6 +1183,16 @@ export default function SessionScreen() {
         // Backend may be unavailable — will be synced later
       }
       await saveWorkoutLog(logPayload);
+
+      // Update local exercise history cache for future sessions
+      const historyUpdate: Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[] }> = {};
+      for (const ex of exercisesCompleted) {
+        historyUpdate[ex.name] = {
+          date: logPayload.date,
+          sets: ex.sets,
+        };
+      }
+      await saveExerciseHistory(historyUpdate);
     } finally {
       setCompleting(false);
       setShowComplete({
@@ -1161,7 +1341,11 @@ export default function SessionScreen() {
                   exercise={exercise}
                   exerciseKey={key}
                   completedSets={completedSets}
+                  previousPerformance={previousPerformance}
                   onToggleSet={toggleSet}
+                  onUpdateWeight={updateSetWeight}
+                  onUpdateReps={updateSetReps}
+                  onAddSet={addSet}
                   isExpanded={expandedExercise === key}
                   onToggleExpand={() => toggleExpand(key)}
                   onStartRest={startRest}
@@ -1198,7 +1382,11 @@ export default function SessionScreen() {
                   exercise={exercise}
                   exerciseKey={key}
                   completedSets={completedSets}
+                  previousPerformance={previousPerformance}
                   onToggleSet={toggleSet}
+                  onUpdateWeight={updateSetWeight}
+                  onUpdateReps={updateSetReps}
+                  onAddSet={addSet}
                   isExpanded={expandedExercise === key}
                   onToggleExpand={() => toggleExpand(key)}
                   onStartRest={startRest}
@@ -1315,9 +1503,20 @@ const s = StyleSheet.create({
   muscleTag: { backgroundColor: colors.surface2, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2 },
   muscleTagText: { fontFamily: fonts.dataMedium, fontSize: 10, letterSpacing: 1, color: colors.ink3, textTransform: 'lowercase' },
 
-  // Set checkboxes
-  exerciseCardBody: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
-  setCheckboxRow: { flexDirection: 'row', gap: 8 },
+  // Set rows
+  exerciseCardBody: { paddingHorizontal: 16, paddingVertical: 12 },
+  setRowsContainer: { gap: 0 },
+  setRowHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  setRowHeaderText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' as const, color: colors.ink3, textAlign: 'center' as const },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderRadius: 8 },
+  setRowDone: { backgroundColor: colors.gainLight },
+  setRowNum: { width: 30, fontFamily: fonts.data, fontSize: 13, color: colors.ink3, textAlign: 'center' as const },
+  setRowPrev: { flex: 1, fontFamily: fonts.data, fontSize: 12, color: colors.ink3 },
+  setRowTextDone: { color: colors.gain },
+  setRowInput: { backgroundColor: colors.surface2, borderRadius: 6, paddingVertical: 6, paddingHorizontal: 8, fontFamily: fonts.data, fontSize: 14, color: colors.ink, textAlign: 'center' as const },
+  setRowInputDone: { backgroundColor: colors.gainLight, color: colors.gain },
+  addSetBtn: { alignSelf: 'center' as const, paddingVertical: 6, paddingHorizontal: 16, marginTop: 4 },
+  addSetBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 11, letterSpacing: 1, color: colors.apex },
   setCheckbox: { width: 32, height: 32, borderRadius: 8, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   setCheckboxDone: { backgroundColor: colors.apex, borderColor: colors.apex },
   setCheckboxLabel: { fontFamily: fonts.data, fontSize: 12, color: colors.ink3 },

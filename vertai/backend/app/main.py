@@ -1,7 +1,7 @@
 import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import users, sessions, programs, workouts, chat, support
+from app.routers import users, sessions, programs, workouts, chat, support, subscriptions
 from app.config import UPLOAD_DIR
 
 app = FastAPI(
@@ -24,6 +24,7 @@ app.include_router(programs.router)
 app.include_router(workouts.router)
 app.include_router(chat.router)
 app.include_router(support.router)
+app.include_router(subscriptions.router)
 
 
 @app.on_event("startup")

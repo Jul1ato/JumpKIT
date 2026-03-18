@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.models import ChatRequest, ChatResponse
 from app.chat import generate_chat_reply, ChatError
 from app.auth import get_current_user
+from app.subscription import require_pro
 from app import repository as repo
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -15,6 +16,7 @@ def send_message(
     req: ChatRequest,
     user_id: str = Depends(get_current_user),
 ):
+    require_pro(user_id)
     try:
         # Save the user message
         repo.save_chat_message(user_id, "user", req.message)

@@ -11,6 +11,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { supabase } from "../services/supabase";
 import type { Session, User } from "@supabase/supabase-js";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
 interface AuthContextType {
   session: Session | null;
@@ -43,6 +44,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    GoogleSignin.configure({
+      // Web client ID from Google Cloud Console (required for Supabase)
+      webClientId:
+        "936912216410-gnusfluorfs8icp1g5frjm79r3kb576f.apps.googleusercontent.com",
+      iosClientId:
+        "936912216410-gl9prbhlgr8sbff8s2bp4r35jt62o5pl.apps.googleusercontent.com",
+    });
+
     // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
@@ -95,44 +104,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInWithGoogle = async () => {
-    const WebBrowser = await import("expo-web-browser");
-    const { makeRedirectUri } = await import("expo-auth-session");
+    await GoogleSignin.hasPlayServices();
+    const response = await GoogleSignin.signIn();
 
-    const redirectTo = makeRedirectUri();
+    if (!response.data?.idToken) {
+      throw new Error("No ID token from Google");
+    }
 
-    const { data, error } = await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithIdToken({
       provider: "google",
-      options: {
-        redirectTo,
-        skipBrowserRedirect: true,
-      },
+      token: response.data.idToken,
     });
 
     if (error) throw error;
-
-    const result = await WebBrowser.openAuthSessionAsync(
-      data.url,
-      redirectTo
-    );
-
-    if (result.type === "success") {
-      const url = result.url;
-      // Supabase returns tokens in the URL fragment
-      const fragment = url.split("#")[1];
-      if (fragment) {
-        const params = new URLSearchParams(fragment);
-        const access_token = params.get("access_token");
-        const refresh_token = params.get("refresh_token");
-
-        if (access_token && refresh_token) {
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token,
-            refresh_token,
-          });
-          if (sessionError) throw sessionError;
-        }
-      }
-    }
   };
 
   const signInWithEmail = async (email: string, password: string) => {

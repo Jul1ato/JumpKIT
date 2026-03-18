@@ -8,6 +8,7 @@ from app.config import UPLOAD_DIR
 from app.cv.pipeline import run_pipeline
 from app.coaching import generate_coaching, CoachingError
 from app.auth import get_current_user
+from app.subscription import require_pro
 from app import repository as repo
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ async def upload_session(
     user_id: str = Depends(get_current_user),
 ):
     """Upload a jump video for analysis."""
+    require_pro(user_id)
     if file.content_type and not file.content_type.startswith("video/"):
         raise HTTPException(status_code=400, detail="File must be a video")
 

@@ -33,7 +33,13 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.936912216410-gl9prbhlgr8sbff8s2bp4r35jt62o5pl"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

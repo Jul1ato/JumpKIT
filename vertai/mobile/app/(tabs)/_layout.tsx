@@ -1,10 +1,11 @@
 import React, { useState, createContext, useContext } from 'react';
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Path, Polyline, Line, Circle, Rect } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import ChatModal from '@/components/ChatModal';
+import { useSubscription } from '@/contexts/SubscriptionContext';
 
 // Context so child screens can open the chat modal
 export const ChatContext = createContext<{ openChat: () => void }>({ openChat: () => {} });
@@ -66,7 +67,9 @@ const TAB_ICONS: Record<string, React.FC<{ color: string }>> = {
   settings: SettingsIcon,
 };
 
-function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps & { isPro?: boolean }) {
+  const router = useRouter();
+  const { isPro, presentPaywall } = useSubscription();
   // Split tabs: left pair, center FAB, right pair
   const leftTabs = state.routes.filter((r) => r.name === 'index' || r.name === 'train');
   const rightTabs = state.routes.filter((r) => r.name === 'progress' || r.name === 'settings');
@@ -111,7 +114,11 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           <View style={styles.fabRing}>
             <Pressable
               style={[styles.fab, isCoachFocused && styles.fabActive]}
-              onPress={() => {
+              onPress={async () => {
+                if (!isPro) {
+                  await presentPaywall();
+                  return;
+                }
                 const event = navigation.emit({ type: 'tabPress', target: coachRoute.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
                   navigation.navigate(coachRoute.name);

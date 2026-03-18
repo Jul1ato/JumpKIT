@@ -21,6 +21,7 @@ import {
 } from '@expo-google-fonts/manrope';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { SubscriptionProvider, useSubscription } from '../contexts/SubscriptionContext';
 import { UnitsProvider } from '../contexts/UnitsContext';
 import { isOnboardingComplete, setOnboardingComplete, isGuestMode } from '../services/storage';
 import { checkUserExists } from '../services/api';
@@ -40,11 +41,12 @@ SplashScreen.preventAutoHideAsync();
 function RootNavigator() {
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
+  const { hasSeenPaywall, loading: subLoading } = useSubscription();
   const [checked, setChecked] = useState(false);
-  const [destination, setDestination] = useState<'onboarding' | 'tabs'>('onboarding');
+  const [destination, setDestination] = useState<'onboarding' | 'paywall' | 'tabs'>('onboarding');
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || subLoading) return;
     setChecked(false);
 
     (async () => {
@@ -52,7 +54,11 @@ function RootNavigator() {
         const localDone = await isOnboardingComplete();
         const guest = await isGuestMode();
         if (localDone && guest) {
-          setDestination('tabs');
+          if (!hasSeenPaywall) {
+            setDestination('paywall');
+          } else {
+            setDestination('tabs');
+          }
         } else {
           setDestination('onboarding');
         }
@@ -63,7 +69,11 @@ function RootNavigator() {
       // Session exists — check if onboarding is done locally
       const localDone = await isOnboardingComplete();
       if (localDone) {
-        setDestination('tabs');
+        if (!hasSeenPaywall) {
+          setDestination('paywall');
+        } else {
+          setDestination('tabs');
+        }
         setChecked(true);
         return;
       }
@@ -73,7 +83,11 @@ function RootNavigator() {
         const result = await checkUserExists();
         if (result.exists) {
           await setOnboardingComplete();
-          setDestination('tabs');
+          if (!hasSeenPaywall) {
+            setDestination('paywall');
+          } else {
+            setDestination('tabs');
+          }
           setChecked(true);
           return;
         }
@@ -85,7 +99,7 @@ function RootNavigator() {
       setDestination('onboarding');
       setChecked(true);
     })();
-  }, [session, authLoading]);
+  }, [session, authLoading, subLoading, hasSeenPaywall]);
 
   useEffect(() => {
     if (checked) SplashScreen.hideAsync();
@@ -93,7 +107,9 @@ function RootNavigator() {
 
   useEffect(() => {
     if (!checked) return;
-    router.replace(destination === 'tabs' ? '/(tabs)' : '/(onboarding)');
+    if (destination === 'tabs') router.replace('/(tabs)');
+    else if (destination === 'paywall') router.replace('/paywall');
+    else router.replace('/(onboarding)');
   }, [checked, destination]);
 
   if (!checked) return null;
@@ -101,6 +117,7 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(onboarding)" />
+      <Stack.Screen name="paywall" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="session" options={{ animation: 'slide_from_bottom' }} />
@@ -134,9 +151,11 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <UnitsProvider>
-        <RootNavigator />
-      </UnitsProvider>
+      <SubscriptionProvider>
+        <UnitsProvider>
+          <RootNavigator />
+        </UnitsProvider>
+      </SubscriptionProvider>
     </AuthProvider>
   );
 }

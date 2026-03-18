@@ -11,6 +11,7 @@ from app.config import ANTHROPIC_API_KEY
 from app.auth import get_current_user
 from app.models import OnboardingRequest
 from app.program_gen import generate_program
+from app.premade_programs import get_premade_template
 from app import repository as repo
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,45 @@ def generate_guest_program(req: OnboardingRequest, request: Request):
         "exercises_json": {"weeks": program_data.get("weeks", {})},
         "reasoning": program_data.get("reasoning"),
         "created_by": "ai",
+        "active": True,
+    }
+
+
+@router.post("/premade")
+def get_premade_program(user_id: str = Depends(get_current_user)):
+    """Return a premade program based on the user's experience level.
+
+    Used for free-tier users who don't have access to AI-generated programs.
+    """
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    level = user.get("experience_level", "beginner")
+    template = get_premade_template(level)
+
+    program = repo.create_program({
+        "user_id": user_id,
+        "name": template["program_name"],
+        "exercises_json": template["exercises_json"],
+        "created_by": "premade",
+    })
+    return program
+
+
+@router.post("/premade-guest")
+def get_premade_guest_program(experience_level: str = "beginner"):
+    """Return a premade program without authentication (guest free tier)."""
+    template = get_premade_template(experience_level)
+    return {
+        "id": str(uuid.uuid4()),
+        "user_id": "guest",
+        "name": template["program_name"],
+        "total_weeks": 8,
+        "current_week": 1,
+        "exercises_json": template["exercises_json"],
+        "reasoning": None,
+        "created_by": "premade",
         "active": True,
     }
 
