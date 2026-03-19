@@ -33,16 +33,10 @@ def _get_jwks_client() -> PyJWKClient:
     return _jwks_client
 
 
-def get_current_user(
+def _decode_token(
     credentials: HTTPAuthorizationCredentials = Security(security),
-) -> str:
-    """Verify Supabase JWT and return the user_id (sub claim).
-
-    Usage in routes:
-        @router.get("/me/dashboard")
-        def get_dashboard(user_id: str = Depends(get_current_user)):
-            ...
-    """
+) -> dict:
+    """Verify Supabase JWT and return the decoded payload."""
     token = credentials.credentials
 
     try:
@@ -53,11 +47,30 @@ def get_current_user(
             algorithms=["ES256", "HS256"],
             audience="authenticated",
         )
-        user_id = payload.get("sub")
-        if not user_id:
+        if not payload.get("sub"):
             raise HTTPException(status_code=401, detail="Invalid token: no sub claim")
-        return user_id
+        return payload
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Security(security),
+) -> str:
+    """Verify Supabase JWT and return the user_id (sub claim).
+
+    Usage in routes:
+        @router.get("/me/dashboard")
+        def get_dashboard(user_id: str = Depends(get_current_user)):
+            ...
+    """
+    return _decode_token(credentials)["sub"]
+
+
+def get_current_user_email(
+    credentials: HTTPAuthorizationCredentials = Security(security),
+) -> str:
+    """Extract the user's email from the Supabase JWT."""
+    return _decode_token(credentials).get("email", "")

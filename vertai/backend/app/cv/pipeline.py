@@ -1,4 +1,8 @@
-"""CV pipeline orchestrator: video → structured measurements."""
+"""CV pipeline orchestrator: video → structured measurements.
+
+Uses RTMPose (via rtmlib) for pose estimation — more accurate and faster
+than MediaPipe for athletic movement analysis.
+"""
 
 import logging
 import uuid
@@ -8,6 +12,7 @@ from app.cv.angle_calculator import compute_angles, _find_max_loading_frame
 from app.cv.timing_metrics import compute_timing
 from app.cv.height_estimator import estimate_vertical, compute_force_multiplier
 from app.cv.confidence import compute_scores
+from app.cv.frame_renderer import render_annotated_frame
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +28,7 @@ def run_pipeline(
 
     Pipeline stages:
     1. Frame extraction — decode video, identify key frames via motion delta
-    2. Pose estimation — MediaPipe Pose on all frames
+    2. Pose estimation — RTMPose on all frames
     3. Refine peak frame — use hip Y-coordinate minimum
     4. Angle calculations — joint angles at key frames
     5. Timing metrics — arm swing delta, ground contact
@@ -99,6 +104,26 @@ def run_pipeline(
         landmarks, takeoff_idx, peak_idx, loading_idx
     )
 
+    # Stage 9: Render annotated key frames
+    logger.info("Stage 9: Rendering annotated key frames...")
+    annotated_frames = {}
+    frame_configs = [
+        ("takeoff", takeoff_idx, {
+            "knee_angle": angles.knee_angle,
+            "hip_angle": angles.hip_angle,
+            "trunk_lean": angles.trunk_lean,
+        }),
+        ("peak", peak_idx, {
+            "shoulder_angle": angles.shoulder_angle,
+        }),
+        ("landing", landing_idx, {}),
+    ]
+    for phase, idx, phase_angles in frame_configs:
+        if landmarks[idx] is not None:
+            annotated_frames[phase] = render_annotated_frame(
+                key_frames.frames[idx], landmarks[idx], phase, phase_angles
+            )
+
     # Package results matching MeasurementSet schema
     result = {
         "id": str(uuid.uuid4()),
@@ -113,6 +138,7 @@ def run_pipeline(
         "force_multiplier": force_multiplier,
         "vertical_inches": round(vertical_inches, 1),
         "confidence_scores": confidence_scores,
+        "annotated_frames": annotated_frames,
     }
 
     logger.info("Pipeline complete: %s", result)

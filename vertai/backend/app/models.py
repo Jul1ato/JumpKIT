@@ -35,6 +35,7 @@ class MeasurementSet(BaseModel):
     force_multiplier: Optional[float] = None
     vertical_inches: Optional[float] = None
     confidence_scores: Optional[dict] = None
+    annotated_frames: Optional[dict] = None
 
 
 # --- Coaching ---

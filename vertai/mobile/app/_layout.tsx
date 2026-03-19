@@ -44,9 +44,16 @@ function RootNavigator() {
   const { hasSeenPaywall, loading: subLoading } = useSubscription();
   const [checked, setChecked] = useState(false);
   const [destination, setDestination] = useState<'onboarding' | 'paywall' | 'tabs'>('onboarding');
+  const [timedOut, setTimedOut] = useState(false);
+
+  // Safety net: proceed even if providers hang
+  useEffect(() => {
+    const timer = setTimeout(() => setTimedOut(true), 12_000);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    if (authLoading || subLoading) return;
+    if ((authLoading || subLoading) && !timedOut) return;
     setChecked(false);
 
     (async () => {

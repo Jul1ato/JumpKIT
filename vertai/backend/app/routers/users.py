@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from app.models import DashboardData, ProgressData, TrainingStats, OnboardingRequest, OnboardingResponse, GuestSyncRequest
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
-from app.auth import get_current_user
+from app.auth import get_current_user, get_current_user_email
 from app import repository as repo
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -17,6 +17,7 @@ def onboard_user(
     req: OnboardingRequest,
     background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user),
+    email: str = Depends(get_current_user_email),
 ):
     """Create user profile + AI-generated program. user_id comes from JWT."""
     import traceback
@@ -32,7 +33,7 @@ def onboard_user(
             # User exists but no program — fall through to generate one
 
         user_data = {
-            "email": "",
+            "email": email,
             "name": req.name,
             "gender": req.gender,
             "height_inches": req.height_inches,
@@ -82,6 +83,7 @@ def onboard_user(
 def sync_guest_data(
     req: GuestSyncRequest,
     user_id: str = Depends(get_current_user),
+    email: str = Depends(get_current_user_email),
 ):
     """Sync locally-stored guest data after the user creates an account.
     Stores the profile and program without re-generating."""
@@ -96,7 +98,7 @@ def sync_guest_data(
                 return OnboardingResponse(user_id=user_id, program_id=program["id"])
 
         user_data = {
-            "email": "",
+            "email": email,
             "name": req.name,
             "gender": req.gender,
             "height_inches": req.height_inches,

@@ -1,13 +1,14 @@
 import { useState, useContext } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Polygon } from 'react-native-svg';
+import Svg, { Circle, Polygon, Polyline, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
 import { isGuestMode } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
-import ProGate from '@/components/ProGate';
+import { useSubscription } from '@/contexts/SubscriptionContext';
+import KeyFrameViewer from '@/components/KeyFrameViewer';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
 let ImagePicker: typeof import('expo-image-picker') | null = null;
@@ -102,6 +103,23 @@ function FeedbackItem({ num, title, desc }: { num: string; title: string; desc: 
   );
 }
 
+function BoltIcon() {
+  return (
+    <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" />
+    </Svg>
+  );
+}
+
+function LockIcon({ color = '#fff', size = 14 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z" />
+      <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </Svg>
+  );
+}
+
 // ---------- Helpers ----------
 
 function statusColor(status: string): string {
@@ -115,6 +133,7 @@ function statusColor(status: string): string {
 export default function CoachScreen() {
   const { openChat } = useContext(ChatContext);
   const { formatInches } = useUnits();
+  const { isPro, presentPaywall } = useSubscription();
   const [session, setSession] = useState<JumpSession | null>(null);
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
@@ -123,6 +142,10 @@ export default function CoachScreen() {
   // No auto-load — user must record a jump to get coaching
 
   const handleAnalyzeJump = async () => {
+    if (!isPro) {
+      await presentPaywall();
+      return;
+    }
     try {
       const guest = await isGuestMode();
       if (guest) {
@@ -189,7 +212,6 @@ export default function CoachScreen() {
   const recommendations = coaching?.recommendations ?? [];
 
   return (
-    <ProGate feature="AI Jump Analysis" description="Upload a jump video and get AI-powered coaching feedback, form grading, and personalized recommendations.">
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {/* Header */}
@@ -207,11 +229,27 @@ export default function CoachScreen() {
 
         <StatStrip session={session} formatInches={formatInches} />
 
+        {/* Pro upgrade banner for free users */}
+        {!isPro && (
+          <Pressable style={styles.upgradeBanner} onPress={() => presentPaywall()}>
+            <View style={styles.upgradeBannerLeft}>
+              <Text style={styles.upgradeBannerLabel}>PRO FEATURE</Text>
+              <Text style={styles.upgradeBannerTitle}>Unlock AI coaching & analysis</Text>
+            </View>
+            <View style={styles.upgradeBannerBtn}>
+              <BoltIcon />
+              <Text style={styles.upgradeBannerBtnText}>Go Pro</Text>
+            </View>
+          </Pressable>
+        )}
+
         {/* Action Buttons */}
         <View style={styles.actionRow}>
           <Pressable style={styles.analyzeBtn} onPress={handleAnalyzeJump} disabled={loading}>
             {loading ? (
               <ActivityIndicator size="small" color="#fff" />
+            ) : !isPro ? (
+              <LockIcon color="#fff" size={16} />
             ) : (
               <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
                 <Circle cx={12} cy={12} r={10} />
@@ -226,8 +264,11 @@ export default function CoachScreen() {
         </View>
 
         {/* Ask AI Coach */}
-        <Pressable style={styles.askCoachBtn} onPress={openChat}>
-          <CoachIcon color={colors.apex} size={18} />
+        <Pressable style={styles.askCoachBtn} onPress={async () => {
+          if (!isPro) { await presentPaywall(); return; }
+          openChat();
+        }}>
+          {!isPro ? <LockIcon color={colors.apex} size={16} /> : <CoachIcon color={colors.apex} size={18} />}
           <Text style={styles.askCoachBtnText}>Ask AI Coach</Text>
         </Pressable>
 
@@ -238,6 +279,14 @@ export default function CoachScreen() {
             <Text style={styles.loadingText}>{loadingMsg}</Text>
             <Text style={styles.loadingSubtext}>This usually takes 10-20 seconds</Text>
           </View>
+        )}
+
+        {/* Annotated key frames */}
+        {!loading && session?.measurements?.annotated_frames && (
+          <>
+            <Text style={styles.sectionLabel}>Key Frames</Text>
+            <KeyFrameViewer frames={session.measurements.annotated_frames} />
+          </>
         )}
 
         {/* Analysis — driven by real coaching data */}
@@ -298,12 +347,12 @@ export default function CoachScreen() {
           </View>
         )}
 
-        <Pressable style={styles.recordBtn} onPress={handleAnalyzeJump} disabled={loading}>
+        <Pressable style={[styles.recordBtn, !isPro && { flexDirection: 'row', gap: 8 }]} onPress={handleAnalyzeJump} disabled={loading}>
+          {!isPro && <LockIcon color="#fff" size={16} />}
           <Text style={styles.recordBtnText}>{loading ? 'Processing...' : 'Record New Jump'}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>
-    </ProGate>
   );
 }
 
@@ -375,6 +424,14 @@ const styles = StyleSheet.create({
   // Ask AI Coach
   askCoachBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.apexLight, borderWidth: 1.5, borderColor: colors.apex, borderRadius: 12, paddingVertical: 12, marginBottom: 18 },
   askCoachBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.apex },
+
+  // Upgrade Banner (matching train.tsx)
+  upgradeBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.apexLight, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 16 },
+  upgradeBannerLeft: { flex: 1 },
+  upgradeBannerLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, color: colors.apex, marginBottom: 2 },
+  upgradeBannerTitle: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+  upgradeBannerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.apex, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
+  upgradeBannerBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 13, color: '#fff' },
 
   // Record Button
   recordBtn: { backgroundColor: colors.signal, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 24 },

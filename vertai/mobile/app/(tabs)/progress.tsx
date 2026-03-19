@@ -5,24 +5,28 @@ import Svg, { Rect, Line, Polyline, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
 import type { ProgressData, ProgressMilestone, TrainingStats } from '@/services/api';
-import { getProfile } from '@/services/storage';
+import { getProfile, getWorkoutLogs, isGuestMode } from '@/services/storage';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
+import { useAuth } from '@/contexts/AuthContext';
 import ProTeaser from '@/components/ProTeaser';
 
 /* ── Mock data for free users (blurred jump preview) ── */
 const MOCK_JUMP_HISTORY = [
-  { week: 1, vertical_inches: 24, form_grade: 'B', date: '' },
-  { week: 2, vertical_inches: 25, form_grade: 'B+', date: '' },
-  { week: 3, vertical_inches: 25.5, form_grade: 'A-', date: '' },
-  { week: 4, vertical_inches: 26, form_grade: 'A-', date: '' },
-  { week: 5, vertical_inches: 27, form_grade: 'A', date: '' },
-  { week: 6, vertical_inches: 28, form_grade: 'A', date: '' },
+  { week: 1, vertical_inches: 24, form_grade: 'C+', date: '' },
+  { week: 2, vertical_inches: 24.5, form_grade: 'B-', date: '' },
+  { week: 3, vertical_inches: 25, form_grade: 'B', date: '' },
+  { week: 4, vertical_inches: 25.5, form_grade: 'B', date: '' },
+  { week: 5, vertical_inches: 26.5, form_grade: 'B+', date: '' },
+  { week: 6, vertical_inches: 27, form_grade: 'A-', date: '' },
+  { week: 7, vertical_inches: 28, form_grade: 'A-', date: '' },
+  { week: 8, vertical_inches: 29, form_grade: 'A', date: '' },
 ];
 
 const MOCK_MILESTONES: ProgressMilestone[] = [
-  { id: 'm1', user_id: '', type: 'pr', value: '28"', description: 'New Personal Record', achieved_at: '2025-03-15' },
-  { id: 'm2', user_id: '', type: 'form_grade', value: 'A', description: 'Form Grade: A', achieved_at: '2025-03-10' },
+  { id: 'm1', user_id: '', type: 'pr', value: '29"', description: 'New Personal Record', achieved_at: '2025-03-20' },
+  { id: 'm2', user_id: '', type: 'form_grade', value: 'A', description: 'Form Grade: A', achieved_at: '2025-03-15' },
+  { id: 'm3', user_id: '', type: 'pr', value: '+5"', description: 'Total Gain Milestone', achieved_at: '2025-03-01' },
 ];
 
 /* ── Helper ── */
@@ -303,6 +307,7 @@ function renderMilestones(milestones: ProgressMilestone[]) {
 export default function ProgressScreen() {
   const { formatInches } = useUnits();
   const { isPro } = useSubscription();
+  const { session } = useAuth();
   const [data, setData] = useState<ProgressData | null>(null);
   const [goal, setGoal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -315,13 +320,76 @@ export default function ProgressScreen() {
     try {
       const profile = await getProfile();
       if (profile?.vertical_goal_inches) setGoal(profile.vertical_goal_inches);
-      const progress = await fetchProgress();
-      setData(progress);
+
+      const guest = await isGuestMode();
+
+      // No session or guest → use local data only (skip slow API calls)
+      if (guest || !session) {
+        setData(await buildLocalProgress(profile));
+        return;
+      }
+
+      try {
+        const progress = await fetchProgress();
+        setData(progress);
+      } catch {
+        // API failed — fall back to local data
+        setData(await buildLocalProgress(profile));
+      }
     } catch {
       // Silently fail
     } finally {
       setLoading(false);
     }
+  }
+
+  async function buildLocalProgress(profile: any): Promise<ProgressData> {
+    const logs = await getWorkoutLogs();
+    const today = new Date();
+
+    // Build weekly history from logs
+    const weekMap = new Map<string, { workouts: number; total_sets: number; total_duration_min: number }>();
+    for (const log of logs) {
+      const logDate = new Date((log.date as string) + 'T00:00:00');
+      const weekStart = new Date(logDate);
+      weekStart.setDate(logDate.getDate() - logDate.getDay());
+      const weekLabel = `W${Math.ceil((today.getTime() - weekStart.getTime()) / (7 * 86400000)) || 1}`;
+      const entry = weekMap.get(weekLabel) || { workouts: 0, total_sets: 0, total_duration_min: 0 };
+      entry.workouts++;
+      entry.total_sets += ((log.exercises_completed as any[]) ?? []).reduce(
+        (sum: number, e: any) => sum + (e.sets_done ?? 0), 0,
+      );
+      entry.total_duration_min += (log.duration_min as number) ?? 0;
+      weekMap.set(weekLabel, entry);
+    }
+
+    const weeklyHistory = Array.from(weekMap.entries()).map(([week_label, stats]) => ({
+      week_label, ...stats,
+    }));
+
+    const totalDuration = logs.reduce((sum, l) => sum + ((l.duration_min as number) ?? 0), 0);
+
+    return {
+      personal_best: profile?.current_vertical_inches ?? 0,
+      starting_measurement: 0,
+      total_gain: 0,
+      jump_history: [],
+      milestones: [],
+      training_stats: {
+        total_workouts: logs.length,
+        total_duration_min: totalDuration,
+        current_week_workouts: logs.filter((l) => {
+          const d = new Date((l.date as string) + 'T00:00:00');
+          const monday = new Date(today);
+          monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+          monday.setHours(0, 0, 0, 0);
+          return d >= monday;
+        }).length,
+        weekly_goal: profile?.training_days_per_week ?? 4,
+        current_streak_weeks: 0,
+        weekly_history: weeklyHistory,
+      },
+    };
   }
 
   if (loading) {
@@ -344,7 +412,7 @@ export default function ProgressScreen() {
   const training = progress.training_stats ?? defaultTraining;
 
   // For free users: show mock data behind blur
-  const jumpData = isPro ? progress : { personal_best: 28, starting_measurement: 24, total_gain: 4, jump_history: MOCK_JUMP_HISTORY };
+  const jumpData = isPro ? progress : { personal_best: 29, starting_measurement: 24, total_gain: 5, jump_history: MOCK_JUMP_HISTORY };
   const milestoneData = isPro ? progress.milestones : MOCK_MILESTONES;
 
   return (

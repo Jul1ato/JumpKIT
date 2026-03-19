@@ -116,11 +116,19 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!configured) return;
 
+    const RC_TIMEOUT_MS = 8_000;
+
     (async () => {
       try {
-        const [offeringsResult, customerInfo] = await Promise.all([
-          Purchases.getOfferings(),
-          Purchases.getCustomerInfo(),
+        const timeout = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("RevenueCat timeout")), RC_TIMEOUT_MS),
+        );
+        const [offeringsResult, customerInfo] = await Promise.race([
+          Promise.all([
+            Purchases.getOfferings(),
+            Purchases.getCustomerInfo(),
+          ]),
+          timeout,
         ]);
         setOfferings(offeringsResult);
         updateProStatus(customerInfo);

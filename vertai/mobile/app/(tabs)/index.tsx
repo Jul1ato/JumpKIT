@@ -10,6 +10,7 @@ import type { DashboardData } from '@/services/api';
 import { getProfile, getProgramData, getWorkoutLogs, getUnsyncedWorkoutLogs, markWorkoutLogsSynced, isGuestMode } from '@/services/storage';
 import { ChatContext } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
+import { useAuth } from '@/contexts/AuthContext';
 
 function VertLogo() {
   return (
@@ -199,13 +200,14 @@ function ActivityIcon({ type }: { type: string }) {
 }
 
 export default function HomeScreen() {
+  const { session } = useAuth();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       loadDashboard();
-    }, [])
+    }, [session])
   );
 
   async function buildLocalDashboard(nudge: string) {
@@ -291,14 +293,21 @@ export default function HomeScreen() {
   async function loadDashboard() {
     try {
       const guest = await isGuestMode();
-      if (guest) {
+
+      // No session or guest → use local data only (skip slow API calls)
+      if (guest || !session) {
         const program = await getProgramData();
-        const nudge = program
-          ? "You're making progress! Create an account in Settings to sync across devices."
-          : "Head to the Train tab to start your program.";
+        const nudge = guest
+          ? (program
+              ? "You're making progress! Create an account in Settings to sync across devices."
+              : "Head to the Train tab to start your program.")
+          : (program
+              ? "Your local data is shown below."
+              : "Head to the Train tab to start your program.");
         await buildLocalDashboard(nudge);
         return;
       }
+
       // Sync any locally-saved workout logs that failed to reach the server
       try {
         const unsynced = await getUnsyncedWorkoutLogs();
@@ -314,13 +323,21 @@ export default function HomeScreen() {
         // Sync is best-effort — don't block dashboard load
       }
 
-      const data = await fetchDashboard();
-      setDashboard(data);
+      try {
+        const data = await fetchDashboard();
+        setDashboard(data);
+      } catch {
+        const program = await getProgramData();
+        const nudge = program
+          ? "Your local data is shown below."
+          : "Head to the Train tab to start your program.";
+        await buildLocalDashboard(nudge);
+      }
     } catch (err: any) {
       const program = await getProgramData();
       const fallback = program
-        ? "Offline mode — your local data is shown below."
-        : "Could not reach server. Your local data is shown.";
+        ? "Your local data is shown below."
+        : "Head to the Train tab to start your program.";
       await buildLocalDashboard(fallback);
     } finally {
       setLoading(false);

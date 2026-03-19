@@ -1267,6 +1267,8 @@ export default function SessionScreen() {
 
       const logPayload = {
         program_id: programId ?? undefined,
+        week: Number(week),
+        day,
         date: new Date().toISOString().split('T')[0],
         exercises_completed: exercisesCompleted,
         duration_min: durationMin,

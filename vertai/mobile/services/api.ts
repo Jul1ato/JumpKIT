@@ -11,6 +11,22 @@ import { supabase } from "./supabase";
 // For simulators: "http://localhost:8000" usually works.
 const API_BASE = "http://localhost:8000";
 
+const DEFAULT_TIMEOUT_MS = 10_000; // 10 seconds
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------- Auth helper ----------
 
 async function authHeaders(): Promise<Record<string, string>> {
@@ -149,6 +165,11 @@ export interface MeasurementSet {
   force_multiplier: number | null;
   vertical_inches: number | null;
   confidence_scores: Record<string, number> | null;
+  annotated_frames?: {
+    takeoff?: string;
+    peak?: string;
+    landing?: string;
+  } | null;
 }
 
 export interface AnalysisItem {
@@ -217,7 +238,7 @@ export async function checkUserExists(): Promise<{
   user_id: string;
   program_id: string | null;
 }> {
-  const res = await fetch(`${API_BASE}/users/me/check`, {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/check`, {
     headers: await authHeaders(),
   });
   if (!res.ok) {
@@ -230,7 +251,7 @@ export async function checkUserExists(): Promise<{
 export async function onboardUser(
   payload: import("./types").AthleteProfile,
 ): Promise<{ user_id: string; program_id: string }> {
-  const res = await fetch(`${API_BASE}/users/onboard`, {
+  const res = await fetchWithTimeout(`${API_BASE}/users/onboard`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify(payload),
@@ -260,11 +281,11 @@ export async function uploadVideo(
     type: "video/mp4",
   } as any);
 
-  const res = await fetch(`${API_BASE}/sessions/upload`, {
+  const res = await fetchWithTimeout(`${API_BASE}/sessions/upload`, {
     method: "POST",
     headers: await authHeadersMultipart(),
     body: formData,
-  });
+  }, 60_000);
 
   if (!res.ok) {
     const text = await res.text();
@@ -276,7 +297,7 @@ export async function uploadVideo(
 
 /** Fetch a session by ID (includes measurements + coaching when ready). */
 export async function getSession(sessionId: string): Promise<JumpSession> {
-  const res = await fetch(`${API_BASE}/sessions/${sessionId}`, {
+  const res = await fetchWithTimeout(`${API_BASE}/sessions/${sessionId}`, {
     headers: await authHeaders(),
   });
   if (!res.ok) {
@@ -306,7 +327,7 @@ export async function pollSession(
 
 /** Fetch the user's generated training program. */
 export async function fetchProgram(): Promise<Program> {
-  const res = await fetch(`${API_BASE}/users/me/program`, {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/program`, {
     headers: await authHeaders(),
   });
   if (!res.ok) {
@@ -317,7 +338,7 @@ export async function fetchProgram(): Promise<Program> {
 
 /** Fetch assembled dashboard data for the authenticated user. */
 export async function fetchDashboard(): Promise<DashboardData> {
-  const res = await fetch(`${API_BASE}/users/me/dashboard`, {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/dashboard`, {
     headers: await authHeaders(),
   });
   if (!res.ok) {
@@ -328,7 +349,7 @@ export async function fetchDashboard(): Promise<DashboardData> {
 
 /** Fetch progress stats for the authenticated user. */
 export async function fetchProgress(): Promise<ProgressData> {
-  const res = await fetch(`${API_BASE}/users/me/progress`, {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/progress`, {
     headers: await authHeaders(),
   });
   if (!res.ok) {
@@ -350,7 +371,7 @@ export async function logWorkout(payload: {
   }[];
   duration_min?: number;
 }): Promise<{ id: string; status: string }> {
-  const res = await fetch(`${API_BASE}/workouts/log`, {
+  const res = await fetchWithTimeout(`${API_BASE}/workouts/log`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify(payload),
@@ -367,7 +388,7 @@ export async function sendChatMessage(
   message: string,
   history: ChatMessage[],
 ): Promise<ChatResponse> {
-  const res = await fetch(`${API_BASE}/chat/message`, {
+  const res = await fetchWithTimeout(`${API_BASE}/chat/message`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({ message, history }),
@@ -383,7 +404,7 @@ export async function sendChatMessage(
 export async function fetchChatHistory(): Promise<{
   messages: { role: string; content: string; created_at: string }[];
 }> {
-  const res = await fetch(`${API_BASE}/chat/history`, {
+  const res = await fetchWithTimeout(`${API_BASE}/chat/history`, {
     headers: await authHeaders(),
   });
   if (!res.ok) {
@@ -396,11 +417,11 @@ export async function fetchChatHistory(): Promise<{
 export async function generateGuestProgram(
   payload: import("./types").AthleteProfile,
 ): Promise<Program> {
-  const res = await fetch(`${API_BASE}/programs/generate-guest`, {
+  const res = await fetchWithTimeout(`${API_BASE}/programs/generate-guest`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+  }, 60_000);
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Guest program generation failed (${res.status}): ${text}`);
@@ -413,7 +434,7 @@ export async function syncGuestData(
   payload: import("./types").AthleteProfile,
   program: Program,
 ): Promise<{ user_id: string; program_id: string }> {
-  const res = await fetch(`${API_BASE}/users/sync-guest`, {
+  const res = await fetchWithTimeout(`${API_BASE}/users/sync-guest`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({ ...payload, program }),
@@ -430,7 +451,7 @@ export async function submitSupportRequest(
   subject: string,
   message: string,
 ): Promise<{ id: string; status: string }> {
-  const res = await fetch(`${API_BASE}/support/submit`, {
+  const res = await fetchWithTimeout(`${API_BASE}/support/submit`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({ subject, message }),
@@ -446,7 +467,7 @@ export async function submitSupportRequest(
 export async function fetchBatchHistory(
   exerciseNames: string[],
 ): Promise<Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[]; sets_done: number; sets_total: number }>> {
-  const res = await fetch(`${API_BASE}/workouts/batch-history`, {
+  const res = await fetchWithTimeout(`${API_BASE}/workouts/batch-history`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({ exercise_names: exerciseNames }),
@@ -460,7 +481,7 @@ export async function fetchBatchHistory(
 export async function fetchExerciseInfo(
   exerciseName: string,
 ): Promise<{ instructions: string; notes: string }> {
-  const res = await fetch(`${API_BASE}/programs/exercises/info`, {
+  const res = await fetchWithTimeout(`${API_BASE}/programs/exercises/info`, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({ exercise_name: exerciseName }),
@@ -478,7 +499,7 @@ export async function getSubscriptionStatus(): Promise<{
   product_id?: string;
   expires_at?: string;
 }> {
-  const res = await fetch(`${API_BASE}/subscriptions/status`, {
+  const res = await fetchWithTimeout(`${API_BASE}/subscriptions/status`, {
     headers: await authHeaders(),
   });
   if (!res.ok) throw new Error(`Subscription check failed (${res.status})`);
@@ -487,7 +508,7 @@ export async function getSubscriptionStatus(): Promise<{
 
 /** Get a premade program for free-tier users (authenticated). */
 export async function getPremadeProgram(): Promise<Program> {
-  const res = await fetch(`${API_BASE}/programs/premade`, {
+  const res = await fetchWithTimeout(`${API_BASE}/programs/premade`, {
     method: "POST",
     headers: await authHeaders(),
   });
@@ -502,7 +523,7 @@ export async function getPremadeProgram(): Promise<Program> {
 export async function getPremadeGuestProgram(
   experienceLevel: string = "beginner",
 ): Promise<Program> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${API_BASE}/programs/premade-guest?experience_level=${encodeURIComponent(experienceLevel)}`,
     { method: "POST", headers: { "Content-Type": "application/json" } },
   );

@@ -5,7 +5,8 @@ supabase==2.11.0
 python-dotenv==1.0.1
 PyJWT[crypto]>=2.8.0
 python-multipart==0.0.20
-mediapipe>=0.10.14
+rtmlib>=0.1.0
+onnxruntime>=1.16.0
 opencv-python-headless>=4.9.0
 numpy>=1.26.0
 anthropic>=0.39.0

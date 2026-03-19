@@ -1,34 +1,31 @@
-"""MediaPipe landmark indices, optimal ranges, and physics constants."""
+"""RTMPose COCO landmark indices, optimal ranges, and physics constants."""
 
-# --- MediaPipe Pose Landmark Indices (33 total) ---
-# See: https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker
+# --- COCO 17-Keypoint Indices (used by RTMPose) ---
+# See: https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose
 
 # Head
 NOSE = 0
 
 # Torso
-LEFT_SHOULDER = 11
-RIGHT_SHOULDER = 12
-LEFT_HIP = 23
-RIGHT_HIP = 24
+LEFT_SHOULDER = 5
+RIGHT_SHOULDER = 6
+LEFT_HIP = 11
+RIGHT_HIP = 12
 
 # Arms
-LEFT_ELBOW = 13
-RIGHT_ELBOW = 14
-LEFT_WRIST = 15
-RIGHT_WRIST = 16
+LEFT_ELBOW = 7
+RIGHT_ELBOW = 8
+LEFT_WRIST = 9
+RIGHT_WRIST = 10
 
 # Legs
-LEFT_KNEE = 25
-RIGHT_KNEE = 26
-LEFT_ANKLE = 27
-RIGHT_ANKLE = 28
+LEFT_KNEE = 13
+RIGHT_KNEE = 14
+LEFT_ANKLE = 15
+RIGHT_ANKLE = 16
 
-# Feet
-LEFT_HEEL = 29
-RIGHT_HEEL = 30
-LEFT_FOOT_INDEX = 31
-RIGHT_FOOT_INDEX = 32
+# Feet — COCO 17 does not include foot keypoints.
+# Foot points are synthesized in pose_estimation.py by projecting below the ankle.
 
 # --- Optimal Ranges (from PRD Section 5.2) ---
 OPTIMAL_RANGES = {

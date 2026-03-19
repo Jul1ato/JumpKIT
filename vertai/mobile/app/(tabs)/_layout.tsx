@@ -114,11 +114,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps & { 
           <View style={styles.fabRing}>
             <Pressable
               style={[styles.fab, isCoachFocused && styles.fabActive]}
-              onPress={async () => {
-                if (!isPro) {
-                  await presentPaywall();
-                  return;
-                }
+              onPress={() => {
                 const event = navigation.emit({ type: 'tabPress', target: coachRoute.key, canPreventDefault: true });
                 if (!event.defaultPrevented) {
                   navigation.navigate(coachRoute.name);

@@ -216,6 +216,7 @@ def create_measurement(data: dict) -> dict:
         "force_multiplier": data.get("force_multiplier"),
         "vertical_inches": data.get("vertical_inches"),
         "confidence_scores": data.get("confidence_scores", {}),
+        "annotated_frames": data.get("annotated_frames"),
     }
     result = get_client().table("measurement_sets").insert(row).execute()
     return result.data[0]

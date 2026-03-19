@@ -35,29 +35,46 @@ export default function ProTeaser({ children, title, subtitle }: ProTeaserProps)
 
   return (
     <View style={styles.wrapper}>
-      {/* Clipped faded preview of the content */}
-      <View style={styles.previewClip} pointerEvents="none">
-        <View style={styles.blurredContent}>
-          {children}
-        </View>
-        <LinearGradient
-          colors={["transparent", colors.surface]}
-          style={styles.gradient}
-        />
+      {/* Full-opacity children behind frosted overlay */}
+      <View pointerEvents="none">
+        {children}
       </View>
 
-      {/* CTA section */}
-      <View style={styles.cta}>
-        <View style={styles.lockCircle}>
-          <LockIcon />
+      {/* Frosted overlay with CTA */}
+      <View style={StyleSheet.absoluteFill}>
+        {/* Frosted glass effect: semi-transparent white */}
+        <View style={styles.frostedLayer} />
+
+        {/* CTA centered on top */}
+        <View style={styles.ctaOverlay}>
+          <View style={styles.lockCircle}>
+            <LockIcon />
+          </View>
+
+          <View style={styles.proBadge}>
+            <LinearGradient
+              colors={[colors.apex, colors.apexMid]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={styles.proBadgeText}>PRO</Text>
+          </View>
+
+          <Text style={styles.title}>{title}</Text>
+          {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+
+          <Pressable style={styles.upgradeBtn} onPress={() => presentPaywall()}>
+            <LinearGradient
+              colors={[colors.apex, "#E04300"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <BoltIcon />
+            <Text style={styles.upgradeBtnText}>Unlock with Pro</Text>
+          </Pressable>
         </View>
-        <Text style={styles.badge}>PRO</Text>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-        <Pressable style={styles.upgradeBtn} onPress={() => presentPaywall()}>
-          <BoltIcon />
-          <Text style={styles.upgradeBtnText}>Unlock with Pro</Text>
-        </Pressable>
       </View>
     </View>
   );
@@ -71,47 +88,44 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     overflow: "hidden",
     marginBottom: 20,
+    minHeight: 280,
   },
-  previewClip: {
-    maxHeight: 180,
-    overflow: "hidden",
-    position: "relative",
+  frostedLayer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(247, 245, 240, 0.82)",
   },
-  blurredContent: {
-    opacity: 0.35,
-  },
-  gradient: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 80,
-  },
-  cta: {
-    alignItems: "center",
-    paddingHorizontal: 32,
-    paddingTop: 20,
-    paddingBottom: 28,
-  },
-  lockCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.apexLight,
+  ctaOverlay: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 10,
+    paddingHorizontal: 32,
   },
-  badge: {
+  lockCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "rgba(255,75,0,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  proBadge: {
+    borderRadius: radii.full,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginBottom: 8,
+    overflow: "hidden",
+  },
+  proBadgeText: {
     fontFamily: fonts.data,
     fontSize: 10,
     letterSpacing: 4,
-    color: colors.apex,
-    marginBottom: 6,
+    color: "#fff",
+    textTransform: "uppercase",
   },
   title: {
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 18,
+    fontFamily: fonts.display,
+    fontSize: 20,
     color: colors.ink,
     textAlign: "center",
     marginBottom: 4,
@@ -119,20 +133,20 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: fonts.body,
     fontSize: 13,
-    color: colors.ink3,
+    color: colors.ink2,
     textAlign: "center",
     lineHeight: 20,
-    marginBottom: 14,
+    marginBottom: 16,
   },
   upgradeBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: colors.apex,
     borderRadius: radii.md,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
+    paddingVertical: 14,
+    paddingHorizontal: 28,
     marginTop: 4,
+    overflow: "hidden",
   },
   upgradeBtnText: {
     fontFamily: fonts.displaySemiBold,
