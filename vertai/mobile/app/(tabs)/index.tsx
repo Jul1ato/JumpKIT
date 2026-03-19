@@ -3,7 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
+import Svg, { Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchDashboard, logWorkout } from '@/services/api';
 import type { DashboardData } from '@/services/api';
@@ -56,14 +56,6 @@ function HeroGrid({ data }: { data: DashboardData }) {
 
   const done = data.workouts_done_this_week ?? 0;
   const planned = data.workouts_planned_this_week ?? 0;
-  const outerProgress = planned > 0 ? Math.min(done / planned, 1) : 0;
-  const setsDone = data.sets_done_today ?? 0;
-  const setsTotal = data.sets_total_today ?? 0;
-  const innerProgress = setsTotal > 0 ? Math.min(setsDone / setsTotal, 1) : 0;
-  const outerCirc = 289.03;
-  const innerCirc = 226.19;
-  const outerOffset = outerCirc * (1 - outerProgress);
-  const innerOffset = innerCirc * (1 - innerProgress);
 
   return (
     <View style={styles.heroGrid}>
@@ -96,17 +88,9 @@ function HeroGrid({ data }: { data: DashboardData }) {
           <Text style={styles.streakEmoji}>🔥</Text>
           <Text style={styles.streakText}>{data.streak_days} days</Text>
         </View>
-        <View style={styles.ringWrap}>
-          <Svg width={90} height={90} viewBox="0 0 108 108" style={{ transform: [{ rotate: '-90deg' }] }}>
-            <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.surface2} strokeWidth={7} />
-            <Circle cx={54} cy={54} r={46} fill="none" stroke={colors.apex} strokeWidth={7} strokeLinecap="round" strokeDasharray={outerCirc} strokeDashoffset={outerOffset} />
-            <Circle cx={54} cy={54} r={36} fill="none" stroke={colors.surface2} strokeWidth={7} />
-            <Circle cx={54} cy={54} r={36} fill="none" stroke="#7DCBA8" strokeWidth={7} strokeLinecap="round" strokeDasharray={innerCirc} strokeDashoffset={innerOffset} />
-          </Svg>
-          <View style={styles.ringCenter}>
-            <Text style={styles.ringCenterVal}>{done}/{planned}</Text>
-            <Text style={styles.ringCenterLabel}>Done</Text>
-          </View>
+        <View style={styles.workoutCount}>
+          <Text style={styles.workoutCountVal}>{done}<Text style={styles.workoutCountSlash}>/{planned}</Text></Text>
+          <Text style={styles.workoutCountLabel}>Workouts</Text>
         </View>
         <Text style={styles.heroRightName}>{data.program_name}</Text>
         <Text style={styles.heroRightMeta}>Week {data.program_week} · {data.program_day}</Text>
@@ -453,10 +437,10 @@ const styles = StyleSheet.create({
   streakRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 },
   streakEmoji: { fontSize: 11 },
   streakText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: colors.apexMid },
-  ringWrap: { width: 90, height: 90, marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
-  ringCenter: { position: 'absolute', alignItems: 'center' },
-  ringCenterVal: { fontFamily: fonts.displayBold, fontSize: 18, color: colors.ink },
-  ringCenterLabel: { fontFamily: fonts.data, fontSize: 8, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3, marginTop: 2 },
+  workoutCount: { alignItems: 'center', marginBottom: 8, paddingVertical: 10 },
+  workoutCountVal: { fontFamily: fonts.displayBold, fontSize: 32, color: colors.apex, letterSpacing: -1 },
+  workoutCountSlash: { fontFamily: fonts.display, fontSize: 20, color: colors.ink3 },
+  workoutCountLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase', color: colors.ink3, marginTop: 2 },
   heroRightName: { fontFamily: fonts.display, fontSize: 13, color: colors.ink, marginBottom: 1, textAlign: 'center' },
   heroRightMeta: { fontFamily: fonts.body, fontSize: 10, color: colors.ink3, marginBottom: 8 },
   heroRightBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 'auto' },
