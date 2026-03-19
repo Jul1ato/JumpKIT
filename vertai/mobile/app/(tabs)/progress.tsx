@@ -39,17 +39,30 @@ function formatDuration(min: number): string {
 
 /* ── Training Components ── */
 
-function TrainingHeroStat({ streak }: { streak: number }) {
+function TrainingHeroStat({ streak, totalWorkouts }: { streak: number; totalWorkouts: number }) {
+  const hasWorkouts = totalWorkouts > 0;
+  const showStreak = streak > 0;
+
   return (
     <View style={styles.heroStat}>
       <Text style={styles.eyebrow}>Training</Text>
-      <Text style={[styles.heroVal, { color: colors.signal }]}>{streak}</Text>
+      <Text style={[styles.heroVal, { color: colors.signal }]}>
+        {showStreak ? streak : totalWorkouts}
+      </Text>
       <View style={styles.heroTagRow}>
         <View style={styles.tagSignal}>
-          <Text style={styles.tagSignalText}>{streak > 0 ? 'Week Streak' : 'Start Training'}</Text>
+          <Text style={styles.tagSignalText}>
+            {showStreak ? 'Week Streak' : hasWorkouts ? 'Workouts Done' : 'Start Training'}
+          </Text>
         </View>
       </View>
-      {streak > 0 && <Text style={styles.heroDate}>Consecutive weeks hitting your goal</Text>}
+      <Text style={styles.heroDate}>
+        {showStreak
+          ? 'Consecutive weeks hitting your goal'
+          : hasWorkouts
+            ? 'Keep pushing to build your streak'
+            : 'Complete your first workout'}
+      </Text>
     </View>
   );
 }
@@ -84,7 +97,8 @@ function TrainingChart({ history }: { history: TrainingStats['weekly_history'] }
     return (
       <View style={styles.chartCard}>
         <View style={styles.chartHeader}>
-          <Text style={styles.chartTitle}>Weekly Training</Text>
+          <Text style={styles.chartTitle}>Workout Frequency</Text>
+          <Text style={styles.chartSubtitle}>Sessions per week</Text>
         </View>
         <View style={{ paddingVertical: 30, alignItems: 'center' }}>
           <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center' }}>
@@ -105,7 +119,10 @@ function TrainingChart({ history }: { history: TrainingStats['weekly_history'] }
   return (
     <View style={styles.chartCard}>
       <View style={styles.chartHeader}>
-        <Text style={styles.chartTitle}>Weekly Training</Text>
+        <View>
+          <Text style={styles.chartTitle}>Workout Frequency</Text>
+          <Text style={styles.chartSubtitle}>Sessions per week</Text>
+        </View>
         <View style={styles.tagNeutral}><Text style={styles.tagNeutralText}>{history.length} Weeks</Text></View>
       </View>
       <View style={styles.chartArea}>
@@ -139,6 +156,114 @@ function TrainingChart({ history }: { history: TrainingStats['weekly_history'] }
           <View style={styles.chartXLabels}>
             {history.map((item, i) => (
               <Text key={i} style={[styles.chartXLabel, i === history.length - 1 && { color: colors.signal }]}>{item.week_label}</Text>
+            ))}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function StrengthChart({ history }: { history: TrainingStats['weekly_history'] }) {
+  const hasData = history.some(w => w.total_sets > 0);
+
+  if (!hasData) {
+    return (
+      <View style={styles.chartCard}>
+        <View style={styles.chartHeader}>
+          <Text style={styles.chartTitle}>Strength Progression</Text>
+          <Text style={styles.chartSubtitle}>Total sets completed per week</Text>
+        </View>
+        <View style={{ paddingVertical: 30, alignItems: 'center' }}>
+          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center' }}>
+            Complete workouts to track your strength progression.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  const chartHeight = 140;
+  const gap = Math.min(37, 280 / history.length);
+  const startX = 10;
+  const maxSets = Math.max(...history.map(w => w.total_sets), 1);
+
+  // Build polyline points for the line chart
+  const points = history
+    .map((item, i) => {
+      if (item.total_sets === 0) return null;
+      const x = startX + i * gap + 11;
+      const y = chartHeight - (item.total_sets / maxSets) * chartHeight * 0.85;
+      return `${x},${y}`;
+    })
+    .filter(Boolean)
+    .join(' ');
+
+  // Calculate week-over-week change
+  const weeksWithData = history.filter(w => w.total_sets > 0);
+  const trend = weeksWithData.length >= 2
+    ? weeksWithData[weeksWithData.length - 1].total_sets - weeksWithData[weeksWithData.length - 2].total_sets
+    : 0;
+
+  return (
+    <View style={styles.chartCard}>
+      <View style={styles.chartHeader}>
+        <View>
+          <Text style={styles.chartTitle}>Strength Progression</Text>
+          <Text style={styles.chartSubtitle}>Total sets completed per week</Text>
+        </View>
+        {trend !== 0 && (
+          <View style={[styles.trendTag, trend > 0 ? styles.trendTagUp : styles.trendTagDown]}>
+            <Text style={[styles.trendTagText, { color: trend > 0 ? colors.gain : colors.apex }]}>
+              {trend > 0 ? `+${trend}` : trend} sets
+            </Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.chartArea}>
+        <View style={styles.chartYLabels}>
+          {[maxSets, Math.round(maxSets / 2), 0].map((label, i) => (
+            <Text key={i} style={styles.chartYLabel}>{label}{i === 0 ? ' sets' : ''}</Text>
+          ))}
+        </View>
+        <View style={styles.chartBars}>
+          <Svg width={300} height={chartHeight + 20} viewBox={`0 0 300 ${chartHeight + 20}`}>
+            {[0, 0.5, 1].map((pct, i) => (
+              <Line key={i} x1={0} y1={chartHeight * pct} x2={300} y2={chartHeight * pct} stroke={colors.border} strokeWidth={1} />
+            ))}
+            {/* Line connecting data points */}
+            {points && (
+              <Polyline
+                points={points}
+                fill="none"
+                stroke={colors.gain}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {/* Data point dots */}
+            {history.map((item, i) => {
+              if (item.total_sets === 0) return null;
+              const x = startX + i * gap + 11;
+              const y = chartHeight - (item.total_sets / maxSets) * chartHeight * 0.85;
+              const isLast = i === history.length - 1;
+              return (
+                <Rect
+                  key={i}
+                  x={x - 4}
+                  y={y - 4}
+                  width={8}
+                  height={8}
+                  rx={4}
+                  fill={isLast ? colors.gain : 'rgba(0,168,107,0.5)'}
+                />
+              );
+            })}
+          </Svg>
+          <View style={styles.chartXLabels}>
+            {history.map((item, i) => (
+              <Text key={i} style={[styles.chartXLabel, i === history.length - 1 && { color: colors.gain }]}>{item.week_label}</Text>
             ))}
           </View>
         </View>
@@ -346,25 +471,49 @@ export default function ProgressScreen() {
     const logs = await getWorkoutLogs();
     const today = new Date();
 
-    // Build weekly history from logs
+    // Helper: get ISO week key "YYYY-WW" for a date
+    function isoWeekKey(d: Date): string {
+      const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
+      const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+      const weekNum = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+      return `${tmp.getUTCFullYear()}-${weekNum}`;
+    }
+
+    // Group logs by ISO week
     const weekMap = new Map<string, { workouts: number; total_sets: number; total_duration_min: number }>();
     for (const log of logs) {
       const logDate = new Date((log.date as string) + 'T00:00:00');
-      const weekStart = new Date(logDate);
-      weekStart.setDate(logDate.getDate() - logDate.getDay());
-      const weekLabel = `W${Math.ceil((today.getTime() - weekStart.getTime()) / (7 * 86400000)) || 1}`;
-      const entry = weekMap.get(weekLabel) || { workouts: 0, total_sets: 0, total_duration_min: 0 };
+      const key = isoWeekKey(logDate);
+      const entry = weekMap.get(key) || { workouts: 0, total_sets: 0, total_duration_min: 0 };
       entry.workouts++;
       entry.total_sets += ((log.exercises_completed as any[]) ?? []).reduce(
         (sum: number, e: any) => sum + (e.sets_done ?? 0), 0,
       );
       entry.total_duration_min += (log.duration_min as number) ?? 0;
-      weekMap.set(weekLabel, entry);
+      weekMap.set(key, entry);
     }
 
-    const weeklyHistory = Array.from(weekMap.entries()).map(([week_label, stats]) => ({
-      week_label, ...stats,
-    }));
+    // Build 8-week history ending at current week (W8 = current, W1 = 7 weeks ago)
+    const weeklyGoal = profile?.training_days_per_week ?? 4;
+    const weeklyHistory: { week_label: string; workouts: number; total_sets: number; total_duration_min: number }[] = [];
+    for (let i = 7; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i * 7);
+      const key = isoWeekKey(d);
+      const entry = weekMap.get(key) || { workouts: 0, total_sets: 0, total_duration_min: 0 };
+      weeklyHistory.push({ week_label: `W${8 - i}`, ...entry });
+    }
+
+    // Compute streak from most recent week backwards
+    let localStreak = 0;
+    for (let i = weeklyHistory.length - 1; i >= 0; i--) {
+      if (weeklyHistory[i].workouts >= weeklyGoal) {
+        localStreak++;
+      } else {
+        break;
+      }
+    }
 
     const totalDuration = logs.reduce((sum, l) => sum + ((l.duration_min as number) ?? 0), 0);
 
@@ -384,8 +533,8 @@ export default function ProgressScreen() {
           monday.setHours(0, 0, 0, 0);
           return d >= monday;
         }).length,
-        weekly_goal: profile?.training_days_per_week ?? 4,
-        current_streak_weeks: 0,
+        weekly_goal: weeklyGoal,
+        current_streak_weeks: localStreak,
         weekly_history: weeklyHistory,
       },
     };
@@ -408,7 +557,14 @@ export default function ProgressScreen() {
   };
 
   const progress = data ?? { personal_best: 0, starting_measurement: 0, total_gain: 0, jump_history: [], milestones: [], training_stats: defaultTraining };
-  const training = progress.training_stats ?? defaultTraining;
+  const rawTraining = progress.training_stats ?? defaultTraining;
+
+  // Trim empty leading weeks so W1 = first week with data (min 1 week shown)
+  const rawHistory = rawTraining.weekly_history;
+  const firstDataIdx = rawHistory.findIndex(w => w.workouts > 0 || w.total_sets > 0);
+  const trimmed = firstDataIdx >= 0 ? rawHistory.slice(firstDataIdx) : rawHistory.slice(-1);
+  const relabeled = trimmed.map((w, i) => ({ ...w, week_label: `W${i + 1}` }));
+  const training = { ...rawTraining, weekly_history: relabeled };
 
   // For free users: show mock data behind blur
   const jumpData = isPro ? progress : { personal_best: 29, starting_measurement: 24, total_gain: 5, jump_history: MOCK_JUMP_HISTORY };
@@ -430,9 +586,10 @@ export default function ProgressScreen() {
         </View>
 
         {/* ── Training Progress (all users) ── */}
-        <TrainingHeroStat streak={training.current_streak_weeks} />
+        <TrainingHeroStat streak={training.current_streak_weeks} totalWorkouts={training.total_workouts} />
         <TrainingStatCards stats={training} />
         <TrainingChart history={training.weekly_history} />
+        <StrengthChart history={training.weekly_history} />
 
         {/* ── Jump Analysis (Pro-gated) ── */}
         <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Jump Analysis</Text>
@@ -445,15 +602,35 @@ export default function ProgressScreen() {
 
         {/* ── Milestones (Pro-gated) ── */}
         <ProTeaser title="Milestones" subtitle="Unlock achievements as you train and improve your vertical">
-          <Text style={styles.sectionLabel}>Recent Milestones</Text>
-          {milestoneData.length > 0 ? (
-            renderMilestones(milestoneData)
+          {isPro ? (
+            <>
+              <Text style={styles.sectionLabel}>Recent Milestones</Text>
+              {progress.milestones.length > 0 ? (
+                renderMilestones(progress.milestones)
+              ) : (
+                <View style={styles.emptyMilestones}>
+                  <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
+                  <Text style={styles.emptyMilestonesText}>
+                    Complete workouts and record jumps to unlock milestones like personal records and form improvements.
+                  </Text>
+                </View>
+              )}
+            </>
           ) : (
-            <View style={styles.emptyMilestones}>
-              <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
-              <Text style={styles.emptyMilestonesText}>
-                Complete workouts and record jumps to unlock milestones like personal records and form improvements.
-              </Text>
+            <View style={styles.mockMilestonesGrid}>
+              {[
+                { emoji: '🏆', label: 'Personal Record', color: colors.gain, bg: colors.gainLight },
+                { emoji: '📈', label: '10 Workouts', color: colors.signal, bg: colors.signalLight },
+                { emoji: '🎯', label: 'Form Grade A', color: colors.apex, bg: colors.apexLight },
+              ].map((item, i) => (
+                <View key={i} style={styles.mockMilestoneCard}>
+                  <View style={[styles.mockMilestoneIcon, { backgroundColor: item.bg }]}>
+                    <Text style={{ fontSize: 22 }}>{item.emoji}</Text>
+                  </View>
+                  <Text style={styles.mockMilestoneLabel}>{item.label}</Text>
+                  <View style={styles.mockMilestoneLine} />
+                </View>
+              ))}
             </View>
           )}
         </ProTeaser>
@@ -493,7 +670,12 @@ const styles = StyleSheet.create({
   // Chart
   chartCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 20 },
   chartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  chartTitle: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink },
+  chartTitle: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink, marginBottom: 2 },
+  chartSubtitle: { fontFamily: fonts.body, fontSize: 12, color: colors.ink3 },
+  trendTag: { borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1 },
+  trendTagUp: { backgroundColor: colors.gainLight, borderColor: 'rgba(0,168,107,0.2)' },
+  trendTagDown: { backgroundColor: 'rgba(255,75,0,0.08)', borderColor: 'rgba(255,75,0,0.2)' },
+  trendTagText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
   tagNeutral: { backgroundColor: colors.surface2, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1, borderColor: colors.border },
   tagNeutralText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 3, textTransform: 'uppercase', color: colors.ink3 },
   chartArea: { flexDirection: 'row', height: 180 },
@@ -522,4 +704,11 @@ const styles = StyleSheet.create({
   emptyMilestones: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 24, alignItems: 'center' },
   emptyMilestonesTitle: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 6 },
   emptyMilestonesText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, textAlign: 'center', lineHeight: 20 },
+
+  // Mock milestones (locked preview)
+  mockMilestonesGrid: { flexDirection: 'row', gap: 10, padding: 20 },
+  mockMilestoneCard: { flex: 1, alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, paddingVertical: 24, paddingHorizontal: 8 },
+  mockMilestoneIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  mockMilestoneLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.ink3, textAlign: 'center', marginBottom: 10 },
+  mockMilestoneLine: { width: '60%', height: 6, borderRadius: 3, backgroundColor: colors.surface2 },
 });

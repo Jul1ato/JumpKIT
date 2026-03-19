@@ -42,12 +42,20 @@ export default function ProTeaser({ children, title, subtitle }: ProTeaserProps)
 
       {/* Frosted overlay with CTA */}
       <View style={StyleSheet.absoluteFill}>
-        {/* Frosted glass effect: semi-transparent white */}
-        <View style={styles.frostedLayer} />
+        {/* Gradient fade: transparent at top → opaque towards center */}
+        <LinearGradient
+          colors={["rgba(247,245,240,0.4)", "rgba(247,245,240,0.92)", "rgba(247,245,240,0.98)"]}
+          locations={[0, 0.35, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
 
         {/* CTA centered on top */}
         <View style={styles.ctaOverlay}>
           <View style={styles.lockCircle}>
+            <LinearGradient
+              colors={["rgba(255,75,0,0.08)", "rgba(255,75,0,0.16)"]}
+              style={StyleSheet.absoluteFillObject}
+            />
             <LockIcon />
           </View>
 
@@ -90,10 +98,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     minHeight: 280,
   },
-  frostedLayer: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(247, 245, 240, 0.82)",
-  },
   ctaOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
@@ -104,7 +108,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: "rgba(255,75,0,0.12)",
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
