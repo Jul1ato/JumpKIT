@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Rect, Line, Polyline, Path } from 'react-native-svg';
+import Svg, { Rect, Line, Polyline, Path, Circle } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
 import type { ProgressData, ProgressMilestone, TrainingStats } from '@/services/api';
@@ -618,19 +618,44 @@ export default function ProgressScreen() {
             </>
           ) : (
             <View style={styles.mockMilestonesGrid}>
-              {[
-                { emoji: '🏆', label: 'Personal Record', color: colors.gain, bg: colors.gainLight },
-                { emoji: '📈', label: '10 Workouts', color: colors.signal, bg: colors.signalLight },
-                { emoji: '🎯', label: 'Form Grade A', color: colors.apex, bg: colors.apexLight },
-              ].map((item, i) => (
-                <View key={i} style={styles.mockMilestoneCard}>
-                  <View style={[styles.mockMilestoneIcon, { backgroundColor: item.bg }]}>
-                    <Text style={{ fontSize: 22 }}>{item.emoji}</Text>
-                  </View>
-                  <Text style={styles.mockMilestoneLabel}>{item.label}</Text>
-                  <View style={styles.mockMilestoneLine} />
+              {/* Trophy – Personal Record */}
+              <View style={styles.mockMilestoneCard}>
+                <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.gainLight }]}>
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                    <Path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                    <Path d="M4 22h16" />
+                    <Path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22" />
+                    <Path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22" />
+                    <Path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                  </Svg>
                 </View>
-              ))}
+                <Text style={styles.mockMilestoneLabel}>Personal Record</Text>
+                <View style={styles.mockMilestoneLine} />
+              </View>
+              {/* Trending Up – Workout Streak */}
+              <View style={styles.mockMilestoneCard}>
+                <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.signalLight }]}>
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.signal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                    <Polyline points="16 7 22 7 22 13" />
+                  </Svg>
+                </View>
+                <Text style={styles.mockMilestoneLabel}>10 Workouts</Text>
+                <View style={styles.mockMilestoneLine} />
+              </View>
+              {/* Target – Form Grade */}
+              <View style={styles.mockMilestoneCard}>
+                <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.apexLight }]}>
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <Circle cx={12} cy={12} r={10} />
+                    <Circle cx={12} cy={12} r={6} />
+                    <Circle cx={12} cy={12} r={2} />
+                  </Svg>
+                </View>
+                <Text style={styles.mockMilestoneLabel}>Form Grade A</Text>
+                <View style={styles.mockMilestoneLine} />
+              </View>
             </View>
           )}
         </ProTeaser>
