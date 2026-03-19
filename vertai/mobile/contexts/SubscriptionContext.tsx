@@ -101,7 +101,10 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
           const { customerInfo } = await Purchases.logIn(user.id);
           updateProStatus(customerInfo);
         } else {
-          await Purchases.logOut();
+          const isAnonymous = await Purchases.isAnonymous();
+          if (!isAnonymous) {
+            await Purchases.logOut();
+          }
         }
       } catch (e) {
         console.warn("RevenueCat login/logout error:", e);

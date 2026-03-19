@@ -4,9 +4,146 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect, Line, Polyline, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
-import type { ProgressData, ProgressMilestone } from '@/services/api';
+import type { ProgressData, ProgressMilestone, TrainingStats } from '@/services/api';
 import { getProfile } from '@/services/storage';
 import { useUnits } from '@/contexts/UnitsContext';
+import { useSubscription } from '@/contexts/SubscriptionContext';
+import ProTeaser from '@/components/ProTeaser';
+
+/* ── Mock data for free users (blurred jump preview) ── */
+const MOCK_JUMP_HISTORY = [
+  { week: 1, vertical_inches: 24, form_grade: 'B', date: '' },
+  { week: 2, vertical_inches: 25, form_grade: 'B+', date: '' },
+  { week: 3, vertical_inches: 25.5, form_grade: 'A-', date: '' },
+  { week: 4, vertical_inches: 26, form_grade: 'A-', date: '' },
+  { week: 5, vertical_inches: 27, form_grade: 'A', date: '' },
+  { week: 6, vertical_inches: 28, form_grade: 'A', date: '' },
+];
+
+const MOCK_MILESTONES: ProgressMilestone[] = [
+  { id: 'm1', user_id: '', type: 'pr', value: '28"', description: 'New Personal Record', achieved_at: '2025-03-15' },
+  { id: 'm2', user_id: '', type: 'form_grade', value: 'A', description: 'Form Grade: A', achieved_at: '2025-03-10' },
+];
+
+/* ── Helper ── */
+function formatDuration(min: number): string {
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+/* ── Training Components ── */
+
+function TrainingHeroStat({ streak }: { streak: number }) {
+  return (
+    <View style={styles.heroStat}>
+      <Text style={styles.eyebrow}>Training</Text>
+      <Text style={[styles.heroVal, { color: colors.signal }]}>{streak}</Text>
+      <View style={styles.heroTagRow}>
+        <View style={styles.tagSignal}>
+          <Text style={styles.tagSignalText}>{streak > 0 ? 'Week Streak' : 'Start Training'}</Text>
+        </View>
+      </View>
+      {streak > 0 && <Text style={styles.heroDate}>Consecutive weeks hitting your goal</Text>}
+    </View>
+  );
+}
+
+function TrainingStatCards({ stats }: { stats: TrainingStats }) {
+  return (
+    <View style={styles.statGrid}>
+      <View style={styles.statCard}>
+        <Text style={styles.statCardLabel}>Workouts</Text>
+        <Text style={[styles.statCardVal, { color: colors.ink }]}>{stats.total_workouts || '—'}</Text>
+      </View>
+      <View style={styles.statCard}>
+        <Text style={styles.statCardLabel}>This Week</Text>
+        <Text style={[styles.statCardVal, { color: colors.signal }]}>
+          {stats.current_week_workouts}/{stats.weekly_goal}
+        </Text>
+      </View>
+      <View style={styles.statCard}>
+        <Text style={styles.statCardLabel}>Total Time</Text>
+        <Text style={[styles.statCardVal, { color: colors.ink }]}>
+          {stats.total_duration_min > 0 ? formatDuration(stats.total_duration_min) : '—'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function TrainingChart({ history }: { history: TrainingStats['weekly_history'] }) {
+  const hasData = history.some(w => w.workouts > 0);
+
+  if (!hasData) {
+    return (
+      <View style={styles.chartCard}>
+        <View style={styles.chartHeader}>
+          <Text style={styles.chartTitle}>Weekly Training</Text>
+        </View>
+        <View style={{ paddingVertical: 30, alignItems: 'center' }}>
+          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center' }}>
+            Complete workouts to see your training chart.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  const chartHeight = 140;
+  const barWidth = 22;
+  const gap = Math.min(37, 280 / history.length);
+  const startX = 10;
+
+  const maxVal = Math.max(...history.map(w => w.workouts), 1);
+
+  return (
+    <View style={styles.chartCard}>
+      <View style={styles.chartHeader}>
+        <Text style={styles.chartTitle}>Weekly Training</Text>
+        <View style={styles.tagNeutral}><Text style={styles.tagNeutralText}>{history.length} Weeks</Text></View>
+      </View>
+      <View style={styles.chartArea}>
+        <View style={styles.chartYLabels}>
+          {[maxVal, Math.round(maxVal / 2), 0].map((label, i) => (
+            <Text key={i} style={styles.chartYLabel}>{label}</Text>
+          ))}
+        </View>
+        <View style={styles.chartBars}>
+          <Svg width={300} height={chartHeight + 20} viewBox={`0 0 300 ${chartHeight + 20}`}>
+            {[0, 0.5, 1].map((pct, i) => (
+              <Line key={i} x1={0} y1={chartHeight * pct} x2={300} y2={chartHeight * pct} stroke={colors.border} strokeWidth={1} />
+            ))}
+            {history.map((item, i) => {
+              const normalized = maxVal > 0 ? item.workouts / maxVal : 0;
+              const barHeight = Math.max(normalized * chartHeight * 0.85, item.workouts > 0 ? 10 : 0);
+              const isLast = i === history.length - 1;
+              return (
+                <Rect
+                  key={i}
+                  x={startX + i * gap}
+                  y={chartHeight - barHeight}
+                  width={barWidth}
+                  height={barHeight}
+                  rx={4}
+                  fill={isLast ? colors.signal : 'rgba(26,79,255,0.3)'}
+                />
+              );
+            })}
+          </Svg>
+          <View style={styles.chartXLabels}>
+            {history.map((item, i) => (
+              <Text key={i} style={[styles.chartXLabel, i === history.length - 1 && { color: colors.signal }]}>{item.week_label}</Text>
+            ))}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/* ── Jump Components (existing) ── */
 
 function HeroStat({ personalBest, formatInches }: { personalBest: number; formatInches: (v: number) => string }) {
   return (
@@ -111,6 +248,8 @@ function JumpChart({ history, formatInches }: { history: ProgressData['jump_hist
   );
 }
 
+/* ── Milestones ── */
+
 type MilestoneProps = { icon: string; iconBg: string; iconColor: string; title: string; date: string; tag?: string; tagStyle?: 'gain' | 'signal' };
 
 function MilestoneItem({ icon, iconBg, iconColor, title, date, tag, tagStyle }: MilestoneProps) {
@@ -138,8 +277,32 @@ function milestoneIcon(type: string): { icon: string; iconBg: string; iconColor:
   return { icon: '★', iconBg: colors.apexLight, iconColor: colors.apex };
 }
 
+function renderMilestones(milestones: ProgressMilestone[]) {
+  return milestones.map((m) => {
+    const mi = milestoneIcon(m.type);
+    const dateStr = m.achieved_at
+      ? new Date(m.achieved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : '';
+    return (
+      <MilestoneItem
+        key={m.id}
+        icon={mi.icon}
+        iconBg={mi.iconBg}
+        iconColor={mi.iconColor}
+        title={m.description || m.value}
+        date={dateStr}
+        tag={m.type === 'pr' ? m.value : m.type === 'form_grade' ? 'AI Graded' : undefined}
+        tagStyle={mi.tagStyle}
+      />
+    );
+  });
+}
+
+/* ── Main Screen ── */
+
 export default function ProgressScreen() {
   const { formatInches } = useUnits();
+  const { isPro } = useSubscription();
   const [data, setData] = useState<ProgressData | null>(null);
   const [goal, setGoal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -171,7 +334,18 @@ export default function ProgressScreen() {
     );
   }
 
-  const progress = data ?? { personal_best: 0, starting_measurement: 0, total_gain: 0, jump_history: [], milestones: [] };
+  const defaultTraining: TrainingStats = {
+    total_workouts: 0, total_duration_min: 0,
+    current_week_workouts: 0, weekly_goal: 4,
+    current_streak_weeks: 0, weekly_history: [],
+  };
+
+  const progress = data ?? { personal_best: 0, starting_measurement: 0, total_gain: 0, jump_history: [], milestones: [], training_stats: defaultTraining };
+  const training = progress.training_stats ?? defaultTraining;
+
+  // For free users: show mock data behind blur
+  const jumpData = isPro ? progress : { personal_best: 28, starting_measurement: 24, total_gain: 4, jump_history: MOCK_JUMP_HISTORY };
+  const milestoneData = isPro ? progress.milestones : MOCK_MILESTONES;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -188,44 +362,34 @@ export default function ProgressScreen() {
           </Pressable>
         </View>
 
-        <HeroStat personalBest={progress.personal_best} formatInches={formatInches} />
-        <StatCards starting={progress.starting_measurement} gain={progress.total_gain} goal={goal} formatInches={formatInches} />
-        <JumpChart history={progress.jump_history} formatInches={formatInches} />
+        {/* ── Training Progress (all users) ── */}
+        <TrainingHeroStat streak={training.current_streak_weeks} />
+        <TrainingStatCards stats={training} />
+        <TrainingChart history={training.weekly_history} />
 
-        {progress.milestones.length > 0 ? (
-          <>
-            <Text style={styles.sectionLabel}>Recent Milestones</Text>
-            {progress.milestones.map((m) => {
-              const mi = milestoneIcon(m.type);
-              const dateStr = m.achieved_at
-                ? new Date(m.achieved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                : '';
-              return (
-                <MilestoneItem
-                  key={m.id}
-                  icon={mi.icon}
-                  iconBg={mi.iconBg}
-                  iconColor={mi.iconColor}
-                  title={m.description || m.value}
-                  date={dateStr}
-                  tag={m.type === 'pr' ? m.value : m.type === 'form_grade' ? 'AI Graded' : undefined}
-                  tagStyle={mi.tagStyle}
-                />
-              );
-            })}
-          </>
-        ) : (
-          <>
-            <Text style={styles.sectionLabel}>Milestones</Text>
-            <View style={styles.milestoneItem}>
-              <View style={styles.milestoneContent}>
-                <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 8 }}>
-                  Record jumps and train to unlock milestones.
-                </Text>
-              </View>
+        {/* ── Jump Analysis (Pro-gated) ── */}
+        <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Jump Analysis</Text>
+
+        <ProTeaser title="Jump Analysis" subtitle="Track your vertical jump progress with AI-powered video analysis">
+          <HeroStat personalBest={jumpData.personal_best} formatInches={formatInches} />
+          <StatCards starting={jumpData.starting_measurement} gain={jumpData.total_gain} goal={goal || 30} formatInches={formatInches} />
+          <JumpChart history={jumpData.jump_history} formatInches={formatInches} />
+        </ProTeaser>
+
+        {/* ── Milestones (Pro-gated) ── */}
+        <ProTeaser title="Milestones" subtitle="Unlock achievements as you train and improve your vertical">
+          <Text style={styles.sectionLabel}>Recent Milestones</Text>
+          {milestoneData.length > 0 ? (
+            renderMilestones(milestoneData)
+          ) : (
+            <View style={styles.emptyMilestones}>
+              <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
+              <Text style={styles.emptyMilestonesText}>
+                Complete workouts and record jumps to unlock milestones like personal records and form improvements.
+              </Text>
             </View>
-          </>
-        )}
+          )}
+        </ProTeaser>
       </ScrollView>
     </SafeAreaView>
   );
@@ -249,6 +413,8 @@ const styles = StyleSheet.create({
   heroTagRow: { marginTop: 10, marginBottom: 6 },
   tagGain: { backgroundColor: colors.gainLight, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(0,168,107,0.2)' },
   tagGainText: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase', color: colors.gain },
+  tagSignal: { backgroundColor: colors.signalLight, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(26,79,255,0.2)' },
+  tagSignalText: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase', color: colors.signal },
   heroDate: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3 },
 
   // Stat Grid
@@ -284,4 +450,9 @@ const styles = StyleSheet.create({
   milestoneTagText: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase' },
   tagGainBg: { backgroundColor: colors.gainLight, borderWidth: 1, borderColor: 'rgba(0,168,107,0.2)' },
   tagSignalBg: { backgroundColor: colors.signalLight, borderWidth: 1, borderColor: 'rgba(26,79,255,0.2)' },
+
+  // Empty milestones
+  emptyMilestones: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 24, alignItems: 'center' },
+  emptyMilestonesTitle: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 6 },
+  emptyMilestonesText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, textAlign: 'center', lineHeight: 20 },
 });

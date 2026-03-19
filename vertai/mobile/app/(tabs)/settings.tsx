@@ -25,7 +25,7 @@ const NOTIFICATIONS_KEY = '@vertai_notifications';
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, session, signOut } = useAuth();
-  const { units, toggleUnits } = useUnits();
+  const { units, toggleUnits, weightUnits, toggleWeightUnits } = useUnits();
   const { isPro, presentPaywall, presentCustomerCenter } = useSubscription();
   const [notifications, setNotifications] = useState(true);
   const [guest, setGuest] = useState(false);
@@ -163,6 +163,16 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.unitsPill}>
               <Text style={styles.unitsText}>{units === 'in' ? 'Inches' : 'Centimeters'}</Text>
+            </View>
+          </Pressable>
+          <View style={styles.divider} />
+          <Pressable style={styles.row} onPress={toggleWeightUnits}>
+            <View style={styles.rowLeft}>
+              <Ionicons name="barbell-outline" size={20} color={colors.ink2} />
+              <Text style={styles.rowLabel}>Weight</Text>
+            </View>
+            <View style={styles.unitsPill}>
+              <Text style={styles.unitsText}>{weightUnits === 'lbs' ? 'Pounds' : 'Kilograms'}</Text>
             </View>
           </Pressable>
           <View style={styles.divider} />

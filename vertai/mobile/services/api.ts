@@ -118,12 +118,22 @@ export interface ProgressMilestone {
   achieved_at?: string | null;
 }
 
+export interface TrainingStats {
+  total_workouts: number;
+  total_duration_min: number;
+  current_week_workouts: number;
+  weekly_goal: number;
+  current_streak_weeks: number;
+  weekly_history: { week_label: string; workouts: number; total_sets: number; total_duration_min: number }[];
+}
+
 export interface ProgressData {
   personal_best: number;
   starting_measurement: number;
   total_gain: number;
   jump_history: { week: number; vertical_inches: number; form_grade: string; date: string }[];
   milestones: ProgressMilestone[];
+  training_stats: TrainingStats;
 }
 
 export interface MeasurementSet {

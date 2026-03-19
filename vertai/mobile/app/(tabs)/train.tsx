@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Dimensions, FlatList } from 'react-native';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgram } from '@/services/api';
-import type { Program, TrainingDay, TrainingBlock, ProgramExercise } from '@/services/api';
+import type { Program, TrainingDay, TrainingBlock, ProgramExercise, ProgramReasoning } from '@/services/api';
 import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay, isGuestMode } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 import { useSubscription } from '@/contexts/SubscriptionContext';
@@ -17,46 +17,22 @@ function formatSets(ex: ProgramExercise): string {
   return String(ex.reps ?? ex.sets ?? '');
 }
 
-type ProgramHeaderProps = {
-  name: string;
-  currentWeek: number;
-  totalWeeks: number;
-  dayName?: string;
-  estimatedMinutes?: number;
-};
+const CARD_WIDTH = Dimensions.get('window').width - 40;
 
-function ProgramHeader({ name, currentWeek, totalWeeks, dayName, estimatedMinutes }: ProgramHeaderProps) {
-  const pct = Math.round((currentWeek / totalWeeks) * 100);
+function BoltIcon() {
   return (
-    <View style={styles.programHeader}>
-      <Text style={styles.programWeek}>Week {currentWeek} of {totalWeeks}{dayName ? ` · ${dayName}` : ''}{estimatedMinutes ? ` · Est. ${estimatedMinutes} min` : ''}</Text>
-      <Text style={styles.programName}>{name}</Text>
-      <View style={styles.progressRow}>
-        <Text style={styles.eyebrow}>Overall Progress</Text>
-        <Text style={styles.progressPct}>{pct}%</Text>
-      </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${pct}%` }]} />
-      </View>
-    </View>
+    <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" />
+    </Svg>
   );
 }
 
-const CARD_WIDTH = Dimensions.get('window').width - 40;
-
-function LockedProgramCard() {
+function SmallLockIcon() {
   return (
-    <View style={[styles.programHeader, styles.lockedCard, { width: CARD_WIDTH }]}>
-      <View style={styles.lockedLockCircle}>
-        <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z" />
-          <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </Svg>
-      </View>
-      <Text style={styles.lockedEyebrow}>NEXT PROGRAM</Text>
-      <Text style={styles.lockedTitle}>Your Next Chapter</Text>
-      <Text style={styles.lockedSubtitle}>Unlocks after completing Week 8</Text>
-    </View>
+    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z" />
+      <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </Svg>
   );
 }
 
@@ -66,67 +42,110 @@ type ProgramCardCarouselProps = {
   totalWeeks: number;
   dayName?: string;
   estimatedMinutes?: number;
+  reasoning?: ProgramReasoning | null;
+  isPro: boolean;
+  onUpgrade: () => void;
 };
 
-function ProgramCardCarousel({ name, currentWeek, totalWeeks, dayName, estimatedMinutes }: ProgramCardCarouselProps) {
-  const scrollRef = useRef<FlatList>(null);
+function ProgramCardCarousel({ name, currentWeek, totalWeeks, dayName, estimatedMinutes, reasoning, isPro, onUpgrade }: ProgramCardCarouselProps) {
+  const router = useRouter();
+  const scrollRef = useRef<ScrollView>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
-    if (viewableItems.length > 0 && viewableItems[0].index != null) {
-      setActiveIndex(viewableItems[0].index);
-    }
-  }).current;
 
-  const data = [{ type: 'active' as const }, { type: 'locked' as const }];
+  // Free users: single card, no carousel
+  if (!isPro) {
+    return (
+      <View style={styles.carouselWrap}>
+        <View style={styles.programHeader}>
+          <Text style={styles.programWeek}>Week {currentWeek} of {totalWeeks}{dayName ? ` · ${dayName}` : ''}{estimatedMinutes ? ` · Est. ${estimatedMinutes} min` : ''}</Text>
+          <Text style={styles.basicBadge}>BASIC</Text>
+          <Text style={styles.programName}>{name}</Text>
+          <View style={styles.progressRow}>
+            <Text style={styles.eyebrow}>Overall Progress</Text>
+            <Text style={styles.progressPct}>{Math.round((currentWeek / totalWeeks) * 100)}%</Text>
+          </View>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${Math.round((currentWeek / totalWeeks) * 100)}%` }]} />
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.carouselWrap}>
-      <FlatList
+      <ScrollView
         ref={scrollRef}
-        data={data}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        keyExtractor={(item) => item.type}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        getItemLayout={(_, index) => ({ length: CARD_WIDTH, offset: CARD_WIDTH * index, index })}
-        renderItem={({ item }) =>
-          item.type === 'active' ? (
-            <View style={{ width: CARD_WIDTH }}>
-              <ProgramHeader
-                name={name}
-                currentWeek={currentWeek}
-                totalWeeks={totalWeeks}
-                dayName={dayName}
-                estimatedMinutes={estimatedMinutes}
-              />
+        onMomentumScrollEnd={(e) => {
+          const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_WIDTH);
+          setActiveIndex(idx);
+        }}
+      >
+        <Pressable
+          style={{ width: CARD_WIDTH }}
+          onPress={() => {
+            if (reasoning) router.push('/plan-reasoning');
+          }}
+        >
+          <View style={styles.programHeader}>
+            <Text style={styles.programWeek}>Week {currentWeek} of {totalWeeks}{dayName ? ` · ${dayName}` : ''}{estimatedMinutes ? ` · Est. ${estimatedMinutes} min` : ''}</Text>
+            <Text style={styles.programName}>{name}</Text>
+            <View style={styles.progressRow}>
+              <Text style={styles.eyebrow}>Overall Progress</Text>
+              <Text style={styles.progressPct}>{Math.round((currentWeek / totalWeeks) * 100)}%</Text>
             </View>
-          ) : (
-            <LockedProgramCard />
-          )
-        }
-      />
-
-      {activeIndex === 0 && (
-        <Pressable style={styles.arrowRight} onPress={() => scrollRef.current?.scrollToIndex({ index: 1, animated: true })}>
-          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-            <Polyline points="9 6 15 12 9 18" />
-          </Svg>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${Math.round((currentWeek / totalWeeks) * 100)}%` }]} />
+            </View>
+            {reasoning && <Text style={styles.tapHint}>Tap for plan details</Text>}
+          </View>
         </Pressable>
-      )}
-      {activeIndex === 1 && (
-        <Pressable style={styles.arrowLeft} onPress={() => scrollRef.current?.scrollToIndex({ index: 0, animated: true })}>
-          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+
+        <View style={{ width: CARD_WIDTH }}>
+          <View style={styles.programHeader}>
+            <Text style={styles.programWeek}>Up Next</Text>
+            <Text style={[styles.programName, { color: colors.ink3 }]}>New Program</Text>
+            <View style={styles.progressRow}>
+              <Text style={styles.eyebrow}>Continuous Training</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: '0%', backgroundColor: colors.border }]} />
+            </View>
+            <View style={styles.lockedInfoRow}>
+              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M23 4v6h-6" />
+                <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </Svg>
+              <Text style={styles.lockedInfoText}>Auto-generated when this program wraps up</Text>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.dotRow}>
+        <Pressable
+          style={styles.chevronBtn}
+          disabled={activeIndex === 0}
+          onPress={() => scrollRef.current?.scrollTo({ x: 0, animated: true })}
+        >
+          <Svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke={activeIndex === 1 ? colors.ink3 : colors.border} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
             <Polyline points="15 18 9 12 15 6" />
           </Svg>
         </Pressable>
-      )}
-
-      <View style={styles.dotRow}>
         <View style={[styles.dot, activeIndex === 0 ? styles.dotActive : styles.dotInactive]} />
         <View style={[styles.dot, activeIndex === 1 ? styles.dotActive : styles.dotInactive]} />
+        <Pressable
+          style={styles.chevronBtn}
+          disabled={activeIndex === 1}
+          onPress={() => scrollRef.current?.scrollTo({ x: CARD_WIDTH, animated: true })}
+        >
+          <Svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke={activeIndex === 0 ? colors.ink3 : colors.border} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <Polyline points="9 6 15 12 9 18" />
+          </Svg>
+        </Pressable>
       </View>
     </View>
   );
@@ -276,27 +295,10 @@ function CompletedBanner({ durationMin, exerciseCount }: { durationMin: number; 
   );
 }
 
-function PlanInsightTeaser({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={styles.teaserCard}>
-      <View style={styles.teaserIcon}>
-        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M12 2a7 7 0 0 1 4 12.7V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.3A7 7 0 0 1 12 2z" />
-          <Path d="M9 21h6" />
-        </Svg>
-      </View>
-      <Text style={styles.teaserText}>See why this plan was built for you</Text>
-      <View style={{ flex: 1 }} />
-      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-        <Polyline points="9 18 15 12 9 6" />
-      </Svg>
-    </Pressable>
-  );
-}
 
 export default function TrainScreen() {
   const router = useRouter();
-  const { isPro } = useSubscription();
+  const { isPro, presentPaywall } = useSubscription();
   const prevIsPro = useRef(isPro);
   const [calOpen, setCalOpen] = useState(false);
   const [program, setProgram] = useState<Program | null>(null);
@@ -470,9 +472,23 @@ export default function TrainScreen() {
           totalWeeks={program.total_weeks}
           dayName={dayData?.name}
           estimatedMinutes={dayData && !isRestDay(dayData.name, dayData.blocks) ? estimateDayDuration(dayData.warmup ?? [], dayData.blocks ?? []) : undefined}
+          reasoning={program.reasoning}
+          isPro={isPro}
+          onUpgrade={() => presentPaywall()}
         />
 
-        {program.reasoning && <PlanInsightTeaser onPress={() => router.push('/plan-reasoning')} />}
+        {!isPro && (
+          <Pressable style={styles.upgradeBanner} onPress={() => presentPaywall()}>
+            <View style={styles.upgradeBannerLeft}>
+              <Text style={styles.upgradeBannerLabel}>BASIC PROGRAM</Text>
+              <Text style={styles.upgradeBannerTitle}>Upgrade for a personalized plan</Text>
+            </View>
+            <View style={styles.upgradeBannerBtn}>
+              <BoltIcon />
+              <Text style={styles.upgradeBannerBtnText}>Go Pro</Text>
+            </View>
+          </Pressable>
+        )}
 
         <WeekNav
           currentWeek={selectedWeek}
@@ -623,7 +639,9 @@ export default function TrainScreen() {
               });
             }}
           >
-            <Text style={styles.customizeBtnText}>Customize Workout</Text>
+            <View style={styles.customizeBtnInner}>
+              <Text style={styles.customizeBtnText}>Customize Workout</Text>
+            </View>
           </Pressable>
         )}
 
@@ -808,18 +826,14 @@ const styles = StyleSheet.create({
   restDayTipText: { fontFamily: fonts.dataMedium, fontSize: 13, letterSpacing: 1, color: colors.ink3 },
 
   // Carousel
-  carouselWrap: { position: 'relative', marginBottom: 20 },
-  lockedCard: { alignItems: 'center', justifyContent: 'center', paddingVertical: 28, opacity: 0.7 },
-  lockedLockCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.apexLight, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  lockedEyebrow: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, color: colors.apex, marginBottom: 8 },
-  lockedTitle: { fontFamily: fonts.display700, fontSize: 20, color: colors.ink3, marginBottom: 6 },
-  lockedSubtitle: { fontFamily: fonts.body, fontSize: 13, color: colors.borderDark },
-  dotRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 2 },
+  carouselWrap: { marginBottom: 20 },
+  lockedInfoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 6 },
+  lockedInfoText: { flex: 1, fontFamily: fonts.body, fontSize: 13, color: colors.ink3, lineHeight: 20 },
+  dotRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   dotActive: { backgroundColor: colors.apex },
   dotInactive: { backgroundColor: colors.borderDark },
-  arrowRight: { position: 'absolute', right: 4, top: '45%', width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', zIndex: 10 },
-  arrowLeft: { position: 'absolute', left: 4, top: '45%', width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', zIndex: 10 },
+  chevronBtn: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
 
   // Program Header
   programHeader: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 0 },
@@ -830,11 +844,28 @@ const styles = StyleSheet.create({
   progressPct: { fontFamily: fonts.data, fontSize: 12, color: colors.apex },
   progressTrack: { height: 6, backgroundColor: colors.surface2, borderRadius: 8 },
   progressFill: { height: '100%', backgroundColor: colors.apex, borderRadius: 8 },
+  tapHint: { fontFamily: fonts.data, fontSize: 10, color: colors.borderDark, textAlign: 'center', marginTop: 10 },
+  tapHintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 10 },
 
-  // Plan Insight Teaser
-  teaserCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.apexLight, borderWidth: 1, borderColor: 'rgba(255,75,0,0.15)', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 20 },
-  teaserIcon: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.apex, alignItems: 'center', justifyContent: 'center' },
-  teaserText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.ink2 },
+  // Basic Badge
+  basicBadge: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, color: '#fff', backgroundColor: colors.apex, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start', marginBottom: 6, overflow: 'hidden' },
+
+  // Pro Teaser Card (2nd carousel slide for free users)
+  proTeaserCard: { alignItems: 'center', justifyContent: 'center', paddingVertical: 24 },
+  proTeaserLockCircle: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.apexLight, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  proTeaserEyebrow: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, color: colors.apex, marginBottom: 6 },
+  proTeaserTitle: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink, textAlign: 'center', marginBottom: 4 },
+  proTeaserSubtitle: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, textAlign: 'center', lineHeight: 20, marginBottom: 14 },
+  proTeaserBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.apex, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 18 },
+  proTeaserBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: '#fff' },
+
+  // Upgrade Banner
+  upgradeBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.apexLight, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 20 },
+  upgradeBannerLeft: { flex: 1 },
+  upgradeBannerLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, color: colors.apex, marginBottom: 2 },
+  upgradeBannerTitle: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+  upgradeBannerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.apex, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
+  upgradeBannerBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 13, color: '#fff' },
 
   // Week Nav
   weekNav: { marginBottom: 14 },
@@ -886,6 +917,7 @@ const styles = StyleSheet.create({
   // Sticky CTA
   stickyCta: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, backgroundColor: colors.bg },
   customizeBtn: { alignItems: 'center', marginBottom: 16 },
+  customizeBtnInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   customizeBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
   startSessionBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   startSessionBtnDisabled: { backgroundColor: colors.borderDark, opacity: 0.6 },

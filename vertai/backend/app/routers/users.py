@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
-from app.models import DashboardData, ProgressData, OnboardingRequest, OnboardingResponse, GuestSyncRequest
+from app.models import DashboardData, ProgressData, TrainingStats, OnboardingRequest, OnboardingResponse, GuestSyncRequest
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
 from app.auth import get_current_user
@@ -85,48 +85,58 @@ def sync_guest_data(
 ):
     """Sync locally-stored guest data after the user creates an account.
     Stores the profile and program without re-generating."""
-    # If user already exists, return existing program
-    existing = repo.get_user(user_id)
-    if existing:
-        program = repo.get_active_program(user_id)
-        if program:
-            return OnboardingResponse(user_id=user_id, program_id=program["id"])
+    import traceback
 
-    user_data = {
-        "email": "",
-        "name": req.name,
-        "gender": req.gender,
-        "height_inches": req.height_inches,
-        "weight_lbs": req.weight_lbs,
-        "age": req.age,
-        "experience_level": req.experience_level,
-        "injury_notes": req.injury_notes or "",
-        "vertical_goal_inches": req.vertical_goal_inches,
-        "current_vertical_inches": req.current_vertical_inches,
-        "training_days_per_week": req.training_days_per_week,
-        "sport": req.sport,
-        "equipment": req.equipment,
-    }
+    try:
+        # If user already exists, return existing program
+        existing = repo.get_user(user_id)
+        if existing:
+            program = repo.get_active_program(user_id)
+            if program:
+                return OnboardingResponse(user_id=user_id, program_id=program["id"])
 
-    if not existing:
-        repo.create_user(user_id, user_data)
+        user_data = {
+            "email": "",
+            "name": req.name,
+            "gender": req.gender,
+            "height_inches": req.height_inches,
+            "weight_lbs": req.weight_lbs,
+            "age": req.age,
+            "experience_level": req.experience_level,
+            "injury_notes": req.injury_notes or "",
+            "vertical_goal_inches": req.vertical_goal_inches,
+            "current_vertical_inches": req.current_vertical_inches,
+            "training_days_per_week": req.training_days_per_week,
+            "sport": req.sport,
+            "equipment": req.equipment,
+        }
 
-    # Store the program from local storage with the real user_id
-    program_id = str(uuid.uuid4())
-    program = {
-        "id": program_id,
-        "user_id": user_id,
-        "name": req.program.get("name", "Vertical Jump Program"),
-        "total_weeks": req.program.get("total_weeks", 8),
-        "current_week": req.program.get("current_week", 1),
-        "exercises_json": req.program.get("exercises_json", {}),
-        "reasoning": req.program.get("reasoning"),
-        "created_by": "ai",
-        "active": True,
-    }
-    repo.create_program(program)
+        if not existing:
+            repo.create_user(user_id, user_data)
 
-    return OnboardingResponse(user_id=user_id, program_id=program_id)
+        # Store the program from local storage with the real user_id
+        program_id = str(uuid.uuid4())
+        program = {
+            "id": program_id,
+            "user_id": user_id,
+            "name": req.program.get("name", "Vertical Jump Program"),
+            "total_weeks": req.program.get("total_weeks", 8),
+            "current_week": req.program.get("current_week", 1),
+            "exercises_json": req.program.get("exercises_json", {}),
+            "reasoning": req.program.get("reasoning"),
+            "created_by": "ai",
+            "active": True,
+        }
+        repo.create_program(program)
+
+        return OnboardingResponse(user_id=user_id, program_id=program_id)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        tb = traceback.format_exc()
+        print(f"GUEST SYNC ERROR for user {user_id}: {tb}")
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
 
 
 @router.get("/me/check")
@@ -286,12 +296,68 @@ def get_progress(user_id: str = Depends(get_current_user)):
     starting = min((j["vertical_inches"] for j in jump_history), default=0.0)
     total_gain = personal_best - starting if jump_history else 0.0
 
+    # --- Training stats from workout logs ---
+    user_logs = repo.get_workout_logs(user_id)
+    total_workouts = len(user_logs)
+    total_duration_min = sum(log.get("duration_min") or 0 for log in user_logs)
+    weekly_goal = user.get("training_days_per_week", 4)
+
+    today = date.today()
+    iso_year, iso_week, _ = today.isocalendar()
+
+    # Group logs by ISO week
+    weeks_map: dict[tuple[int, int], dict] = {}
+    for log in user_logs:
+        log_date = date.fromisoformat(str(log["date"]))
+        ly, lw, _ = log_date.isocalendar()
+        key = (ly, lw)
+        if key not in weeks_map:
+            weeks_map[key] = {"workouts": 0, "total_sets": 0, "total_duration_min": 0}
+        weeks_map[key]["workouts"] += 1
+        weeks_map[key]["total_duration_min"] += log.get("duration_min") or 0
+        for ex in log.get("exercises_completed", []):
+            weeks_map[key]["total_sets"] += ex.get("sets_done", 0)
+
+    current_week_workouts = weeks_map.get((iso_year, iso_week), {}).get("workouts", 0)
+
+    # Build sorted weekly history (last 8 weeks)
+    weekly_history = []
+    for i in range(7, -1, -1):
+        week_date = today - timedelta(weeks=i)
+        wy, ww, _ = week_date.isocalendar()
+        key = (wy, ww)
+        entry = weeks_map.get(key, {"workouts": 0, "total_sets": 0, "total_duration_min": 0})
+        weekly_history.append({
+            "week_label": f"W{8 - i}",
+            "workouts": entry["workouts"],
+            "total_sets": entry["total_sets"],
+            "total_duration_min": entry["total_duration_min"],
+        })
+
+    # Compute streak: consecutive weeks (ending at current or last week) meeting goal
+    current_streak_weeks = 0
+    for i in range(len(weekly_history) - 1, -1, -1):
+        if weekly_history[i]["workouts"] >= weekly_goal:
+            current_streak_weeks += 1
+        else:
+            break
+
+    training_stats = TrainingStats(
+        total_workouts=total_workouts,
+        total_duration_min=total_duration_min,
+        current_week_workouts=current_week_workouts,
+        weekly_goal=weekly_goal,
+        current_streak_weeks=current_streak_weeks,
+        weekly_history=weekly_history,
+    )
+
     return ProgressData(
         personal_best=personal_best,
         starting_measurement=starting,
         total_gain=total_gain,
         jump_history=jump_history,
         milestones=milestones,
+        training_stats=training_stats,
     )
 
 

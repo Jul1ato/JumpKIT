@@ -151,6 +151,16 @@ class DashboardData(BaseModel):
     recent_activity: list[dict]
 
 
+# --- Training Stats ---
+class TrainingStats(BaseModel):
+    total_workouts: int
+    total_duration_min: int
+    current_week_workouts: int
+    weekly_goal: int
+    current_streak_weeks: int
+    weekly_history: list[dict]  # [{week_label, workouts, total_sets, total_duration_min}]
+
+
 # --- Progress (assembled) ---
 class ProgressData(BaseModel):
     personal_best: float
@@ -158,6 +168,7 @@ class ProgressData(BaseModel):
     total_gain: float
     jump_history: list[dict]
     milestones: list[Milestone]
+    training_stats: TrainingStats
 
 
 # --- Onboarding ---

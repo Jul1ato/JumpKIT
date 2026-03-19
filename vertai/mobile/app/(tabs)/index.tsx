@@ -5,9 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { fetchDashboard } from '@/services/api';
+import { fetchDashboard, logWorkout } from '@/services/api';
 import type { DashboardData } from '@/services/api';
-import { getProfile, getProgramData, getWorkoutLogs, isGuestMode } from '@/services/storage';
+import { getProfile, getProgramData, getWorkoutLogs, getUnsyncedWorkoutLogs, markWorkoutLogsSynced, isGuestMode } from '@/services/storage';
 import { ChatContext } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
 
@@ -229,6 +229,35 @@ export default function HomeScreen() {
         return d >= monday && d <= sunday;
       }).length;
 
+      // Build recent_activity from local logs
+      const recentActivity = [...logs]
+        .sort((a: any, b: any) => (b.date as string).localeCompare(a.date as string))
+        .slice(0, 5)
+        .map((log: any) => {
+          const totalSets = (log.exercises_completed ?? []).reduce(
+            (sum: number, e: any) => sum + (e.sets_done ?? 0),
+            0,
+          );
+          const duration = log.duration_min ?? 0;
+          const subtitleParts: string[] = [];
+          if (duration) subtitleParts.push(`${duration} min`);
+          subtitleParts.push(`${totalSets} sets`);
+
+          const logDate = new Date(log.date + 'T00:00:00');
+          const daysAgo = Math.round((today.getTime() - logDate.getTime()) / 86400000);
+          let timeStr: string;
+          if (daysAgo <= 0) timeStr = 'Today';
+          else if (daysAgo === 1) timeStr = 'Yesterday';
+          else timeStr = `${daysAgo} days ago`;
+
+          return {
+            type: 'workout',
+            title: 'Workout completed',
+            subtitle: subtitleParts.join(' · '),
+            time: timeStr,
+          };
+        });
+
       setDashboard({
         user: { id: '', email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
         current_vertical_inches: profile.current_vertical_inches ?? 0,
@@ -254,7 +283,7 @@ export default function HomeScreen() {
             status: logDates.has(dStr) ? 'completed' : dStr === todayStr ? 'today' : 'rest',
           };
         }),
-        recent_activity: [],
+        recent_activity: recentActivity,
       });
     }
   }
@@ -263,13 +292,36 @@ export default function HomeScreen() {
     try {
       const guest = await isGuestMode();
       if (guest) {
-        await buildLocalDashboard("Head to the Train tab to start your program. Create an account in Settings to sync across devices.");
+        const program = await getProgramData();
+        const nudge = program
+          ? "You're making progress! Create an account in Settings to sync across devices."
+          : "Head to the Train tab to start your program.";
+        await buildLocalDashboard(nudge);
         return;
       }
+      // Sync any locally-saved workout logs that failed to reach the server
+      try {
+        const unsynced = await getUnsyncedWorkoutLogs();
+        if (unsynced.length > 0) {
+          const results = await Promise.allSettled(
+            unsynced.map((log) => logWorkout(log)),
+          );
+          if (results.some((r) => r.status === 'fulfilled')) {
+            await markWorkoutLogsSynced();
+          }
+        }
+      } catch {
+        // Sync is best-effort — don't block dashboard load
+      }
+
       const data = await fetchDashboard();
       setDashboard(data);
     } catch (err: any) {
-      await buildLocalDashboard('Could not reach server. Your local data is shown.');
+      const program = await getProgramData();
+      const fallback = program
+        ? "Offline mode — your local data is shown below."
+        : "Could not reach server. Your local data is shown.";
+      await buildLocalDashboard(fallback);
     } finally {
       setLoading(false);
     }

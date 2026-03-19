@@ -18,6 +18,7 @@ import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api
 import { logWorkout, fetchExerciseInfo, fetchBatchHistory } from '@/services/api';
 import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog, saveExerciseHistory, getExerciseHistory } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
+import { useUnits } from '@/contexts/UnitsContext';
 
 // ---------- Helpers ----------
 
@@ -90,6 +91,14 @@ function EditIcon() {
   );
 }
 
+function MinusIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round">
+      <Line x1={7} y1={12} x2={17} y2={12} />
+    </Svg>
+  );
+}
+
 function ArrowUpIcon({ disabled }: { disabled: boolean }) {
   return (
     <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={disabled ? colors.borderDark : colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
@@ -158,6 +167,7 @@ function SetRows({
   onUpdateWeight,
   onUpdateReps,
   onAddSet,
+  onRemoveSet,
   prescribedReps,
 }: {
   exerciseKey: string;
@@ -168,19 +178,23 @@ function SetRows({
   onUpdateWeight: (key: string, setIdx: number, weight: number | null) => void;
   onUpdateReps: (key: string, setIdx: number, reps: number | null) => void;
   onAddSet: (key: string) => void;
+  onRemoveSet: (key: string, setIdx: number) => void;
   prescribedReps?: number | string;
 }) {
+  const { formatWeight, parseWeightInput, weightLabel } = useUnits();
   const sets = completedSets[exerciseKey] ?? Array(totalSets).fill(null).map(() => ({ weight: null, reps: null, completed: false }));
   const prev = previousPerformance[exerciseKey];
   const repsPlaceholder = prescribedReps != null ? String(prescribedReps) : '';
+  const canRemove = sets.length > 1;
 
   return (
     <View style={s.setRowsContainer}>
       {/* Header */}
       <View style={s.setRowHeader}>
+        {canRemove && <View style={{ width: 20 }} />}
         <Text style={[s.setRowHeaderText, { width: 30 }]}>SET</Text>
         <Text style={[s.setRowHeaderText, { flex: 1 }]}>PREVIOUS</Text>
-        <Text style={[s.setRowHeaderText, { width: 64 }]}>LBS</Text>
+        <Text style={[s.setRowHeaderText, { width: 64 }]}>{weightLabel.toUpperCase()}</Text>
         <Text style={[s.setRowHeaderText, { width: 50 }]}>REPS</Text>
         <View style={{ width: 32 }} />
       </View>
@@ -189,23 +203,29 @@ function SetRows({
       {sets.map((setData, i) => {
         const prevSet = prev?.[i];
         const prevText = prevSet && prevSet.weight != null
-          ? `${prevSet.weight} × ${prevSet.reps ?? '?'}`
+          ? `${formatWeight(prevSet.weight)} × ${prevSet.reps ?? '?'}`
           : '—';
+        const displayWeight = setData.weight != null ? String(formatWeight(setData.weight)) : '';
 
         return (
           <View key={i} style={[s.setRow, setData.completed && s.setRowDone]}>
+            {canRemove && (
+              <Pressable style={s.removeSetBtn} onPress={() => onRemoveSet(exerciseKey, i)}>
+                <MinusIcon color={colors.ink3} />
+              </Pressable>
+            )}
             <Text style={[s.setRowNum, setData.completed && s.setRowTextDone]}>{i + 1}</Text>
             <Text style={[s.setRowPrev, setData.completed && s.setRowTextDone]}>{prevText}</Text>
             <TextInput
               style={[s.setRowInput, { width: 64 }, setData.completed && s.setRowInputDone]}
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
               placeholder="—"
               placeholderTextColor={colors.ink3}
-              value={setData.weight != null ? String(setData.weight) : ''}
+              value={displayWeight}
               onChangeText={(t) => {
-                const n = t === '' ? null : parseInt(t, 10);
+                const n = t === '' ? null : parseFloat(t);
                 if (t !== '' && isNaN(n!)) return;
-                onUpdateWeight(exerciseKey, i, n);
+                onUpdateWeight(exerciseKey, i, n != null ? parseWeightInput(n) : null);
               }}
               selectTextOnFocus
             />
@@ -248,6 +268,53 @@ function MuscleTag({ name }: { name: string }) {
   );
 }
 
+const REST_OPTIONS = [30, 45, 60, 90, 120, 180];
+
+function formatRestLabel(s: number) {
+  return s >= 60 && s % 60 === 0 ? `${s / 60}m` : `${s}s`;
+}
+
+function RestTimeModal({
+  restTime,
+  onSelect,
+  onStart,
+  onDismiss,
+}: {
+  restTime: number;
+  onSelect: (seconds: number) => void;
+  onStart: (seconds: number) => void;
+  onDismiss: () => void;
+}) {
+  const [selected, setSelected] = useState(restTime);
+
+  return (
+    <Modal transparent animationType="fade" visible>
+      <Pressable style={s.restModalOverlay} onPress={onDismiss}>
+        <Pressable style={s.restModal} onPress={(e) => e.stopPropagation()}>
+          <View style={s.restModalHandle} />
+          <Text style={s.restModalLabel}>Rest Timer</Text>
+          <View style={s.restModalGrid}>
+            {REST_OPTIONS.map(opt => (
+              <Pressable
+                key={opt}
+                style={[s.restModalPill, opt === selected && s.restModalPillActive]}
+                onPress={() => { setSelected(opt); onSelect(opt); }}
+              >
+                <Text style={[s.restModalPillText, opt === selected && s.restModalPillTextActive]}>
+                  {formatRestLabel(opt)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Pressable style={s.restModalStartBtn} onPress={() => onStart(selected)}>
+            <Text style={s.restModalStartBtnText}>Start Rest</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 function ExerciseCard({
   exercise,
   exerciseKey,
@@ -257,9 +324,11 @@ function ExerciseCard({
   onUpdateWeight,
   onUpdateReps,
   onAddSet,
+  onRemoveSet,
   isExpanded,
   onToggleExpand,
-  onStartRest,
+  restTime,
+  onOpenRestModal,
   isSkipped,
   isActive,
 }: {
@@ -271,15 +340,17 @@ function ExerciseCard({
   onUpdateWeight: (key: string, setIdx: number, weight: number | null) => void;
   onUpdateReps: (key: string, setIdx: number, reps: number | null) => void;
   onAddSet: (key: string) => void;
+  onRemoveSet: (key: string, setIdx: number) => void;
   isExpanded: boolean;
   onToggleExpand: () => void;
-  onStartRest: (seconds: number) => void;
+  restTime: number;
+  onOpenRestModal: () => void;
   isSkipped: boolean;
   isActive?: boolean;
 }) {
   const sets = completedSets[exerciseKey] ?? [];
   const doneCount = sets.filter(sd => sd.completed).length;
-  const allDone = !isSkipped && doneCount === (exercise.sets || 1) && sets.length > 0;
+  const allDone = !isSkipped && doneCount === sets.length && sets.length > 0;
 
   if (isSkipped) {
     return (
@@ -306,7 +377,14 @@ function ExerciseCard({
             )}
             <Text style={[s.exerciseName, allDone && s.exerciseNameDone]}>{exercise.name}</Text>
           </View>
-          <Text style={s.exerciseMeta}>{formatSets(exercise)}{exercise.load_pct ? ` @ ${exercise.load_pct}%` : ''}</Text>
+          <View style={s.exerciseMetaRow}>
+            <Text style={s.exerciseMeta}>{formatSets(exercise)}</Text>
+            {exercise.load_pct != null && (
+              <View style={s.loadPill}>
+                <Text style={s.loadPillText}>{exercise.load_pct}% 1RM</Text>
+              </View>
+            )}
+          </View>
         </View>
         <View style={[s.infoBtn, isExpanded && s.infoBtnExpanded]}>
           <InfoIcon color={isExpanded ? colors.white : colors.signal} />
@@ -329,11 +407,12 @@ function ExerciseCard({
           onUpdateWeight={onUpdateWeight}
           onUpdateReps={onUpdateReps}
           onAddSet={onAddSet}
+          onRemoveSet={onRemoveSet}
           prescribedReps={exercise.reps}
         />
-        {exercise.rest_s && exercise.rest_s > 0 && (
-          <Pressable style={s.restBtn} onPress={() => onStartRest(exercise.rest_s!)}>
-            <Text style={s.restBtnText}>{exercise.rest_s}s rest</Text>
+        {restTime > 0 && (
+          <Pressable style={s.restIndicator} onPress={onOpenRestModal}>
+            <Text style={s.restIndicatorText}>{formatRestLabel(restTime)} rest</Text>
           </Pressable>
         )}
       </View>
@@ -656,6 +735,7 @@ export default function SessionScreen() {
   const [restTimer, setRestTimer] = useState<{ active: boolean; remaining: number; total: number }>({
     active: false, remaining: 0, total: 0,
   });
+  const [restOverrides, setRestOverrides] = useState<Record<string, number>>({});
   const [completing, setCompleting] = useState(false);
   const [showComplete, setShowComplete] = useState<{ duration: number; exerciseCount: number; setCount: number } | null>(null);
 
@@ -668,6 +748,7 @@ export default function SessionScreen() {
   const [swapTargetName, setSwapTargetName] = useState('');
   const [addedExercises, setAddedExercises] = useState<Record<string, ProgramExercise[]>>({});
   const [addTarget, setAddTarget] = useState<string | null>(null); // block key like 'block-0' or 'warmup'
+  const [restModalKey, setRestModalKey] = useState<string | null>(null);
 
   // Snapshot for cancel
   const editSnapshot = useRef<{
@@ -1037,12 +1118,25 @@ export default function SessionScreen() {
     });
   }, []);
 
+  const removeSet = useCallback((key: string, setIdx: number) => {
+    setCompletedSets(prev => {
+      const sets = [...(prev[key] ?? [])];
+      if (sets.length <= 1) return prev;
+      sets.splice(setIdx, 1);
+      return { ...prev, [key]: sets };
+    });
+  }, []);
+
   const toggleExpand = useCallback((key: string) => {
     setExpandedExercise(prev => prev === key ? null : key);
   }, []);
 
   const startRest = useCallback((seconds: number) => {
     setRestTimer({ active: true, remaining: seconds, total: seconds });
+  }, []);
+
+  const setRestForExercise = useCallback((key: string, seconds: number) => {
+    setRestOverrides(prev => ({ ...prev, [key]: seconds }));
   }, []);
 
   // ---------- Derived data ----------
@@ -1177,12 +1271,14 @@ export default function SessionScreen() {
         exercises_completed: exercisesCompleted,
         duration_min: durationMin,
       };
+      let synced = false;
       try {
         await logWorkout(logPayload);
+        synced = true;
       } catch {
-        // Backend may be unavailable — will be synced later
+        // Backend may be unavailable — will be synced on next dashboard load
       }
-      await saveWorkoutLog(logPayload);
+      await saveWorkoutLog(logPayload, synced);
 
       // Update local exercise history cache for future sessions
       const historyUpdate: Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[] }> = {};
@@ -1346,9 +1442,11 @@ export default function SessionScreen() {
                   onUpdateWeight={updateSetWeight}
                   onUpdateReps={updateSetReps}
                   onAddSet={addSet}
+                  onRemoveSet={removeSet}
                   isExpanded={expandedExercise === key}
                   onToggleExpand={() => toggleExpand(key)}
-                  onStartRest={startRest}
+                  restTime={restOverrides[key] ?? exercise.rest_s ?? 0}
+                  onOpenRestModal={() => setRestModalKey(key)}
                   isSkipped={skippedExercises.has(key)}
                   isActive={key === currentExerciseKey}
                 />
@@ -1387,9 +1485,11 @@ export default function SessionScreen() {
                   onUpdateWeight={updateSetWeight}
                   onUpdateReps={updateSetReps}
                   onAddSet={addSet}
+                  onRemoveSet={removeSet}
                   isExpanded={expandedExercise === key}
                   onToggleExpand={() => toggleExpand(key)}
-                  onStartRest={startRest}
+                  restTime={restOverrides[key] ?? exercise.rest_s ?? 0}
+                  onOpenRestModal={() => setRestModalKey(key)}
                   isSkipped={skippedExercises.has(key)}
                   isActive={key === currentExerciseKey}
                 />
@@ -1423,6 +1523,20 @@ export default function SessionScreen() {
       )}
 
       {/* Overlays */}
+      {restModalKey != null && (() => {
+        const allEx = [...(effectiveWarmup ?? []), ...(effectiveBlocks ?? []).flatMap(b => b.exercises)];
+        const found = allEx.find(e => e.key === restModalKey);
+        const currentRest = restOverrides[restModalKey] ?? found?.exercise.rest_s ?? 60;
+        return (
+          <RestTimeModal
+            restTime={currentRest}
+            onSelect={(sec) => setRestForExercise(restModalKey, sec)}
+            onStart={(sec) => { startRest(sec); setRestModalKey(null); }}
+            onDismiss={() => setRestModalKey(null)}
+          />
+        );
+      })()}
+
       {restTimer.active && !editMode && (
         <RestTimerOverlay
           remaining={restTimer.remaining}
@@ -1492,38 +1606,55 @@ const s = StyleSheet.create({
   exerciseDoneIcon: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.gain, alignItems: 'center', justifyContent: 'center' },
   exerciseName: { fontFamily: fonts.display700, fontSize: 16, color: colors.ink },
   exerciseNameDone: { color: colors.ink3, textDecorationLine: 'line-through' },
-  exerciseMeta: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 2, color: colors.ink3, marginTop: 2 },
+  exerciseMeta: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 2, color: colors.ink3 },
+  exerciseMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  loadPill: { backgroundColor: colors.apexLight, borderRadius: radii.full, paddingHorizontal: 8, paddingVertical: 2 },
+  loadPillText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 1, color: colors.apex },
 
   // Info button (replaces chevron)
   infoBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.signalLight, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   infoBtnExpanded: { backgroundColor: colors.signal },
 
   // Muscle tags
-  muscleTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, paddingHorizontal: 16, paddingTop: 6 },
+  muscleTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
   muscleTag: { backgroundColor: colors.surface2, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2 },
   muscleTagText: { fontFamily: fonts.dataMedium, fontSize: 10, letterSpacing: 1, color: colors.ink3, textTransform: 'lowercase' },
 
   // Set rows
-  exerciseCardBody: { paddingHorizontal: 16, paddingVertical: 12 },
+  exerciseCardBody: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
   setRowsContainer: { gap: 0 },
   setRowHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   setRowHeaderText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' as const, color: colors.ink3, textAlign: 'center' as const },
   setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderRadius: 8 },
-  setRowDone: { backgroundColor: colors.gainLight },
+  setRowDone: { backgroundColor: colors.gainLight, borderLeftWidth: 3, borderLeftColor: colors.gain },
   setRowNum: { width: 30, fontFamily: fonts.data, fontSize: 13, color: colors.ink3, textAlign: 'center' as const },
   setRowPrev: { flex: 1, fontFamily: fonts.data, fontSize: 12, color: colors.ink3 },
   setRowTextDone: { color: colors.gain },
   setRowInput: { backgroundColor: colors.surface2, borderRadius: 6, paddingVertical: 6, paddingHorizontal: 8, fontFamily: fonts.data, fontSize: 14, color: colors.ink, textAlign: 'center' as const },
   setRowInputDone: { backgroundColor: colors.gainLight, color: colors.gain },
+  removeSetBtn: { width: 20, height: 20, borderRadius: 10, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surface2 },
   addSetBtn: { alignSelf: 'center' as const, paddingVertical: 6, paddingHorizontal: 16, marginTop: 4 },
   addSetBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 11, letterSpacing: 1, color: colors.apex },
   setCheckbox: { width: 32, height: 32, borderRadius: 8, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   setCheckboxDone: { backgroundColor: colors.apex, borderColor: colors.apex },
   setCheckboxLabel: { fontFamily: fonts.data, fontSize: 12, color: colors.ink3 },
 
-  // Rest button
-  restBtn: { backgroundColor: colors.surface2, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
-  restBtnText: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 2, color: colors.ink3, textTransform: 'uppercase' },
+  // Rest indicator (inline on exercise card)
+  restIndicator: { alignSelf: 'center', backgroundColor: colors.surface2, borderRadius: 20, paddingVertical: 5, paddingHorizontal: 14, marginBottom: 4 },
+  restIndicatorText: { fontFamily: fonts.dataMedium, fontSize: 11, letterSpacing: 1.5, color: colors.ink3, textTransform: 'uppercase' },
+
+  // Rest time modal (bottom sheet)
+  restModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  restModal: { backgroundColor: colors.surface, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, paddingHorizontal: 24, paddingBottom: 40, paddingTop: 12, alignItems: 'center' },
+  restModalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 20 },
+  restModalLabel: { fontFamily: fonts.data, fontSize: 12, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 20 },
+  restModalGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, width: '100%', marginBottom: 24 },
+  restModalPill: { width: '30%', backgroundColor: colors.surface2, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
+  restModalPillActive: { backgroundColor: colors.apex },
+  restModalPillText: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink },
+  restModalPillTextActive: { color: colors.white },
+  restModalStartBtn: { width: '100%', backgroundColor: colors.apex, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
+  restModalStartBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: colors.white, letterSpacing: 1, textTransform: 'uppercase' },
 
   // Expanded section
   exerciseExpanded: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 14, marginTop: 6, backgroundColor: colors.signalLight, borderTopWidth: 1, borderTopColor: colors.border },

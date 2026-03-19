@@ -57,15 +57,26 @@ export async function getProgramData(): Promise<Program | null> {
   return raw ? JSON.parse(raw) : null;
 }
 
-export async function saveWorkoutLog(log: Record<string, unknown>): Promise<void> {
+export async function saveWorkoutLog(log: Record<string, unknown>, synced = false): Promise<void> {
   const existing = await getWorkoutLogs();
-  existing.push(log);
+  existing.push({ ...log, _synced: synced });
   await AsyncStorage.setItem(WORKOUT_LOGS_KEY, JSON.stringify(existing));
 }
 
 export async function getWorkoutLogs(): Promise<Record<string, unknown>[]> {
   const raw = await AsyncStorage.getItem(WORKOUT_LOGS_KEY);
   return raw ? JSON.parse(raw) : [];
+}
+
+export async function getUnsyncedWorkoutLogs(): Promise<Record<string, unknown>[]> {
+  const logs = await getWorkoutLogs();
+  return logs.filter((l) => !l._synced);
+}
+
+export async function markWorkoutLogsSynced(): Promise<void> {
+  const logs = await getWorkoutLogs();
+  const updated = logs.map((l) => ({ ...l, _synced: true }));
+  await AsyncStorage.setItem(WORKOUT_LOGS_KEY, JSON.stringify(updated));
 }
 
 export async function saveChatHistory(
