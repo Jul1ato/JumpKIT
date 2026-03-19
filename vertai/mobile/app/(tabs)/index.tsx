@@ -294,23 +294,23 @@ export default function HomeScreen() {
     try {
       const guest = await isGuestMode();
 
-      // No session or guest → use local data only (skip slow API calls)
-      if (guest || !session) {
-        const program = await getProgramData();
-        const nudge = guest
-          ? (program
-              ? "You're making progress! Create an account in Settings to sync across devices."
-              : "Head to the Train tab to start your program.")
-          : (program
-              ? "Your local data is shown below."
-              : "Head to the Train tab to start your program.");
-        await buildLocalDashboard(nudge);
-        return;
-      }
+      // Show local data immediately so the screen isn't blank
+      const program = await getProgramData();
+      const nudge = guest
+        ? (program
+            ? "You're making progress! Create an account in Settings to sync across devices."
+            : "Head to the Train tab to start your program.")
+        : (program
+            ? "Your local data is shown below."
+            : "Head to the Train tab to start your program.");
+      await buildLocalDashboard(nudge);
+      setLoading(false);
 
-      // Sync any locally-saved workout logs that failed to reach the server
-      try {
-        const unsynced = await getUnsyncedWorkoutLogs();
+      // No session → done, skip API calls
+      if (!session) return;
+
+      // Sync any locally-saved workout logs in the background (non-blocking)
+      getUnsyncedWorkoutLogs().then(async (unsynced) => {
         if (unsynced.length > 0) {
           const results = await Promise.allSettled(
             unsynced.map((log) => logWorkout(log)),
@@ -319,26 +319,17 @@ export default function HomeScreen() {
             await markWorkoutLogsSynced();
           }
         }
-      } catch {
-        // Sync is best-effort — don't block dashboard load
-      }
+      }).catch(() => {});
 
+      // Fetch fresh data from API in the background
       try {
         const data = await fetchDashboard();
         setDashboard(data);
       } catch {
-        const program = await getProgramData();
-        const nudge = program
-          ? "Your local data is shown below."
-          : "Head to the Train tab to start your program.";
-        await buildLocalDashboard(nudge);
+        // API failed — local data is already showing
       }
-    } catch (err: any) {
-      const program = await getProgramData();
-      const fallback = program
-        ? "Your local data is shown below."
-        : "Head to the Train tab to start your program.";
-      await buildLocalDashboard(fallback);
+    } catch {
+      // Silently fail — local data may already be showing
     } finally {
       setLoading(false);
     }

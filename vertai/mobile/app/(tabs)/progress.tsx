@@ -318,23 +318,22 @@ export default function ProgressScreen() {
 
   async function loadProgress() {
     try {
-      const profile = await getProfile();
+      const [profile, guest] = await Promise.all([getProfile(), isGuestMode()]);
       if (profile?.vertical_goal_inches) setGoal(profile.vertical_goal_inches);
 
-      const guest = await isGuestMode();
+      // Show local data immediately so the screen isn't blank
+      setData(await buildLocalProgress(profile));
+      setLoading(false);
 
-      // No session or guest → use local data only (skip slow API calls)
-      if (guest || !session) {
-        setData(await buildLocalProgress(profile));
-        return;
-      }
+      // No session → done, skip API calls
+      if (!session) return;
 
+      // Fetch fresh data from API in the background
       try {
         const progress = await fetchProgress();
         setData(progress);
       } catch {
-        // API failed — fall back to local data
-        setData(await buildLocalProgress(profile));
+        // API failed — local data is already showing
       }
     } catch {
       // Silently fail

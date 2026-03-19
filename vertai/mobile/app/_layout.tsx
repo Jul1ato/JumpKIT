@@ -41,19 +41,12 @@ SplashScreen.preventAutoHideAsync();
 function RootNavigator() {
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
-  const { hasSeenPaywall, loading: subLoading } = useSubscription();
+  const { hasSeenPaywall } = useSubscription();
   const [checked, setChecked] = useState(false);
   const [destination, setDestination] = useState<'onboarding' | 'paywall' | 'tabs'>('onboarding');
-  const [timedOut, setTimedOut] = useState(false);
-
-  // Safety net: proceed even if providers hang
-  useEffect(() => {
-    const timer = setTimeout(() => setTimedOut(true), 12_000);
-    return () => clearTimeout(timer);
-  }, []);
 
   useEffect(() => {
-    if ((authLoading || subLoading) && !timedOut) return;
+    if (authLoading) return;
     setChecked(false);
 
     (async () => {
@@ -106,7 +99,7 @@ function RootNavigator() {
       setDestination('onboarding');
       setChecked(true);
     })();
-  }, [session, authLoading, subLoading, hasSeenPaywall]);
+  }, [session, authLoading, hasSeenPaywall]);
 
   useEffect(() => {
     if (checked) SplashScreen.hideAsync();

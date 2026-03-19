@@ -196,7 +196,9 @@ const styles = StyleSheet.create({
   },
   tabIconWrap: {
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
+    height: 30,
   },
   activeDot: {
     width: 4,

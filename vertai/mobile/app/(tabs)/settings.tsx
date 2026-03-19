@@ -242,7 +242,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  content: { flex: 1, padding: 20, paddingTop: 40 },
+  content: { flex: 1, padding: 20 },
   title: {
     fontFamily: fonts.display,
     fontSize: 28,

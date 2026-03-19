@@ -116,7 +116,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!configured) return;
 
-    const RC_TIMEOUT_MS = 8_000;
+    const RC_TIMEOUT_MS = 3_000;
 
     (async () => {
       try {
