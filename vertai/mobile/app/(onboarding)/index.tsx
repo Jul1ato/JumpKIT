@@ -58,7 +58,7 @@ const WELCOME_SLIDES = [
   {
     titleParts: ["Your Program.\n", "Built by AI."] as const,
     titleAccent: colors.apex,
-    subtitle: "Personalized. Adaptive. Ready in 60 seconds.",
+    subtitle: "Personalized to your body, sport, and goals.",
     cta: "Build My Program",
   },
 ];
@@ -430,30 +430,25 @@ const EQUIPMENT_DESCS: Record<string, string> = {
 
 function PhotoHero() {
   return (
-    <View style={s.photoHero}>
+    <View style={s.fullBleedHero}>
       <View style={s.heroImageWrap}>
         <Image
           source={require("../../assets/images/onboarding/hero_1.jpeg")}
-          style={[s.heroImage, { top: "-20%" }]}
+          style={[s.heroImage, { top: "-10%" }]}
           resizeMode="cover"
         />
       </View>
+      {/* Dark overlay for text legibility */}
       <LinearGradient
         colors={[
-          "rgba(247,245,240,0)",
-          "rgba(247,245,240,0)",
-          "rgba(247,245,240,0.3)",
-          "rgba(247,245,240,1)",
+          "rgba(14,14,12,0.1)",
+          "rgba(14,14,12,0.0)",
+          "rgba(14,14,12,0.15)",
+          "rgba(14,14,12,0.7)",
+          "rgba(14,14,12,0.92)",
         ]}
-        locations={[0, 0.4, 0.8, 1.0]}
+        locations={[0, 0.25, 0.5, 0.75, 1.0]}
         style={s.heroOverlayFull}
-      />
-      <LinearGradient
-        colors={[colors.bg, colors.bg, "transparent"]}
-        locations={[0, 0.1, 1.0]}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
-        style={[s.heroGradientBottom, { height: 120 }]}
       />
     </View>
   );
@@ -461,33 +456,33 @@ function PhotoHero() {
 
 function AnalysisHero() {
   return (
-    <View style={s.analysisHero}>
+    <View style={s.fullBleedHero}>
       <View style={s.heroImageWrap}>
         <Image
           source={require("../../assets/images/onboarding/hero_2.jpeg")}
-          style={[s.heroImage, { top: "-30%" }]}
+          style={[s.heroImage, { top: "-20%" }]}
           resizeMode="cover"
         />
       </View>
-      <View style={[s.heroOverlayFull, { backgroundColor: "rgba(247,245,240,0.15)" }]} />
       <LinearGradient
-        colors={[colors.bg, colors.bg, "transparent"]}
-        locations={[0, 0.05, 1.0]}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
-        style={[s.heroGradientBottom, { height: 100 }]}
+        colors={[
+          "rgba(14,14,12,0.1)",
+          "rgba(14,14,12,0.0)",
+          "rgba(14,14,12,0.15)",
+          "rgba(14,14,12,0.7)",
+          "rgba(14,14,12,0.92)",
+        ]}
+        locations={[0, 0.25, 0.5, 0.75, 1.0]}
+        style={s.heroOverlayFull}
       />
-      <View style={[s.aLabel, { top: "55%", left: "60%" }]}>
-        <Text style={[s.aLabelVal, { color: colors.apex }]}>102°</Text>
-        <Text style={s.aLabelName}>KNEE ANGLE</Text>
-      </View>
-      <View style={[s.aLabel, { top: "32%", left: "6%" }]}>
+      {/* Floating metric badges */}
+      <View style={[s.aLabel, { top: "38%", left: "8%" }]}>
         <Text style={[s.aLabelVal, { color: colors.signal }]}>168°</Text>
         <Text style={s.aLabelName}>HIP EXTENSION</Text>
       </View>
-      <View style={[s.aLabel, { top: "72%", left: "6%" }]}>
-        <Text style={[s.aLabelVal, { color: colors.gain }]}>2.4x</Text>
-        <Text style={s.aLabelName}>EST. FORCE</Text>
+      <View style={[s.aLabel, { top: "30%", right: 16, left: undefined }]}>
+        <Text style={[s.aLabelVal, { color: colors.apex }]}>102°</Text>
+        <Text style={s.aLabelName}>KNEE ANGLE</Text>
       </View>
       <View style={s.gradeBadge}>
         <Text style={s.gradeVal}>A-</Text>
@@ -499,20 +494,22 @@ function AnalysisHero() {
 
 function AdaptiveHero() {
   return (
-    <View style={s.adaptiveHero}>
-      <View style={s.glowOrange} />
-      <View style={s.glowGreen} />
+    <View style={s.fullBleedHero}>
+      {/* Clean light background matching app palette */}
+      <View style={[s.heroImageWrap, { backgroundColor: colors.bg }]} />
+      {/* Bottom gradient for text legibility */}
       <LinearGradient
         colors={[
           "rgba(247,245,240,0)",
-          "rgba(247,245,240,0)",
-          "rgba(247,245,240,0.3)",
-          "rgba(247,245,240,1)",
+          "rgba(14,14,12,0.5)",
+          "rgba(14,14,12,0.92)",
         ]}
-        locations={[0, 0.4, 0.8, 1.0]}
+        locations={[0.3, 0.7, 1.0]}
         style={s.heroOverlayFull}
       />
-      <View style={s.cardsStack}>
+
+      {/* Cards centered in upper portion */}
+      <View style={s.cardsStackOverlay}>
         <View style={s.miniCard}>
           <View style={s.miniCardHeader}>
             <View>
@@ -540,25 +537,18 @@ function AdaptiveHero() {
         </View>
         <View style={[s.miniCard, s.nudgeCard]}>
           <View style={s.nudgeIcon}>
-            <Text style={{ fontSize: 14 }}>🧠</Text>
+            <BoltIcon color={colors.apex} size={14} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.nudgeText}>
               <Text style={{ fontFamily: fonts.bodySemiBold, color: colors.ink }}>
-                Pause squats added
+                Built for you
               </Text>{" "}
-              to fix your knee angle based on your jump analysis.
+              based on your sport, experience, and equipment.
             </Text>
           </View>
         </View>
       </View>
-      <LinearGradient
-        colors={[colors.bg, colors.bg, "transparent"]}
-        locations={[0, 0.1, 1.0]}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
-        style={[s.heroGradientBottom, { height: 120 }]}
-      />
     </View>
   );
 }
@@ -1266,7 +1256,7 @@ export default function OnboardingScreen() {
           <View style={s.accountChoiceContent}>
             <Text style={s.accountChoiceTitle}>Save Your Program</Text>
             <Text style={s.accountChoiceSubtitle}>
-              You've built something personalized. Create a free account so you never lose it — sync across devices, track progress, and get notified when your program adapts.
+              Create a free account so you never lose your program.
             </Text>
 
             <TouchableOpacity
@@ -1322,14 +1312,20 @@ export default function OnboardingScreen() {
 
     return (
       <View style={s.welcomeContainer}>
+        {/* Full-bleed hero fills entire screen */}
         {heroes[welcomePage]}
-        <View style={s.introLower}>
-          <Text style={s.introTitle}>
-            {slide.titleParts[0]}
-            <Text style={{ color: slide.titleAccent }}>{slide.titleParts[1]}</Text>
-          </Text>
-          <Text style={s.introSubtitle}>{slide.subtitle}</Text>
-          <View style={s.introBottom}>
+
+        {/* Text + CTA overlaid at bottom, within natural eye-gaze zone */}
+        <View style={s.overlayContent} pointerEvents="box-none">
+          <View style={s.overlayTextBlock}>
+            <Text style={s.overlayTitle}>
+              {slide.titleParts[0]}
+              <Text style={{ color: slide.titleAccent }}>{slide.titleParts[1]}</Text>
+            </Text>
+            <Text style={s.overlaySubtitle}>{slide.subtitle}</Text>
+          </View>
+
+          <View style={s.overlayBottom}>
             <View style={s.dotsRow}>
               {[0, 1, 2].map((i: number) => {
                 const isActive = i === welcomePage;
@@ -1339,8 +1335,9 @@ export default function OnboardingScreen() {
                     key={i}
                     style={[
                       s.dot,
-                      isActive && s.dotActive,
-                      isPast && s.dotPast,
+                      isActive && s.dotActiveLight,
+                      !isActive && !isPast && s.dotLight,
+                      isPast && s.dotPastLight,
                     ]}
                   />
                 );
@@ -1356,10 +1353,10 @@ export default function OnboardingScreen() {
             >
               <Text style={s.ctaBtnText}>{slide.cta}</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => router.push("/(auth)/sign-in")} style={{ paddingVertical: 12 }}>
-              <Text style={s.textLink}>
+            <TouchableOpacity onPress={() => router.push("/(auth)/sign-in")} style={{ paddingVertical: 8 }}>
+              <Text style={s.textLinkLight}>
                 Already have an account?{" "}
-                <Text style={s.textLinkAccent}>Sign In</Text>
+                <Text style={s.textLinkLightAccent}>Sign In</Text>
               </Text>
             </TouchableOpacity>
           </View>
@@ -1391,7 +1388,7 @@ export default function OnboardingScreen() {
               iconSize="lg"
             />
             <SelectionCard
-              label="Other"
+              label="Skip"
               description="Metrics will be determined from your performance data."
               selected={gender === "other"}
               onPress={() => setGender("other")}
@@ -1763,39 +1760,46 @@ export default function OnboardingScreen() {
    Styles
    ═══════════════════════════════════════════ */
 const s = StyleSheet.create({
-  // ─── Welcome layout ───
+  // ─── Welcome layout (full-bleed overlay) ───
   welcomeContainer: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: "#0E0E0C",
   },
-  introLower: {
-    flex: 1,
+  overlayContent: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 10,
+    justifyContent: "flex-end",
     paddingHorizontal: 28,
-    paddingTop: 28,
   },
-  introTitle: {
+  overlayTextBlock: {
+    marginBottom: 24,
+  },
+  overlayTitle: {
     fontFamily: fonts.displayBold,
-    fontSize: 28,
+    fontSize: 36,
     fontWeight: "900",
-    letterSpacing: -1,
-    lineHeight: 32,
-    color: colors.ink,
-    marginBottom: 10,
+    letterSpacing: -1.5,
+    lineHeight: 40,
+    color: "#FFFFFF",
+    marginBottom: 8,
   },
-  introSubtitle: {
+  overlaySubtitle: {
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.ink3,
-    lineHeight: 24,
+    fontSize: 15,
+    color: "rgba(255,255,255,0.6)",
+    lineHeight: 22,
   },
-  introBottom: {
-    marginTop: "auto",
-    paddingBottom: 36,
+  overlayBottom: {
+    paddingBottom: 40,
     alignItems: "center",
     gap: 14,
   },
 
-  // ─── Dots ───
+  // ─── Dots (light variant for dark bg) ───
   dotsRow: {
     flexDirection: "row",
     gap: 6,
@@ -1806,6 +1810,17 @@ const s = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: colors.borderDark,
+  },
+  dotLight: {
+    backgroundColor: "rgba(255,255,255,0.25)",
+  },
+  dotActiveLight: {
+    backgroundColor: colors.apex,
+    width: 24,
+    borderRadius: 4,
+  },
+  dotPastLight: {
+    backgroundColor: colors.apexMid,
   },
   dotActive: {
     backgroundColor: colors.apex,
@@ -1863,11 +1878,20 @@ const s = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     textDecorationLine: "underline",
   },
+  textLinkLight: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: "rgba(255,255,255,0.45)",
+  },
+  textLinkLightAccent: {
+    color: colors.apex,
+    fontFamily: fonts.bodySemiBold,
+    textDecorationLine: "underline",
+  },
 
-  // ─── Photo hero (screen 1) ───
-  photoHero: {
-    flex: 0,
-    height: "55%",
+  // ─── Full-bleed hero (all welcome screens) ───
+  fullBleedHero: {
+    flex: 1,
     overflow: "hidden",
     position: "relative",
   },
@@ -1904,8 +1928,7 @@ const s = StyleSheet.create({
 
   // ─── Analysis hero (screen 2) ───
   analysisHero: {
-    flex: 0,
-    height: "55%",
+    flex: 1,
     backgroundColor: colors.surface2,
     overflow: "hidden",
     position: "relative",
@@ -1974,34 +1997,14 @@ const s = StyleSheet.create({
   },
 
   // ─── Adaptive hero (screen 3) ───
-  glowOrange: {
+  cardsStackOverlay: {
     position: "absolute",
-    width: 280,
-    height: 240,
-    borderRadius: 140,
-    backgroundColor: "rgba(255,75,0,0.07)",
-    bottom: "10%",
-    left: "20%",
-    zIndex: 0,
-  },
-  glowGreen: {
-    position: "absolute",
-    width: 220,
-    height: 180,
-    borderRadius: 110,
-    backgroundColor: "rgba(0,168,107,0.05)",
     top: "10%",
-    right: "0%",
-    zIndex: 0,
-  },
-  adaptiveHero: {
-    flex: 0,
-    height: "55%",
-    backgroundColor: colors.surface2,
+    bottom: "42%",
+    left: 24,
+    right: 24,
+    zIndex: 5,
     justifyContent: "center",
-    alignItems: "center",
-    overflow: "hidden",
-    position: "relative",
   },
   cardsStack: {
     width: "100%",

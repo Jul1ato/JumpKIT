@@ -172,6 +172,7 @@ const styles = StyleSheet.create({
   },
   spacer38: {
     width: 38,
+    height: 38,
   },
   scroll: {
     flex: 1,
