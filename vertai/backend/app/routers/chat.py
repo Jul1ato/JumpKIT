@@ -1,9 +1,11 @@
 """Chat router: conversational AI coach endpoint."""
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.models import ChatRequest, ChatResponse
-from app.chat import generate_chat_reply, ChatError
+from app.chat import generate_chat_reply, generate_coaching_tip, ChatError
 from app.auth import get_current_user
 from app.subscription import require_pro
 from app import repository as repo
@@ -40,3 +42,22 @@ def get_chat_history(user_id: str = Depends(get_current_user)):
     """Get recent chat messages for the authenticated user."""
     messages = repo.get_chat_history(user_id, limit=50)
     return {"messages": messages}
+
+
+@router.get("/tip")
+def get_tip(user_id: str = Depends(get_current_user)):
+    """Get a coaching tip for the authenticated Pro user. Cached for 12 hours."""
+    require_pro(user_id)
+
+    existing = repo.get_coaching_tip(user_id)
+    if existing and existing.get("updated_at"):
+        updated = datetime.fromisoformat(existing["updated_at"].replace("Z", "+00:00"))
+        age_seconds = (datetime.now(timezone.utc) - updated).total_seconds()
+        if age_seconds < 12 * 3600:
+            return {"tip": existing["text"], "generated_at": existing["updated_at"]}
+
+    tip_text = generate_coaching_tip(user_id)
+    if not tip_text:
+        raise HTTPException(status_code=503, detail="Could not generate coaching tip")
+
+    return {"tip": tip_text, "generated_at": datetime.now(timezone.utc).isoformat()}

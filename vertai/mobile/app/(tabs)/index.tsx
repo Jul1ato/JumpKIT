@@ -139,11 +139,12 @@ type LogCardProps = {
   stat: string;
   statColor?: string;
   tags: string[];
+  onPress?: () => void;
 };
 
-function LogCard({ icon, iconBg, title, time, stat, statColor, tags }: LogCardProps) {
-  return (
-    <View style={styles.logCard}>
+function LogCard({ icon, iconBg, title, time, stat, statColor, tags, onPress }: LogCardProps) {
+  const inner = (
+    <>
       <View style={[styles.logCardIcon, { backgroundColor: iconBg }]}>{icon}</View>
       <View style={styles.logCardContent}>
         <View style={styles.logCardTop}>
@@ -155,8 +156,22 @@ function LogCard({ icon, iconBg, title, time, stat, statColor, tags }: LogCardPr
           {tags.map((t, i) => <Text key={i} style={styles.logTag}>{t}</Text>)}
         </View>
       </View>
-    </View>
+      {onPress && (
+        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <Polyline points="9 18 15 12 9 6" />
+        </Svg>
+      )}
+    </>
   );
+
+  if (onPress) {
+    return (
+      <Pressable style={({ pressed }) => [styles.logCard, pressed && { opacity: 0.7 }]} onPress={onPress}>
+        {inner}
+      </Pressable>
+    );
+  }
+  return <View style={styles.logCard}>{inner}</View>;
 }
 
 function ActivityIcon({ type }: { type: string }) {
@@ -184,6 +199,7 @@ function ActivityIcon({ type }: { type: string }) {
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
   const { session } = useAuth();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -285,7 +301,7 @@ export default function HomeScreen() {
             ? "You're making progress! Create an account in Settings to sync across devices."
             : "Head to the Train tab to start your program.")
         : (program
-            ? "Your local data is shown below."
+            ? "Keep pushing — consistency is everything."
             : "Head to the Train tab to start your program.");
       await buildLocalDashboard(nudge);
       setLoading(false);
@@ -371,6 +387,7 @@ export default function HomeScreen() {
                 time={item.time}
                 stat={item.subtitle}
                 tags={[]}
+                onPress={item.type === 'workout' ? () => router.push(`/workout-detail?logIndex=${i}`) : undefined}
               />
             ))}
           </>

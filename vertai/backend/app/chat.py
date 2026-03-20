@@ -182,3 +182,40 @@ def generate_nudge(user_id: str) -> str:
         repo.upsert_nudge(user_id, nudge)
 
     return nudge
+
+
+# ---------- Coaching tip generation ----------
+
+def generate_coaching_tip(user_id: str) -> str:
+    """Generate a coaching tip (2-4 sentences) based on user context and cache it."""
+    if not ANTHROPIC_API_KEY:
+        return ""
+
+    context = _build_context(user_id)
+    if context == "No athlete data available.":
+        return ""
+
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=15.0)
+
+    try:
+        response = client.messages.create(
+            model=MODEL_ID,
+            max_tokens=150,
+            system=(
+                "You are VertAI Coach. Write a brief coaching tip (2-4 sentences). "
+                "Reference the athlete's current program week, recent workout activity, or training goals. "
+                "Be specific and actionable. No emojis. No markdown formatting. "
+                "NEVER invent stats, numbers, or achievements that are not explicitly in the context below.\n\n"
+                f"{context}"
+            ),
+            messages=[{"role": "user", "content": "Give me a coaching tip for today."}],
+        )
+        tip = response.content[0].text.strip()
+    except Exception:
+        logger.exception("Coaching tip generation failed for user=%s", user_id)
+        tip = ""
+
+    if tip:
+        repo.upsert_coaching_tip(user_id, tip)
+
+    return tip

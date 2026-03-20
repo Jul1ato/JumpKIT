@@ -1,6 +1,7 @@
 import React, { useRef, useCallback } from "react";
 import { View, Text, StyleSheet, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Haptics from "expo-haptics";
 import { colors, fonts } from "../../constants/theme";
 
 interface RulerSliderProps {
@@ -28,10 +29,23 @@ export default function RulerSlider({
   unitLabel,
 }: RulerSliderProps) {
   const scrollRef = useRef<ScrollView>(null);
+  const lastHapticIndex = useRef<number>(-1);
   const steps = Math.round((max - min) / stepSize);
 
   const contentHeight = steps * ITEM_HEIGHT;
   const halfVisible = RULER_HEIGHT / 2;
+
+  const handleScrollHaptic = useCallback(
+    (event: any) => {
+      const offsetY = event.nativeEvent.contentOffset.y;
+      const idx = Math.round(offsetY / ITEM_HEIGHT);
+      if (idx !== lastHapticIndex.current) {
+        lastHapticIndex.current = idx;
+        Haptics.selectionAsync();
+      }
+    },
+    []
+  );
 
   const handleScroll = useCallback(
     (event: any) => {
@@ -110,6 +124,8 @@ export default function RulerSlider({
           snapToInterval={ITEM_HEIGHT}
           decelerationRate="fast"
           nestedScrollEnabled
+          scrollEventThrottle={16}
+          onScroll={handleScrollHaptic}
           onMomentumScrollEnd={handleScroll}
           onScrollEndDrag={handleScroll}
           contentOffset={{ x: 0, y: initialOffset }}

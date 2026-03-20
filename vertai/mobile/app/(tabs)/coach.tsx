@@ -1,13 +1,14 @@
-import { useState, useContext } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon, Polyline, Path } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
-import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { uploadVideo, pollSession, fetchCoachingTip, type CoachingOutput, type JumpSession } from '@/services/api';
 import { isGuestMode } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
+import ProTeaser from '@/components/ProTeaser';
 import KeyFrameViewer from '@/components/KeyFrameViewer';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
@@ -120,6 +121,27 @@ function LockIcon({ color = '#fff', size = 14 }: { color?: string; size?: number
   );
 }
 
+// ---------- Mock data for free-user preview ----------
+
+const MOCK_SESSION = {
+  measurements: {
+    knee_angle: 92,
+    trunk_lean: 15,
+    force_multiplier: 2.1,
+    vertical_inches: 28,
+  },
+} as JumpSession;
+
+const MOCK_ANALYSIS = [
+  { category: 'form', status: 'needs_work', narrative: 'Your knee bend is slightly shallow — aim for a deeper squat to store more elastic energy before takeoff.', current_value: '92°', optimal_range: '80-90°', estimated_gain_inches: 1.5 },
+  { category: 'power', status: 'optimal', narrative: 'Great force generation through your legs. Your ground contact mechanics are efficient and explosive.', current_value: '2.1x', optimal_range: '1.8-2.5x', estimated_gain_inches: 0 },
+];
+
+const MOCK_RECOMMENDATIONS = [
+  { priority: 1, title: 'Deepen Your Squat', description: 'Focus on reaching 80-90° knee angle during the loading phase to maximize elastic energy storage.' },
+  { priority: 2, title: 'Arm Swing Timing', description: 'Coordinate your arm swing with takeoff to add upward momentum and gain an extra inch.' },
+];
+
 // ---------- Helpers ----------
 
 function statusColor(status: string): string {
@@ -138,14 +160,17 @@ export default function CoachScreen() {
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState('');
+  const [tip, setTip] = useState<string | null>(null);
 
-  // No auto-load — user must record a jump to get coaching
+  // Fetch coaching tip for Pro users
+  useEffect(() => {
+    if (!isPro) return;
+    fetchCoachingTip()
+      .then(data => setTip(data.tip))
+      .catch(() => {}); // silent fail — tip is supplementary
+  }, [isPro]);
 
   const handleAnalyzeJump = async () => {
-    if (!isPro) {
-      await presentPaywall();
-      return;
-    }
     try {
       const guest = await isGuestMode();
       if (guest) {
@@ -214,143 +239,192 @@ export default function CoachScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        {/* Header */}
+        {/* Header — always visible */}
         <View style={styles.headerTop}>
           <View style={styles.titleArea}>
             <Text style={styles.screenTitle}>AI Coach</Text>
             <Text style={styles.subtitle}>
-              {session?.recorded_at
+              {isPro && session?.recorded_at
                 ? `Last analyzed: ${new Date(session.recorded_at).toLocaleDateString()}`
-                : 'No analysis yet'}
+                : 'Powered by VertAI'}
             </Text>
           </View>
-          <GradeRing grade={grade} score={score} />
+          {isPro && <GradeRing grade={grade} score={score} />}
         </View>
 
-        <StatStrip session={session} formatInches={formatInches} />
+        {/* ── Free users: frosted preview of coach experience ── */}
+        {!isPro ? (
+          <ProTeaser
+            title="AI Jump Coach"
+            subtitle="Get personalized jump analysis, AI coaching recommendations, and real-time form feedback."
+          >
+            <View style={{ padding: 16 }}>
+              <StatStrip session={MOCK_SESSION} formatInches={formatInches} />
 
-        {/* Pro upgrade banner for free users */}
-        {!isPro && (
-          <Pressable style={styles.upgradeBanner} onPress={() => presentPaywall()}>
-            <View style={styles.upgradeBannerLeft}>
-              <Text style={styles.upgradeBannerLabel}>PRO FEATURE</Text>
-              <Text style={styles.upgradeBannerTitle}>Unlock AI coaching & analysis</Text>
-            </View>
-            <View style={styles.upgradeBannerBtn}>
-              <BoltIcon />
-              <Text style={styles.upgradeBannerBtnText}>Go Pro</Text>
-            </View>
-          </Pressable>
-        )}
+              <View style={styles.actionRow}>
+                <View style={styles.analyzeBtn}>
+                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <Circle cx={12} cy={12} r={10} />
+                    <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
+                  </Svg>
+                  <Text style={styles.analyzeBtnText}>Analyze Jump</Text>
+                </View>
+                <View style={styles.historyBtn}>
+                  <Text style={styles.historyBtnText}>View History</Text>
+                </View>
+              </View>
 
-        {/* Action Buttons */}
-        <View style={styles.actionRow}>
-          <Pressable style={styles.analyzeBtn} onPress={handleAnalyzeJump} disabled={loading}>
-            {loading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : !isPro ? (
-              <LockIcon color="#fff" size={16} />
-            ) : (
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                <Circle cx={12} cy={12} r={10} />
-                <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
-              </Svg>
+              <Text style={styles.sectionLabel}>Latest Analysis</Text>
+              {MOCK_ANALYSIS.map((item, i) => (
+                <InsightCard
+                  key={i}
+                  label={item.category.toUpperCase()}
+                  labelColor={statusColor(item.status)}
+                  borderColor={statusColor(item.status)}
+                  text={item.narrative}
+                  metrics={
+                    item.status !== 'optimal'
+                      ? [
+                          { val: `${item.current_value}`, label: 'Current', color: colors.apex },
+                          { val: item.optimal_range, label: 'Optimal', color: colors.gain },
+                          { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
+                        ]
+                      : undefined
+                  }
+                  tagText={item.status === 'optimal' ? 'Optimal' : undefined}
+                />
+              ))}
+
+              <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
+              {MOCK_RECOMMENDATIONS.map((rec) => (
+                <FeedbackItem
+                  key={rec.priority}
+                  num={String(rec.priority).padStart(2, '0')}
+                  title={rec.title}
+                  desc={rec.description}
+                />
+              ))}
+            </View>
+          </ProTeaser>
+        ) : (
+          <>
+            {/* ── Pro users: full coach experience ── */}
+            <StatStrip session={session} formatInches={formatInches} />
+
+            {/* Action Buttons */}
+            <View style={styles.actionRow}>
+              <Pressable style={styles.analyzeBtn} onPress={handleAnalyzeJump} disabled={loading}>
+                {loading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <Circle cx={12} cy={12} r={10} />
+                    <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
+                  </Svg>
+                )}
+                <Text style={styles.analyzeBtnText}>{loading ? loadingMsg : 'Analyze Jump'}</Text>
+              </Pressable>
+              <Pressable style={styles.historyBtn}>
+                <Text style={styles.historyBtnText}>View History</Text>
+              </Pressable>
+            </View>
+
+            {/* Ask AI Coach */}
+            <Pressable style={styles.askCoachBtn} onPress={() => openChat()}>
+              <CoachIcon color={colors.apex} size={18} />
+              <Text style={styles.askCoachBtnText}>Ask AI Coach</Text>
+            </Pressable>
+
+            {/* Coaching Tip — always shown for Pro */}
+            {tip && (
+              <>
+                <Text style={styles.sectionLabel}>Today's Coaching Tip</Text>
+                <View style={styles.tipCard}>
+                  <Text style={styles.tipText}>{tip}</Text>
+                </View>
+              </>
             )}
-            <Text style={styles.analyzeBtnText}>{loading ? loadingMsg : 'Analyze Jump'}</Text>
-          </Pressable>
-          <Pressable style={styles.historyBtn}>
-            <Text style={styles.historyBtnText}>View History</Text>
-          </Pressable>
-        </View>
 
-        {/* Ask AI Coach */}
-        <Pressable style={styles.askCoachBtn} onPress={async () => {
-          if (!isPro) { await presentPaywall(); return; }
-          openChat();
-        }}>
-          {!isPro ? <LockIcon color={colors.apex} size={16} /> : <CoachIcon color={colors.apex} size={18} />}
-          <Text style={styles.askCoachBtnText}>Ask AI Coach</Text>
-        </Pressable>
+            {/* Loading state */}
+            {loading && (
+              <View style={styles.loadingCard}>
+                <ActivityIndicator size="large" color={colors.signal} />
+                <Text style={styles.loadingText}>{loadingMsg}</Text>
+                <Text style={styles.loadingSubtext}>This usually takes 10-20 seconds</Text>
+              </View>
+            )}
 
-        {/* Loading state */}
-        {loading && (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator size="large" color={colors.signal} />
-            <Text style={styles.loadingText}>{loadingMsg}</Text>
-            <Text style={styles.loadingSubtext}>This usually takes 10-20 seconds</Text>
-          </View>
-        )}
+            {/* Annotated key frames */}
+            {!loading && session?.measurements?.annotated_frames && (
+              <>
+                <Text style={styles.sectionLabel}>Key Frames</Text>
+                <KeyFrameViewer frames={session.measurements.annotated_frames} />
+              </>
+            )}
 
-        {/* Annotated key frames */}
-        {!loading && session?.measurements?.annotated_frames && (
-          <>
-            <Text style={styles.sectionLabel}>Key Frames</Text>
-            <KeyFrameViewer frames={session.measurements.annotated_frames} />
+            {/* Analysis — driven by real coaching data */}
+            {!loading && analysis.length > 0 && (
+              <>
+                <Text style={styles.sectionLabel}>Latest Analysis</Text>
+                {analysis.map((item, i) => (
+                  <InsightCard
+                    key={i}
+                    label={item.category.toUpperCase()}
+                    labelColor={statusColor(item.status)}
+                    borderColor={statusColor(item.status)}
+                    text={item.narrative}
+                    metrics={
+                      item.status !== 'optimal'
+                        ? [
+                            { val: `${item.current_value}`, label: 'Current', color: colors.apex },
+                            { val: item.optimal_range, label: 'Optimal', color: colors.gain },
+                            { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
+                          ]
+                        : undefined
+                    }
+                    tagText={item.status === 'optimal' ? 'Optimal' : undefined}
+                  />
+                ))}
+              </>
+            )}
+
+            {/* Recommendations */}
+            {!loading && recommendations.length > 0 && (
+              <>
+                <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
+                {recommendations.map((rec) => (
+                  <FeedbackItem
+                    key={rec.priority}
+                    num={String(rec.priority).padStart(2, '0')}
+                    title={rec.title}
+                    desc={rec.description}
+                  />
+                ))}
+              </>
+            )}
+
+            {/* Nudge text */}
+            {!loading && coaching?.nudge_text && (
+              <View style={styles.nudgeCard}>
+                <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
+              </View>
+            )}
+
+            {/* Empty state */}
+            {!loading && !coaching && (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyTitle}>No analysis yet</Text>
+                <Text style={styles.emptyDesc}>
+                  Tap "Analyze Jump" to select a jump video and get AI-powered coaching feedback.
+                </Text>
+              </View>
+            )}
+
+            <Pressable style={styles.recordBtn} onPress={handleAnalyzeJump} disabled={loading}>
+              <Text style={styles.recordBtnText}>{loading ? 'Processing...' : 'Record New Jump'}</Text>
+            </Pressable>
           </>
         )}
-
-        {/* Analysis — driven by real coaching data */}
-        {!loading && analysis.length > 0 && (
-          <>
-            <Text style={styles.sectionLabel}>Latest Analysis</Text>
-            {analysis.map((item, i) => (
-              <InsightCard
-                key={i}
-                label={item.category.toUpperCase()}
-                labelColor={statusColor(item.status)}
-                borderColor={statusColor(item.status)}
-                text={item.narrative}
-                metrics={
-                  item.status !== 'optimal'
-                    ? [
-                        { val: `${item.current_value}`, label: 'Current', color: colors.apex },
-                        { val: item.optimal_range, label: 'Optimal', color: colors.gain },
-                        { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
-                      ]
-                    : undefined
-                }
-                tagText={item.status === 'optimal' ? 'Optimal' : undefined}
-              />
-            ))}
-          </>
-        )}
-
-        {/* Recommendations */}
-        {!loading && recommendations.length > 0 && (
-          <>
-            <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
-            {recommendations.map((rec) => (
-              <FeedbackItem
-                key={rec.priority}
-                num={String(rec.priority).padStart(2, '0')}
-                title={rec.title}
-                desc={rec.description}
-              />
-            ))}
-          </>
-        )}
-
-        {/* Nudge text */}
-        {!loading && coaching?.nudge_text && (
-          <View style={styles.nudgeCard}>
-            <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
-          </View>
-        )}
-
-        {/* Empty state */}
-        {!loading && !coaching && (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No analysis yet</Text>
-            <Text style={styles.emptyDesc}>
-              Tap "Analyze Jump" to select a jump video and get AI-powered coaching feedback.
-            </Text>
-          </View>
-        )}
-
-        <Pressable style={[styles.recordBtn, !isPro && { flexDirection: 'row', gap: 8 }]} onPress={handleAnalyzeJump} disabled={loading}>
-          {!isPro && <LockIcon color="#fff" size={16} />}
-          <Text style={styles.recordBtnText}>{loading ? 'Processing...' : 'Record New Jump'}</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -416,6 +490,10 @@ const styles = StyleSheet.create({
   nudgeCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.signal, borderRadius: 16, padding: 16, marginTop: 16 },
   nudgeText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22, fontStyle: 'italic' },
 
+  // Coaching Tip
+  tipCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.signal, borderRadius: 16, padding: 16, marginBottom: 18 },
+  tipText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22, fontStyle: 'italic' },
+
   // Empty state
   emptyState: { alignItems: 'center', paddingVertical: 40 },
   emptyTitle: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink, marginBottom: 8 },
@@ -424,14 +502,6 @@ const styles = StyleSheet.create({
   // Ask AI Coach
   askCoachBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.apexLight, borderWidth: 1.5, borderColor: colors.apex, borderRadius: 12, paddingVertical: 12, marginBottom: 18 },
   askCoachBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.apex },
-
-  // Upgrade Banner (matching train.tsx)
-  upgradeBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.apexLight, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 16 },
-  upgradeBannerLeft: { flex: 1 },
-  upgradeBannerLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, color: colors.apex, marginBottom: 2 },
-  upgradeBannerTitle: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
-  upgradeBannerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.apex, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
-  upgradeBannerBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 13, color: '#fff' },
 
   // Record Button
   recordBtn: { backgroundColor: colors.signal, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 24 },

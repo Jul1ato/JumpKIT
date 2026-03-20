@@ -22,6 +22,8 @@ interface AuthContextType {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, name?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  requestDeletionCode: () => Promise<void>;
+  deleteAccount: (verificationCode: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -33,6 +35,8 @@ const AuthContext = createContext<AuthContextType>({
   signInWithEmail: async () => {},
   signUp: async () => {},
   signOut: async () => {},
+  requestDeletionCode: async () => {},
+  deleteAccount: async () => {},
 });
 
 export function useAuth() {
@@ -143,6 +147,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
   };
 
+  const requestDeletionCode = async () => {
+    const { requestDeletionCode: requestCodeApi } = await import("../services/api");
+    await requestCodeApi();
+  };
+
+  const deleteAccount = async (verificationCode: string) => {
+    const { deleteAccount: deleteAccountApi } = await import("../services/api");
+    await deleteAccountApi(verificationCode);
+    await supabase.auth.signOut();
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -154,6 +169,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithEmail,
         signUp,
         signOut,
+        requestDeletionCode,
+        deleteAccount,
       }}
     >
       {children}

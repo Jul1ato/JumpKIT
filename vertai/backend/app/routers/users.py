@@ -1,5 +1,6 @@
+import secrets
 import uuid
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
@@ -7,7 +8,9 @@ from app.models import DashboardData, ProgressData, TrainingStats, OnboardingReq
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
 from app.auth import get_current_user, get_current_user_email
+from app.email import send_email
 from app import repository as repo
+from app.subscription import is_user_pro
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -153,6 +156,87 @@ def check_user_exists(user_id: str = Depends(get_current_user)):
             "program_id": program["id"] if program else None,
         }
     return {"exists": False, "user_id": user_id, "program_id": None}
+
+
+@router.post("/me/request-deletion-code")
+def request_deletion_code(
+    user_id: str = Depends(get_current_user),
+    email: str = Depends(get_current_user_email),
+):
+    """Send a 6-digit verification code to the user's email for account deletion."""
+    # Rate limit: one code per 60 seconds
+    latest = repo.get_latest_deletion_code(user_id)
+    if latest:
+        created_at = datetime.fromisoformat(str(latest["created_at"]))
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - created_at).total_seconds()
+        if elapsed < 60:
+            raise HTTPException(status_code=429, detail="Please wait before requesting a new code")
+
+    # Generate 6-digit code
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+
+    repo.create_deletion_code(user_id, email, code, expires_at)
+
+    # Send email
+    body = (
+        f"Your VertAI account deletion code is: {code}\n\n"
+        f"Enter this code in the app to confirm account deletion. "
+        f"This code expires in 10 minutes.\n\n"
+        f"If you did not request this, you can safely ignore this email."
+    )
+    try:
+        send_email(email, "VertAI Account Deletion Code", body)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to send verification email") from e
+
+    return {"message": "Verification code sent", "expires_in_seconds": 600}
+
+
+@router.delete("/me")
+def delete_user_account(
+    verification_code: str,
+    user_id: str = Depends(get_current_user),
+):
+    """Delete the authenticated user's account after verifying the email code.
+
+    This permanently deletes:
+    - User profile
+    - Training programs
+    - Workout logs
+    - Jump sessions and analysis
+    - Chat history
+    - Subscription data
+    """
+    from app.db import get_client
+
+    # Verify the deletion code
+    code_row = repo.get_valid_deletion_code(user_id, verification_code)
+    if not code_row:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code")
+
+    repo.mark_deletion_code_used(code_row["id"])
+
+    # Delete user data from database
+    deleted = repo.delete_user(user_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Clean up deletion codes
+    repo.delete_deletion_codes(user_id)
+
+    # Delete user from Supabase Auth using admin API
+    try:
+        client = get_client()
+        client.auth.admin.delete_user(user_id)
+    except Exception as e:
+        # Log but don't fail - user data is already deleted
+        import traceback
+        print(f"Warning: Could not delete user from Supabase Auth: {traceback.format_exc()}")
+
+    return {"status": "deleted", "user_id": user_id}
 
 
 @router.get("/me/dashboard", response_model=DashboardData)
@@ -373,6 +457,15 @@ def get_program(user_id: str = Depends(get_current_user)):
     if not program:
         raise HTTPException(status_code=404, detail="No program found")
 
+    # If Pro user still has a premade/guest program, upgrade to AI-generated
+    if program.get("created_by") != "ai" and is_user_pro(user_id):
+        try:
+            program = _upgrade_program_to_ai(user_id, user, program)
+        except Exception:
+            import traceback
+            print(f"PRO UPGRADE ERROR for user {user_id}: {traceback.format_exc()}")
+            # Fall through with old program so user isn't blocked
+
     # Check if program is completed (past 8 weeks) and auto-renew
     created_at = program.get("created_at")
     total_weeks = program.get("total_weeks", 8)
@@ -440,6 +533,44 @@ def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
         "active": True,
         "sequence_number": new_sequence,
         "previous_program_id": old_program["id"],
+    }
+    repo.create_program(new_program)
+
+    return repo.get_active_program(user_id)
+
+
+def _upgrade_program_to_ai(user_id: str, user: dict, old_program: dict) -> dict:
+    """Replace a premade/guest program with a personalized AI program upon Pro upgrade."""
+    profile = {
+        "name": user.get("name", "Athlete"),
+        "gender": user.get("gender"),
+        "age": user.get("age"),
+        "height_inches": user.get("height_inches"),
+        "weight_lbs": user.get("weight_lbs"),
+        "experience_level": user.get("experience_level"),
+        "current_vertical_inches": user.get("current_vertical_inches"),
+        "vertical_goal_inches": user.get("vertical_goal_inches"),
+        "training_days_per_week": user.get("training_days_per_week", 4),
+        "equipment": user.get("equipment", []),
+        "injury_notes": user.get("injury_notes", ""),
+        "sport": user.get("sport"),
+    }
+
+    program_data = generate_program(profile)
+
+    repo.deactivate_program(old_program["id"])
+
+    new_program = {
+        "id": str(uuid.uuid4()),
+        "user_id": user_id,
+        "name": program_data.get("program_name", "Vertical Jump Program"),
+        "total_weeks": 8,
+        "current_week": 1,
+        "exercises_json": {"weeks": program_data.get("weeks", {})},
+        "reasoning": program_data.get("reasoning"),
+        "created_by": "ai",
+        "active": True,
+        "created_at": old_program.get("created_at"),  # preserve original start date
     }
     repo.create_program(new_program)
 

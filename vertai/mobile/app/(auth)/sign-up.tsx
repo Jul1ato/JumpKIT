@@ -105,9 +105,9 @@ export default function SignUpScreen() {
       >
         {/* Title section */}
         <View style={styles.titleSection}>
-          <Text style={styles.title}>Create Account</Text>
+          <Text style={styles.title}>Almost There</Text>
           <Text style={styles.subtitle}>
-            Sign up to sync your data across devices
+            Your AI program is ready. Create a free account to unlock it and keep your progress forever.
           </Text>
         </View>
 
@@ -201,7 +201,18 @@ export default function SignUpScreen() {
             <Text style={styles.googleButtonText}>Sign up with Google</Text>
           </Pressable>
 
-          <Pressable style={styles.switchLink} onPress={() => router.back()}>
+          <Text style={styles.termsText}>
+            By signing up, you agree to our{" "}
+            <Text style={styles.termsLink} onPress={() => router.push("/terms")}>
+              Terms of Service
+            </Text>{" "}
+            and{" "}
+            <Text style={styles.termsLink} onPress={() => router.push("/privacy")}>
+              Privacy Policy
+            </Text>
+          </Text>
+
+          <Pressable style={styles.switchLink} onPress={() => router.replace("/(auth)/sign-in")}>
             <Text style={styles.switchText}>
               Already have an account?{" "}
               <Text style={styles.switchTextBold}>Sign in</Text>
@@ -358,6 +369,18 @@ const styles = StyleSheet.create({
   },
   switchTextBold: {
     fontFamily: fonts.bodySemiBold,
+    color: colors.apex,
+    textDecorationLine: "underline",
+  },
+  termsText: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink3,
+    textAlign: "center",
+    lineHeight: 18,
+    marginTop: 8,
+  },
+  termsLink: {
     color: colors.apex,
     textDecorationLine: "underline",
   },

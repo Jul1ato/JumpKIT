@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,8 +6,10 @@ import {
   Pressable,
   Alert,
   ScrollView,
-  Switch,
   Linking,
+  ActivityIndicator,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -20,21 +22,24 @@ import { useSubscription } from '@/contexts/SubscriptionContext';
 import { isGuestMode, setGuestMode, getProfile, getProgramData, saveUserId, saveProgramId } from '@/services/storage';
 import { syncGuestData } from '@/services/api';
 
-const NOTIFICATIONS_KEY = '@vertai_notifications';
-
 export default function SettingsScreen() {
   const router = useRouter();
-  const { user, session, signOut } = useAuth();
+  const { user, session, signOut, requestDeletionCode, deleteAccount } = useAuth();
   const { units, toggleUnits, weightUnits, toggleWeightUnits } = useUnits();
   const { isPro, presentPaywall, presentCustomerCenter } = useSubscription();
-  const [notifications, setNotifications] = useState(true);
   const [guest, setGuest] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showCodeModal, setShowCodeModal] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeError, setCodeError] = useState('');
+  const [resendTimer, setResendTimer] = useState(0);
+  const [canResend, setCanResend] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     const loadPreferences = async () => {
-      const savedNotifications = await AsyncStorage.getItem(NOTIFICATIONS_KEY);
-      if (savedNotifications !== null) setNotifications(savedNotifications === 'true');
       setGuest(await isGuestMode());
     };
     loadPreferences();
@@ -64,11 +69,6 @@ export default function SettingsScreen() {
     })();
   }, [session, guest]);
 
-  const toggleNotifications = async (value: boolean) => {
-    setNotifications(value);
-    await AsyncStorage.setItem(NOTIFICATIONS_KEY, String(value));
-  };
-
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
@@ -81,6 +81,88 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
+
+  const startResendTimer = () => {
+    setResendTimer(60);
+    setCanResend(false);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setResendTimer((prev) => {
+        if (prev <= 1) {
+          setCanResend(true);
+          if (timerRef.current) clearInterval(timerRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const sendCode = async () => {
+    setSendingCode(true);
+    setCodeError('');
+    try {
+      await requestDeletionCode();
+      startResendTimer();
+      setShowCodeModal(true);
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to send verification code');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'Are you sure you want to permanently delete your account? This will delete all your data including your training program, workout history, and progress. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: sendCode,
+        },
+      ],
+    );
+  };
+
+  const handleConfirmDeletion = async () => {
+    setDeleting(true);
+    setCodeError('');
+    try {
+      await AsyncStorage.clear();
+      await deleteAccount(verificationCode);
+    } catch (err: any) {
+      const msg = err.message || 'Failed to delete account';
+      if (msg.toLowerCase().includes('expired')) {
+        setCodeError('Code expired. Please request a new one.');
+      } else if (msg.toLowerCase().includes('invalid')) {
+        setCodeError('Invalid code. Please try again.');
+      } else {
+        setCodeError(msg);
+      }
+      setDeleting(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setCodeError('');
+    try {
+      await requestDeletionCode();
+      startResendTimer();
+    } catch (err: any) {
+      setCodeError(err.message || 'Failed to resend code');
+    }
+  };
+
+  const closeModal = () => {
+    setShowCodeModal(false);
+    setVerificationCode('');
+    setCodeError('');
+    setDeleting(false);
+    if (timerRef.current) clearInterval(timerRef.current);
   };
 
   return (
@@ -175,19 +257,6 @@ export default function SettingsScreen() {
               <Text style={styles.unitsText}>{weightUnits === 'lbs' ? 'Pounds' : 'Kilograms'}</Text>
             </View>
           </Pressable>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <Ionicons name="notifications-outline" size={20} color={colors.ink2} />
-              <Text style={styles.rowLabel}>Workout Reminders</Text>
-            </View>
-            <Switch
-              value={notifications}
-              onValueChange={toggleNotifications}
-              trackColor={{ false: colors.border, true: colors.apex }}
-              thumbColor={colors.white}
-            />
-          </View>
         </View>
 
         {/* Support */}
@@ -225,6 +294,17 @@ export default function SettingsScreen() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
           </Pressable>
+          <View style={styles.divider} />
+          <Pressable
+            style={styles.row}
+            onPress={() => router.push('/terms')}
+          >
+            <View style={styles.rowLeft}>
+              <Ionicons name="reader-outline" size={20} color={colors.ink2} />
+              <Text style={styles.rowLabel}>Terms of Service</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+          </Pressable>
         </View>
 
         {/* Sign Out */}
@@ -234,8 +314,77 @@ export default function SettingsScreen() {
           </Pressable>
         )}
 
+        {/* Delete Account */}
+        {!guest && (
+          <Pressable
+            style={styles.deleteAccountButton}
+            onPress={handleDeleteAccount}
+            disabled={deleting}
+          >
+            {deleting ? (
+              <ActivityIndicator color="#D32F2F" />
+            ) : (
+              <Text style={styles.deleteAccountText}>Delete Account</Text>
+            )}
+          </Pressable>
+        )}
+
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Deletion Verification Modal */}
+      <Modal visible={showCodeModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Verify Deletion</Text>
+            <Text style={styles.modalSubtitle}>
+              Enter the 6-digit code sent to{'\n'}
+              {user?.email || 'your email'}
+            </Text>
+
+            <TextInput
+              style={styles.codeInput}
+              value={verificationCode}
+              onChangeText={(t) => {
+                setVerificationCode(t.replace(/[^0-9]/g, ''));
+                setCodeError('');
+              }}
+              keyboardType="number-pad"
+              maxLength={6}
+              placeholder="000000"
+              placeholderTextColor={colors.ink3}
+              autoFocus
+            />
+
+            {codeError ? <Text style={styles.errorText}>{codeError}</Text> : null}
+
+            <Pressable
+              style={[
+                styles.confirmDeleteButton,
+                (verificationCode.length !== 6 || deleting) && styles.disabledButton,
+              ]}
+              onPress={handleConfirmDeletion}
+              disabled={verificationCode.length !== 6 || deleting}
+            >
+              {deleting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.confirmDeleteText}>Delete My Account</Text>
+              )}
+            </Pressable>
+
+            <Pressable onPress={handleResendCode} disabled={!canResend}>
+              <Text style={[styles.resendText, !canResend && { color: colors.ink3 }]}>
+                {canResend ? 'Resend Code' : `Resend in ${resendTimer}s`}
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={closeModal}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -335,5 +484,92 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 16,
     color: '#D32F2F',
+  },
+  deleteAccountButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    marginTop: 12,
+  },
+  deleteAccountText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: '#D32F2F',
+    textDecorationLine: 'underline',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: 24,
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontFamily: fonts.display,
+    fontSize: 22,
+    color: colors.ink,
+    marginBottom: 8,
+  },
+  modalSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink3,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  codeInput: {
+    fontFamily: fonts.data,
+    fontSize: 32,
+    color: colors.ink,
+    textAlign: 'center',
+    letterSpacing: 8,
+    width: '100%',
+    height: 56,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    marginBottom: 16,
+  },
+  errorText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: '#D32F2F',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  confirmDeleteButton: {
+    width: '100%',
+    height: 48,
+    backgroundColor: '#D32F2F',
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  disabledButton: {
+    opacity: 0.4,
+  },
+  confirmDeleteText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 16,
+    color: '#fff',
+  },
+  resendText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.apex,
+    marginBottom: 12,
+  },
+  cancelText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.ink3,
   },
 });

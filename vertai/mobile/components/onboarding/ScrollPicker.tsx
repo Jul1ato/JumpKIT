@@ -7,6 +7,7 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
+import * as Haptics from "expo-haptics";
 import { colors, fonts } from "../../constants/theme";
 
 const ITEM_HEIGHT = 48;
@@ -28,6 +29,7 @@ export default function ScrollPicker({
 }: ScrollPickerProps) {
   const scrollRef = useRef<ScrollView>(null);
   const mounted = useRef(false);
+  const lastHapticIndex = useRef<number>(-1);
 
   // Scroll to initial position
   useEffect(() => {
@@ -41,6 +43,18 @@ export default function ScrollPicker({
       }, 50);
     }
   }, [selectedIndex]);
+
+  const handleScrollHaptic = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = e.nativeEvent.contentOffset.y;
+      const idx = Math.round(y / ITEM_HEIGHT);
+      if (idx !== lastHapticIndex.current) {
+        lastHapticIndex.current = idx;
+        try { Haptics.selectionAsync(); } catch {}
+      }
+    },
+    []
+  );
 
   const handleMomentumEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -65,6 +79,8 @@ export default function ScrollPicker({
         showsVerticalScrollIndicator={false}
         snapToInterval={ITEM_HEIGHT}
         decelerationRate="fast"
+        scrollEventThrottle={16}
+        onScroll={handleScrollHaptic}
         onMomentumScrollEnd={handleMomentumEnd}
         contentContainerStyle={{
           paddingVertical: padCount * ITEM_HEIGHT,

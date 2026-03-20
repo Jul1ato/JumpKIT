@@ -413,6 +413,23 @@ export async function fetchChatHistory(): Promise<{
   return res.json();
 }
 
+// ── Coaching Tip ────────────────────────────────────────────────────
+
+export interface CoachingTip {
+  tip: string;
+  generated_at: string;
+}
+
+export async function fetchCoachingTip(): Promise<CoachingTip> {
+  const res = await fetchWithTimeout(`${API_BASE}/chat/tip`, {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(`Tip fetch failed (${res.status})`);
+  }
+  return res.json();
+}
+
 /** Generate a program without authentication (guest mode). */
 export async function generateGuestProgram(
   payload: import("./types").AthleteProfile,
@@ -530,6 +547,39 @@ export async function getPremadeGuestProgram(
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Premade guest program failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Request a 6-digit deletion verification code to be sent to the user's email. */
+export async function requestDeletionCode(): Promise<{ message: string; expires_in_seconds: number }> {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/request-deletion-code`, {
+    method: "POST",
+    headers: await authHeaders(),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try { const json = JSON.parse(text); if (json.detail) detail = json.detail; } catch {}
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+/** Delete the authenticated user's account after verifying the email code. */
+export async function deleteAccount(verificationCode: string): Promise<{ status: string; user_id: string }> {
+  const res = await fetchWithTimeout(
+    `${API_BASE}/users/me?verification_code=${encodeURIComponent(verificationCode)}`,
+    {
+      method: "DELETE",
+      headers: await authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try { const json = JSON.parse(text); if (json.detail) detail = json.detail; } catch {}
+    throw new Error(detail);
   }
   return res.json();
 }

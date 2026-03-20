@@ -1,5 +1,6 @@
 import React from "react";
 import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
+import * as Haptics from "expo-haptics";
 import { colors, fonts, spacing } from "../../constants/theme";
 
 interface ChipSelectProps {
@@ -20,7 +21,10 @@ export default function ChipSelect({
         return (
           <TouchableOpacity
             key={opt.value}
-            onPress={() => onToggle(opt.value)}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onToggle(opt.value);
+            }}
             style={[styles.chip, active && styles.chipActive]}
             activeOpacity={0.7}
           >

@@ -44,25 +44,22 @@ const TOTAL_STEPS = 10;
 /* ─── Welcome slide data ─── */
 const WELCOME_SLIDES = [
   {
-    titleParts: ["Jump Smarter\n", "with AI."] as const,
+    titleParts: ["Train Smarter.\n", "Jump Higher."] as const,
     titleAccent: colors.apex,
-    subtitle:
-      "VertAI analyzes your jump mechanics, grades your form, and builds programs that adapt to you — all from a single video.",
+    subtitle: "AI-powered vertical jump training.",
     cta: "Get Started",
   },
   {
-    titleParts: ["AI sees what\n", "you can't."] as const,
+    titleParts: ["One Video.\n", "Full Analysis."] as const,
     titleAccent: colors.signal,
-    subtitle:
-      "One video. The AI measures every joint angle, tracks your force output, and grades your form — no expensive equipment needed.",
-    cta: "Next",
+    subtitle: "Joint angles, force output, and a form grade — instantly.",
+    cta: "See How It Works",
   },
   {
-    titleParts: ["AI that adapts\n", "to you."] as const,
+    titleParts: ["Your Program.\n", "Built by AI."] as const,
     titleAccent: colors.apex,
-    subtitle:
-      "Every time you record a jump, the AI finds what's holding you back and rewrites your program to fix it.",
-    cta: "Let's Build Your Program",
+    subtitle: "Personalized. Adaptive. Ready in 60 seconds.",
+    cta: "Build My Program",
   },
 ];
 
@@ -523,7 +520,7 @@ function AdaptiveHero() {
               <Text style={s.miniCardTitle}>Plyometric Power</Text>
             </View>
             <View style={s.tagApex}>
-              <Text style={s.tagApexText}>AI ADJUSTED</Text>
+              <Text style={s.tagApexText}>AI BUILT</Text>
             </View>
           </View>
           {[
@@ -550,7 +547,7 @@ function AdaptiveHero() {
               <Text style={{ fontFamily: fonts.bodySemiBold, color: colors.ink }}>
                 Pause squats added
               </Text>{" "}
-              to fix your knee angle. Program updated automatically.
+              to fix your knee angle based on your jump analysis.
             </Text>
           </View>
         </View>
@@ -642,11 +639,11 @@ function GeneratingScreen({
           Designing an 8-week plan personalized to your goals and abilities.
         </Text>
         <Text style={s.genTimeHint}>
-          {elapsed < 30
-            ? "This usually takes 1\u20132 minutes"
-            : elapsed < 90
-            ? `Hang tight \u2014 ${elapsed}s so far...`
-            : `Almost there \u2014 ${Math.floor(elapsed / 60)}m ${elapsed % 60}s`}
+          {elapsed < 15
+            ? "Analyzing your profile..."
+            : elapsed < 40
+            ? "This takes about 30 seconds"
+            : "Just a moment longer..."}
         </Text>
 
         {/* Step progress list */}
@@ -940,7 +937,7 @@ function ProgramReadyScreen({
               <Text style={{ color: colors.ink, fontFamily: fonts.bodySemiBold }}>
                 Injury caution noted.
               </Text>{" "}
-              The AI avoided risky exercises. Your program adapts as you record jumps.
+              The AI avoided risky exercises. Your program is built around your abilities.
             </Text>
           </Animated.View>
         )}
@@ -998,10 +995,10 @@ export default function OnboardingScreen() {
   // Gender state
   const [gender, setGender] = useState<"male" | "female" | "other" | "">("");
 
-  // Birthday state
+  // Birthday state — default to ~22 years old (sensible for athletic audience)
   const [birthMonth, setBirthMonth] = useState(0);
   const [birthDay, setBirthDay] = useState(14);
-  const [birthYear, setBirthYear] = useState(10);
+  const [birthYear, setBirthYear] = useState(YEARS.indexOf(String(currentYear - 22)));
 
   // Form state
   const [useMetric, setUseMetric] = useState(false);
@@ -1267,9 +1264,9 @@ export default function OnboardingScreen() {
       <SafeAreaView style={s.safeArea}>
         <View style={s.accountChoiceContainer}>
           <View style={s.accountChoiceContent}>
-            <Text style={s.accountChoiceTitle}>Create an Account?</Text>
+            <Text style={s.accountChoiceTitle}>Save Your Program</Text>
             <Text style={s.accountChoiceSubtitle}>
-              An account lets you back up your program and access it on any device. You can always create one later in Settings.
+              You've built something personalized. Create a free account so you never lose it — sync across devices, track progress, and get notified when your program adapts.
             </Text>
 
             <TouchableOpacity
@@ -1277,7 +1274,7 @@ export default function OnboardingScreen() {
               style={s.accountChoicePrimaryBtn}
               activeOpacity={0.85}
             >
-              <Text style={s.accountChoicePrimaryBtnText}>Create Account</Text>
+              <Text style={s.accountChoicePrimaryBtnText}>Save It Free</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -1285,7 +1282,7 @@ export default function OnboardingScreen() {
               style={s.accountChoiceSecondaryBtn}
               activeOpacity={0.85}
             >
-              <Text style={s.accountChoiceSecondaryBtnText}>Skip for Now</Text>
+              <Text style={s.accountChoiceSecondaryBtnText}>Continue Without Saving</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1312,7 +1309,7 @@ export default function OnboardingScreen() {
       <GeneratingScreen
         genStepIdx={genStepIdx}
         error={error}
-        onRetry={handleSubmit}
+        onRetry={session ? handleAuthenticatedSubmit : handleGuestSubmit}
       />
     );
   }
@@ -1751,7 +1748,7 @@ export default function OnboardingScreen() {
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
         onBack={step > 1 ? handleBack : undefined}
-        onSkip={step === 7 || step === 10 ? handleSkip : undefined}
+        onSkip={step === 7 ? handleSkip : undefined}
         nextLabel={step === TOTAL_STEPS ? "Build My Program" : "Continue"}
         nextDisabled={!canProceed()}
         fillContent={step === 3 || step === 4 || step === 7 || step === 8}

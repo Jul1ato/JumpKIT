@@ -124,6 +124,7 @@ function RootNavigator() {
       <Stack.Screen name="plan-reasoning" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="privacy" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="workout-detail" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }

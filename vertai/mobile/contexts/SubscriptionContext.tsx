@@ -21,6 +21,8 @@ const IS_PRO_KEY = "@vertai/is_pro";
 const HAS_SEEN_PAYWALL_KEY = "@vertai/has_seen_paywall";
 
 // RevenueCat API key (Apple — use platform-specific keys if you add Android)
+// TODO: Replace with production API key from RevenueCat dashboard before App Store submission
+// Production keys start with "appl_" (e.g., "appl_xxxxxxxxxxxxxxxxxxxxxxxxx")
 const REVENUECAT_API_KEY = "test_dQaYJpLvipFnZFUhTFLydPhFthP";
 
 const PRO_ENTITLEMENT = "VertAI Pro";

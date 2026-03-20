@@ -1,9 +1,7 @@
 """Support router: in-app contact form submission."""
 
 import logging
-import smtplib
 import uuid
-from email.mime.text import MIMEText
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -11,7 +9,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.models import SupportRequest, SupportResponse
 from app.auth import get_current_user
-from app.config import SUPPORT_EMAIL, SUPPORT_EMAIL_PASSWORD
+from app.config import SUPPORT_EMAIL
+from app.email import send_email
 from app import repository as repo
 
 logger = logging.getLogger(__name__)
@@ -35,8 +34,8 @@ def _get_optional_user(
 
 def _send_notification_email(user_id: Optional[str], subject: str, message: str):
     """Send a notification email via Gmail SMTP. Fails silently if not configured."""
-    if not SUPPORT_EMAIL or not SUPPORT_EMAIL_PASSWORD:
-        logger.warning("SUPPORT_EMAIL or SUPPORT_EMAIL_PASSWORD not set — skipping email")
+    if not SUPPORT_EMAIL:
+        logger.warning("SUPPORT_EMAIL not set — skipping email")
         return
 
     user_email = "guest (not signed in)"
@@ -55,15 +54,8 @@ def _send_notification_email(user_id: Optional[str], subject: str, message: str)
         f"Message:\n{message}\n"
     )
 
-    msg = MIMEText(body)
-    msg["Subject"] = f"[VertAI Support] {subject}"
-    msg["From"] = SUPPORT_EMAIL
-    msg["To"] = SUPPORT_EMAIL
-
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(SUPPORT_EMAIL, SUPPORT_EMAIL_PASSWORD)
-            server.send_message(msg)
+        send_email(SUPPORT_EMAIL, f"[VertAI Support] {subject}", body)
     except Exception as e:
         logger.error("Failed to send support email: %s", e)
 

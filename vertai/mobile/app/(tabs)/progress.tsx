@@ -39,30 +39,64 @@ function formatDuration(min: number): string {
 
 /* ── Training Components ── */
 
-function TrainingHeroStat({ streak, totalWorkouts }: { streak: number; totalWorkouts: number }) {
+function ConsistencyRing({ current, goal, streak, totalWorkouts }: { current: number; goal: number; streak: number; totalWorkouts: number }) {
+  const size = 140;
+  const strokeWidth = 12;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const progress = goal > 0 ? Math.min(current / goal, 1) : 0;
+  const offset = circumference - progress * circumference;
   const hasWorkouts = totalWorkouts > 0;
-  const showStreak = streak > 0;
 
   return (
     <View style={styles.heroStat}>
-      <Text style={styles.eyebrow}>Training</Text>
-      <Text style={[styles.heroVal, { color: colors.signal }]}>
-        {showStreak ? streak : totalWorkouts}
-      </Text>
-      <View style={styles.heroTagRow}>
-        <View style={styles.tagSignal}>
-          <Text style={styles.tagSignalText}>
-            {showStreak ? 'Week Streak' : hasWorkouts ? 'Workouts Done' : 'Start Training'}
+      <Text style={styles.eyebrow}>This Week</Text>
+      <View style={{ alignItems: 'center', justifyContent: 'center', width: size, height: size, marginVertical: 8 }}>
+        <Svg width={size} height={size}>
+          {/* Track */}
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={colors.border}
+            strokeWidth={strokeWidth}
+            fill="none"
+          />
+          {/* Progress arc */}
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={progress >= 1 ? colors.gain : colors.signal}
+            strokeWidth={strokeWidth}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${circumference}`}
+            strokeDashoffset={offset}
+            rotation={-90}
+            origin={`${size / 2}, ${size / 2}`}
+          />
+        </Svg>
+        <View style={{ position: 'absolute', alignItems: 'center' }}>
+          <Text style={[styles.heroVal, { fontSize: 40, lineHeight: 44, color: progress >= 1 ? colors.gain : colors.signal }]}>
+            {current}/{goal}
           </Text>
         </View>
       </View>
-      <Text style={styles.heroDate}>
-        {showStreak
-          ? 'Consecutive weeks hitting your goal'
-          : hasWorkouts
-            ? 'Keep pushing to build your streak'
-            : 'Complete your first workout'}
-      </Text>
+      <View style={styles.heroTagRow}>
+        <View style={progress >= 1 ? styles.tagGain : styles.tagSignal}>
+          <Text style={progress >= 1 ? styles.tagGainText : styles.tagSignalText}>
+            {progress >= 1 ? 'Goal Hit' : 'Workouts This Week'}
+          </Text>
+        </View>
+      </View>
+      {streak > 0 ? (
+        <Text style={styles.heroDate}>{streak} week streak — keep it going</Text>
+      ) : hasWorkouts ? (
+        <Text style={styles.heroDate}>{totalWorkouts} total workouts completed</Text>
+      ) : (
+        <Text style={styles.heroDate}>Complete your first workout</Text>
+      )}
     </View>
   );
 }
@@ -84,6 +118,39 @@ function TrainingStatCards({ stats }: { stats: TrainingStats }) {
         <Text style={styles.statCardLabel}>Total Time</Text>
         <Text style={[styles.statCardVal, { color: colors.ink }]}>
           {stats.total_duration_min > 0 ? formatDuration(stats.total_duration_min) : '—'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function SummaryStatCards({ stats }: { stats: TrainingStats }) {
+  const avgDuration = stats.total_workouts > 0
+    ? Math.round(stats.total_duration_min / stats.total_workouts)
+    : 0;
+  const bestWeek = stats.weekly_history.length > 0
+    ? Math.max(...stats.weekly_history.map(w => w.workouts))
+    : 0;
+  const totalSets = stats.weekly_history.reduce((s, w) => s + w.total_sets, 0);
+
+  return (
+    <View style={styles.statGrid}>
+      <View style={styles.statCard}>
+        <Text style={styles.statCardLabel}>Avg Duration</Text>
+        <Text style={[styles.statCardVal, { color: colors.ink }]}>
+          {avgDuration > 0 ? formatDuration(avgDuration) : '—'}
+        </Text>
+      </View>
+      <View style={styles.statCard}>
+        <Text style={styles.statCardLabel}>Best Week</Text>
+        <Text style={[styles.statCardVal, { color: colors.apex }]}>
+          {bestWeek > 0 ? bestWeek : '—'}
+        </Text>
+      </View>
+      <View style={styles.statCard}>
+        <Text style={styles.statCardLabel}>Total Sets</Text>
+        <Text style={[styles.statCardVal, { color: colors.gain }]}>
+          {totalSets > 0 ? totalSets : '—'}
         </Text>
       </View>
     </View>
@@ -272,6 +339,115 @@ function StrengthChart({ history }: { history: TrainingStats['weekly_history'] }
   );
 }
 
+function VolumeChart({ history }: { history: TrainingStats['weekly_history'] }) {
+  const hasData = history.some(w => w.total_duration_min > 0);
+
+  if (!hasData) {
+    return (
+      <View style={styles.chartCard}>
+        <View style={styles.chartHeader}>
+          <Text style={styles.chartTitle}>Training Volume</Text>
+          <Text style={styles.chartSubtitle}>Minutes per week</Text>
+        </View>
+        <View style={{ paddingVertical: 30, alignItems: 'center' }}>
+          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center' }}>
+            Complete workouts to see your training volume.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  const chartHeight = 140;
+  const barWidth = 22;
+  const gap = Math.min(37, 280 / history.length);
+  const startX = 10;
+  const maxVal = Math.max(...history.map(w => w.total_duration_min), 1);
+
+  return (
+    <View style={styles.chartCard}>
+      <View style={styles.chartHeader}>
+        <View>
+          <Text style={styles.chartTitle}>Training Volume</Text>
+          <Text style={styles.chartSubtitle}>Minutes per week</Text>
+        </View>
+        <View style={styles.tagNeutral}><Text style={styles.tagNeutralText}>{history.length} Weeks</Text></View>
+      </View>
+      <View style={styles.chartArea}>
+        <View style={styles.chartYLabels}>
+          {[maxVal, Math.round(maxVal / 2), 0].map((label, i) => (
+            <Text key={i} style={styles.chartYLabel}>{label}{i === 0 ? 'm' : ''}</Text>
+          ))}
+        </View>
+        <View style={styles.chartBars}>
+          <Svg width={300} height={chartHeight + 20} viewBox={`0 0 300 ${chartHeight + 20}`}>
+            {[0, 0.5, 1].map((pct, i) => (
+              <Line key={i} x1={0} y1={chartHeight * pct} x2={300} y2={chartHeight * pct} stroke={colors.border} strokeWidth={1} />
+            ))}
+            {history.map((item, i) => {
+              const normalized = maxVal > 0 ? item.total_duration_min / maxVal : 0;
+              const barHeight = Math.max(normalized * chartHeight * 0.85, item.total_duration_min > 0 ? 10 : 0);
+              const isLast = i === history.length - 1;
+              return (
+                <Rect
+                  key={i}
+                  x={startX + i * gap}
+                  y={chartHeight - barHeight}
+                  width={barWidth}
+                  height={barHeight}
+                  rx={4}
+                  fill={isLast ? colors.apex : 'rgba(255,75,0,0.3)'}
+                />
+              );
+            })}
+          </Svg>
+          <View style={styles.chartXLabels}>
+            {history.map((item, i) => (
+              <Text key={i} style={[styles.chartXLabel, i === history.length - 1 && { color: colors.apex }]}>{item.week_label}</Text>
+            ))}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function TrainingHeatmap({ dayCounts }: { dayCounts: number[] }) {
+  const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const maxCount = Math.max(...dayCounts, 1);
+
+  return (
+    <View style={styles.chartCard}>
+      <View style={styles.chartHeader}>
+        <View>
+          <Text style={styles.chartTitle}>Training Days</Text>
+          <Text style={styles.chartSubtitle}>Your most active days</Text>
+        </View>
+      </View>
+      <View style={styles.heatmapRow}>
+        {days.map((day, i) => {
+          const intensity = dayCounts[i] / maxCount;
+          const bgColor = dayCounts[i] === 0
+            ? colors.surface2
+            : `rgba(26,79,255,${0.15 + intensity * 0.7})`;
+          return (
+            <View key={i} style={styles.heatmapDayCol}>
+              <View style={[styles.heatmapSquare, { backgroundColor: bgColor }]}>
+                {dayCounts[i] > 0 && (
+                  <Text style={[styles.heatmapCount, { color: intensity > 0.5 ? '#fff' : colors.signal }]}>
+                    {dayCounts[i]}
+                  </Text>
+                )}
+              </View>
+              <Text style={styles.heatmapDayLabel}>{day}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 /* ── Jump Components (existing) ── */
 
 function HeroStat({ personalBest, formatInches }: { personalBest: number; formatInches: (v: number) => string }) {
@@ -436,6 +612,7 @@ export default function ProgressScreen() {
   const [data, setData] = useState<ProgressData | null>(null);
   const [goal, setGoal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [dayCounts, setDayCounts] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
 
   useEffect(() => {
     loadProgress();
@@ -447,7 +624,9 @@ export default function ProgressScreen() {
       if (profile?.vertical_goal_inches) setGoal(profile.vertical_goal_inches);
 
       // Show local data immediately so the screen isn't blank
-      setData(await buildLocalProgress(profile));
+      const { progress: localProgress, dayCounts: localDayCounts } = await buildLocalProgress(profile);
+      setData(localProgress);
+      setDayCounts(localDayCounts);
       setLoading(false);
 
       // No session → done, skip API calls
@@ -467,9 +646,17 @@ export default function ProgressScreen() {
     }
   }
 
-  async function buildLocalProgress(profile: any): Promise<ProgressData> {
+  async function buildLocalProgress(profile: any): Promise<{ progress: ProgressData; dayCounts: number[] }> {
     const logs = await getWorkoutLogs();
     const today = new Date();
+
+    // Count workouts by day of week (0=Mon, 6=Sun)
+    const dayOfWeekCounts = [0, 0, 0, 0, 0, 0, 0];
+    for (const log of logs) {
+      const d = new Date((log.date as string) + 'T00:00:00');
+      const dow = (d.getDay() + 6) % 7; // shift so 0=Mon
+      dayOfWeekCounts[dow]++;
+    }
 
     // Helper: get ISO week key "YYYY-WW" for a date
     function isoWeekKey(d: Date): string {
@@ -518,25 +705,28 @@ export default function ProgressScreen() {
     const totalDuration = logs.reduce((sum, l) => sum + ((l.duration_min as number) ?? 0), 0);
 
     return {
-      personal_best: profile?.current_vertical_inches ?? 0,
-      starting_measurement: 0,
-      total_gain: 0,
-      jump_history: [],
-      milestones: [],
-      training_stats: {
-        total_workouts: logs.length,
-        total_duration_min: totalDuration,
-        current_week_workouts: logs.filter((l) => {
-          const d = new Date((l.date as string) + 'T00:00:00');
-          const monday = new Date(today);
-          monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-          monday.setHours(0, 0, 0, 0);
-          return d >= monday;
-        }).length,
-        weekly_goal: weeklyGoal,
-        current_streak_weeks: localStreak,
-        weekly_history: weeklyHistory,
+      progress: {
+        personal_best: profile?.current_vertical_inches ?? 0,
+        starting_measurement: 0,
+        total_gain: 0,
+        jump_history: [],
+        milestones: [],
+        training_stats: {
+          total_workouts: logs.length,
+          total_duration_min: totalDuration,
+          current_week_workouts: logs.filter((l) => {
+            const d = new Date((l.date as string) + 'T00:00:00');
+            const monday = new Date(today);
+            monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+            monday.setHours(0, 0, 0, 0);
+            return d >= monday;
+          }).length,
+          weekly_goal: weeklyGoal,
+          current_streak_weeks: localStreak,
+          weekly_history: weeklyHistory,
+        },
       },
+      dayCounts: dayOfWeekCounts,
     };
   }
 
@@ -586,10 +776,18 @@ export default function ProgressScreen() {
         </View>
 
         {/* ── Training Progress (all users) ── */}
-        <TrainingHeroStat streak={training.current_streak_weeks} totalWorkouts={training.total_workouts} />
+        <ConsistencyRing
+          current={training.current_week_workouts}
+          goal={training.weekly_goal}
+          streak={training.current_streak_weeks}
+          totalWorkouts={training.total_workouts}
+        />
         <TrainingStatCards stats={training} />
+        <SummaryStatCards stats={training} />
         <TrainingChart history={training.weekly_history} />
         <StrengthChart history={training.weekly_history} />
+        <VolumeChart history={training.weekly_history} />
+        <TrainingHeatmap dayCounts={dayCounts} />
 
         {/* ── Jump Analysis (Pro-gated) ── */}
         <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Jump Analysis</Text>
@@ -709,6 +907,13 @@ const styles = StyleSheet.create({
   chartBars: { flex: 1 },
   chartXLabels: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 4 },
   chartXLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 1, color: colors.ink3 },
+
+  // Heatmap
+  heatmapRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  heatmapDayCol: { flex: 1, alignItems: 'center', gap: 6 },
+  heatmapSquare: { width: '100%', aspectRatio: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  heatmapCount: { fontFamily: fonts.data, fontSize: 14, letterSpacing: 1 },
+  heatmapDayLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
 
   // Section Label
   sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 12 },

@@ -40,7 +40,7 @@ export default function StepContainer({
   totalSteps,
   fillContent = false,
 }: StepContainerProps) {
-  const progress = ((step) / totalSteps) * 100;
+  const progress = Math.max(20, ((step) / totalSteps) * 100);
 
   const bodyContent = (
     <>
@@ -87,7 +87,7 @@ export default function StepContainer({
           <View style={styles.spacer38} />
         )}
         <Text style={styles.stepNum}>
-          STEP {step} OF {totalSteps}
+          {step <= 3 ? "Getting to know you" : step <= 6 ? "Building your profile" : step <= 8 ? "Setting your targets" : "Almost done"}
         </Text>
         {onSkip ? (
           <TouchableOpacity onPress={onSkip}>
@@ -234,6 +234,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.5,
     color: colors.white,
-    textTransform: "uppercase",
+    // textTransform removed — reserve uppercase for terminal CTAs only
   },
 });

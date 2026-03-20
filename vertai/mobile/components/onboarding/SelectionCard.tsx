@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useCallback } from "react";
 import { TouchableOpacity, View, Text, StyleSheet } from "react-native";
+import * as Haptics from "expo-haptics";
 import { colors, fonts, spacing } from "../../constants/theme";
 
 interface SelectionCardProps {
@@ -21,6 +22,11 @@ export default function SelectionCard({
   iconSize = "md",
   compact = false,
 }: SelectionCardProps) {
+  const handlePress = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onPress();
+  }, [onPress]);
+
   const iconContainerStyle =
     iconSize === "lg"
       ? styles.iconLg
@@ -30,7 +36,7 @@ export default function SelectionCard({
 
   return (
     <TouchableOpacity
-      onPress={onPress}
+      onPress={handlePress}
       style={[
         styles.card,
         selected && styles.cardSelected,

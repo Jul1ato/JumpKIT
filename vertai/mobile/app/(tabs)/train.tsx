@@ -324,6 +324,7 @@ export default function TrainScreen() {
       if (savedDay != null) setSelectedDayRaw(savedDay);
     })();
     loadProgram();
+    loadCompletedLogs();
   }, []);
 
   // When user upgrades to Pro, fetch the AI-generated program from backend
@@ -342,26 +343,37 @@ export default function TrainScreen() {
     prevIsPro.current = isPro;
   }, [isPro]);
 
+  const loadCompletedLogs = useCallback(async () => {
+    try {
+      const logs = await getWorkoutLogs();
+      const done = new Map<string, { duration_min: number; exercise_count: number }>();
+      for (const log of logs) {
+        if (log.week && log.day) {
+          done.set(`${log.week}-${log.day}`, {
+            duration_min: (log.duration_min as number) ?? 0,
+            exercise_count: Array.isArray(log.exercises_completed) ? log.exercises_completed.length : 0,
+          });
+        }
+      }
+      setCompletedLogs(done);
+    } catch {
+      // Storage read failed — keep current state
+    }
+  }, []);
+
   // Reload cached data and completed status when returning to this screen
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const cached = await getProgramData();
-        if (cached) setProgram(cached);
-
-        const logs = await getWorkoutLogs();
-        const done = new Map<string, { duration_min: number; exercise_count: number }>();
-        for (const log of logs) {
-          if (log.week && log.day) {
-            done.set(`${log.week}-${log.day}`, {
-              duration_min: (log.duration_min as number) ?? 0,
-              exercise_count: Array.isArray(log.exercises_completed) ? log.exercises_completed.length : 0,
-            });
-          }
+        try {
+          const cached = await getProgramData();
+          if (cached) setProgram(cached);
+        } catch {
+          // Program cache read failed — keep current state
         }
-        setCompletedLogs(done);
       })();
-    }, [])
+      loadCompletedLogs();
+    }, [loadCompletedLogs])
   );
 
   async function loadProgram() {

@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.db import get_client
 
@@ -45,6 +45,48 @@ def update_user(user_id: str, data: dict) -> dict | None:
     return result.data[0] if result.data else None
 
 
+def delete_user(user_id: str) -> bool:
+    """Delete a user and all their associated data from the database.
+
+    This cascades through: programs, workout_logs, jump_sessions,
+    measurement_sets, coaching_outputs, milestones, chat_messages,
+    nudges, subscriptions, and support_requests.
+
+    Returns True if user was deleted, False if user not found.
+    """
+    client = get_client()
+
+    # Check if user exists
+    user = get_user(user_id)
+    if not user:
+        return False
+
+    # Delete associated data (order matters for foreign key constraints)
+    # These tables reference user_id directly
+    client.table("chat_messages").delete().eq("user_id", user_id).execute()
+    client.table("nudges").delete().eq("user_id", user_id).execute()
+    client.table("milestones").delete().eq("user_id", user_id).execute()
+    client.table("support_requests").delete().eq("user_id", user_id).execute()
+    client.table("subscriptions").delete().eq("user_id", user_id).execute()
+    client.table("workout_logs").delete().eq("user_id", user_id).execute()
+
+    # Jump sessions and their nested data
+    sessions = get_user_sessions(user_id, limit=1000)
+    for session in sessions:
+        session_id = session["id"]
+        client.table("coaching_outputs").delete().eq("session_id", session_id).execute()
+        client.table("measurement_sets").delete().eq("session_id", session_id).execute()
+    client.table("jump_sessions").delete().eq("user_id", user_id).execute()
+
+    # Programs
+    client.table("programs").delete().eq("user_id", user_id).execute()
+
+    # Finally, delete the user
+    client.table("users").delete().eq("id", user_id).execute()
+
+    return True
+
+
 # ── Programs ───────────────────────────────────────────────────────────
 
 def create_program(data: dict) -> dict:
@@ -62,6 +104,8 @@ def create_program(data: dict) -> dict:
         "sequence_number": data.get("sequence_number", 1),
         "previous_program_id": data.get("previous_program_id"),
     }
+    if data.get("created_at"):
+        row["created_at"] = data["created_at"]
     result = get_client().table("programs").insert(row).execute()
     return result.data[0]
 
@@ -346,6 +390,31 @@ def get_nudge(user_id: str) -> str | None:
     return result.data[0]["text"] if result.data else None
 
 
+# ── Coaching Tips ─────────────────────────────────────────────────────
+
+def upsert_coaching_tip(user_id: str, text: str) -> dict:
+    """Save or update the cached coaching tip for a user."""
+    row = {
+        "user_id": user_id,
+        "text": text,
+        "updated_at": datetime.now().isoformat(),
+    }
+    result = get_client().table("coaching_tips").upsert(row).execute()
+    return result.data[0] if result.data else row
+
+
+def get_coaching_tip(user_id: str) -> dict | None:
+    """Get the cached coaching tip for a user, including updated_at."""
+    result = (
+        get_client()
+        .table("coaching_tips")
+        .select("text, updated_at")
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
 # ── Subscriptions ─────────────────────────────────────────────────────
 
 def get_subscription(user_id: str) -> dict | None:
@@ -385,3 +454,61 @@ def create_support_request(user_id: str, subject: str, message: str) -> dict:
     }
     result = get_client().table("support_requests").insert(row).execute()
     return result.data[0]
+
+
+# ── Deletion Codes ───────────────────────────────────────────────────
+
+def create_deletion_code(user_id: str, email: str, code: str, expires_at: str) -> dict:
+    """Create a deletion verification code, replacing any existing unused codes for this user."""
+    client = get_client()
+    # Remove existing unused codes for this user
+    client.table("deletion_codes").delete().eq("user_id", user_id).eq("used", False).execute()
+    row = {
+        "user_id": user_id,
+        "email": email,
+        "code": code,
+        "expires_at": expires_at,
+    }
+    result = client.table("deletion_codes").insert(row).execute()
+    return result.data[0]
+
+
+def get_valid_deletion_code(user_id: str, code: str) -> dict | None:
+    """Get an unexpired, unused deletion code matching user and code."""
+    now = datetime.now(timezone.utc).isoformat()
+    result = (
+        get_client()
+        .table("deletion_codes")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("code", code)
+        .eq("used", False)
+        .gte("expires_at", now)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def mark_deletion_code_used(code_id: str):
+    """Mark a deletion code as used."""
+    get_client().table("deletion_codes").update({"used": True}).eq("id", code_id).execute()
+
+
+def get_latest_deletion_code(user_id: str) -> dict | None:
+    """Get the most recent deletion code for rate-limit checking."""
+    result = (
+        get_client()
+        .table("deletion_codes")
+        .select("*")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def delete_deletion_codes(user_id: str):
+    """Remove all deletion codes for a user."""
+    get_client().table("deletion_codes").delete().eq("user_id", user_id).execute()
