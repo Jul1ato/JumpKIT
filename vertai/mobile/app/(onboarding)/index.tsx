@@ -27,6 +27,7 @@ import {
   setGuestMode,
 } from "../../services/storage";
 import { useAuth } from "../../contexts/AuthContext";
+import { useSubscription } from "../../contexts/SubscriptionContext";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, {
   Circle,
@@ -977,6 +978,7 @@ function ProgramReadyScreen({
 export default function OnboardingScreen() {
   const router = useRouter();
   const { session } = useAuth();
+  const { presentPaywall, setPaywallSeen } = useSubscription();
   const [step, setStep] = useState(0);
   const [welcomePage, setWelcomePage] = useState(0);
   const pendingBuild = useRef(false);
@@ -1112,7 +1114,11 @@ export default function OnboardingScreen() {
   }
 
   async function handleSubmit() {
-    // If not signed in, show account choice (create account or skip)
+    // Show paywall first (free, monthly, yearly)
+    await presentPaywall();
+    await setPaywallSeen();
+
+    // Then handle account creation
     if (!session) {
       setShowAccountChoice(true);
       return;
@@ -1288,7 +1294,7 @@ export default function OnboardingScreen() {
         goalVert={goalSkipped ? 0 : goalVert}
         trainingDays={trainingDays}
         injuryNotes={injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes : "")}
-        onStart={() => router.replace("/paywall")}
+        onStart={() => router.replace("/(tabs)")}
       />
     );
   }
@@ -1584,12 +1590,6 @@ export default function OnboardingScreen() {
                 unitLabel="Current Vertical"
               />
             )}
-            <TouchableOpacity
-              onPress={() => setVertUnknown(!vertUnknown)}
-              style={s.notSureLink}
-            >
-              <Text style={s.notSureLinkText}>I'm not sure</Text>
-            </TouchableOpacity>
           </>
         );
 
@@ -1626,12 +1626,6 @@ export default function OnboardingScreen() {
                 unitLabel="Target Vertical"
               />
             )}
-            <TouchableOpacity
-              onPress={() => setGoalSkipped(!goalSkipped)}
-              style={s.notSureLink}
-            >
-              <Text style={s.notSureLinkText}>I'll decide later</Text>
-            </TouchableOpacity>
           </>
         );
 
@@ -1749,6 +1743,23 @@ export default function OnboardingScreen() {
         nextLabel={step === TOTAL_STEPS ? "Build My Program" : "Continue"}
         nextDisabled={!canProceed()}
         fillContent={step === 3 || step === 4 || step === 7 || step === 8}
+        secondaryAction={
+          step === 7 ? (
+            <TouchableOpacity
+              onPress={() => { setVertUnknown(true); handleNext(); }}
+              style={s.notSureLink}
+            >
+              <Text style={s.notSureLinkText}>I'm not sure</Text>
+            </TouchableOpacity>
+          ) : step === 8 ? (
+            <TouchableOpacity
+              onPress={() => { setGoalSkipped(true); handleNext(); }}
+              style={s.notSureLink}
+            >
+              <Text style={s.notSureLinkText}>I'll decide later</Text>
+            </TouchableOpacity>
+          ) : undefined
+        }
       >
         {stepContent()}
       </StepContainer>
@@ -2169,8 +2180,6 @@ const s = StyleSheet.create({
 
   // ─── Not sure link ───
   notSureLink: {
-    marginTop: "auto",
-    marginBottom: 8,
     padding: 8,
     alignSelf: "center",
   },

@@ -22,7 +22,7 @@ export default function ChipSelect({
           <TouchableOpacity
             key={opt.value}
             onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
               onToggle(opt.value);
             }}
             style={[styles.chip, active && styles.chipActive]}

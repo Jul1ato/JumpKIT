@@ -50,7 +50,7 @@ export default function ScrollPicker({
       const idx = Math.round(y / ITEM_HEIGHT);
       if (idx !== lastHapticIndex.current) {
         lastHapticIndex.current = idx;
-        try { Haptics.selectionAsync(); } catch {}
+        Haptics.selectionAsync().catch(() => {})
       }
     },
     []

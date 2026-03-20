@@ -23,7 +23,7 @@ export default function SelectionCard({
   compact = false,
 }: SelectionCardProps) {
   const handlePress = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onPress();
   }, [onPress]);
 

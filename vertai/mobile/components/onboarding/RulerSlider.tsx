@@ -41,7 +41,7 @@ export default function RulerSlider({
       const idx = Math.round(offsetY / ITEM_HEIGHT);
       if (idx !== lastHapticIndex.current) {
         lastHapticIndex.current = idx;
-        Haptics.selectionAsync();
+        Haptics.selectionAsync().catch(() => {})
       }
     },
     []

@@ -25,6 +25,8 @@ interface StepContainerProps {
   totalSteps: number;
   /** When true, children fill remaining space via flex instead of being inside a ScrollView */
   fillContent?: boolean;
+  /** Optional secondary action rendered beneath the Continue button in the footer */
+  secondaryAction?: React.ReactNode;
 }
 
 export default function StepContainer({
@@ -39,6 +41,7 @@ export default function StepContainer({
   step,
   totalSteps,
   fillContent = false,
+  secondaryAction,
 }: StepContainerProps) {
   const progress = Math.max(20, ((step) / totalSteps) * 100);
 
@@ -120,6 +123,9 @@ export default function StepContainer({
         >
           <Text style={styles.ctaText}>{nextLabel}</Text>
         </TouchableOpacity>
+        {secondaryAction && (
+          <View style={styles.secondaryActionWrap}>{secondaryAction}</View>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -236,5 +242,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     color: colors.white,
     // textTransform removed — reserve uppercase for terminal CTAs only
+  },
+  secondaryActionWrap: {
+    alignItems: "center",
+    marginTop: 12,
   },
 });
