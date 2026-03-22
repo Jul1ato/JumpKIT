@@ -17,6 +17,7 @@ class User(BaseModel):
     vertical_goal_inches: Optional[float] = None
     current_vertical_inches: Optional[float] = None
     training_days_per_week: Optional[int] = 4
+    training_days: Optional[list[int]] = None
     sport: Optional[str] = None
     created_at: Optional[datetime] = None
 
@@ -183,6 +184,7 @@ class OnboardingRequest(BaseModel):
     vertical_goal_inches: Optional[float] = None
     experience_level: str  # beginner | intermediate | advanced
     training_days_per_week: int  # 3-6
+    training_days: Optional[list[int]] = None
     equipment: list[str]
     injury_notes: Optional[str] = None
     sport: str

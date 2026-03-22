@@ -7,6 +7,7 @@ export interface AthleteProfile {
   vertical_goal_inches: number | null;
   experience_level: "beginner" | "intermediate" | "advanced";
   training_days_per_week: number;
+  training_days?: number[];
   equipment: string[];
   injury_notes: string;
   sport: string;

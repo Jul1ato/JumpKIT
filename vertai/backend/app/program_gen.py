@@ -342,6 +342,13 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
     lines.append("")
 
     lines.append(f"Training days per week: {profile.get('training_days_per_week')}")
+    td = profile.get("training_days")
+    if td:
+        day_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        chosen = [day_names[d - 1] for d in sorted(td)]
+        rest = [day_names[d - 1] for d in range(1, 8) if d not in td]
+        lines.append(f"Training days: {', '.join(chosen)}")
+        lines.append(f"Rest days: {', '.join(rest)}")
     lines.append(f"Available equipment: {', '.join(profile.get('equipment', []))}")
     lines.append("")
 
@@ -487,12 +494,15 @@ def _is_rest(day: dict) -> bool:
     return (not blocks or len(blocks) == 0) or "rest" in name or "off" in name or "recovery" in name
 
 
-def _ensure_rest_days(program_data: dict, training_days_per_week: int) -> dict:
+def _ensure_rest_days(program_data: dict, training_days_per_week: int, training_days: list[int] | None = None) -> dict:
     """Guarantee each week has the correct number of rest days.
 
-    Only intervenes if the LLM generated too few rest days. When converting
-    training days to rest, picks the days with the lowest training volume
-    so the LLM's heavier / lighter day placement is respected.
+    If training_days is provided (e.g. [1,2,4,5,6]), those specific days
+    are enforced as training days and all others become rest. Training
+    content displaced from rest-day slots is moved to empty training slots.
+
+    If training_days is None, falls back to a volume-based heuristic that
+    converts the lightest training days to rest.
     """
     weeks = program_data.get("weeks", {})
     if not weeks:
@@ -511,25 +521,45 @@ def _ensure_rest_days(program_data: dict, training_days_per_week: int) -> dict:
             if dk not in days:
                 days[dk] = dict(_REST_DAY_TEMPLATE)
 
-        existing_rest_keys = {dk for dk, dv in days.items() if _is_rest(dv)}
-        current_rest = len(existing_rest_keys)
+        if training_days is not None:
+            # User chose specific training days — enforce them
+            rest_keys = {str(d) for d in range(1, 8) if d not in training_days}
+            train_keys = {str(d) for d in training_days}
 
-        if current_rest < needed_rest:
-            # Pick training days with the lowest volume to convert
-            training_days_scored = [
-                (dk, _day_volume(dv))
-                for dk, dv in days.items()
-                if dk not in existing_rest_keys
-            ]
-            # Sort by volume ascending — lightest days become rest first
-            training_days_scored.sort(key=lambda x: x[1])
+            # Collect training content currently sitting on rest-day slots
+            displaced_training = []
+            for dk in sorted(rest_keys):
+                if dk in days and not _is_rest(days[dk]):
+                    displaced_training.append(days[dk])
+                    days[dk] = dict(_REST_DAY_TEMPLATE)
+                    logger.info("Week %s day %s set to rest (user-selected)", week_key, dk)
 
-            to_convert = needed_rest - current_rest
-            for dk, vol in training_days_scored[:to_convert]:
-                days[dk] = dict(_REST_DAY_TEMPLATE)
-                logger.info(
-                    "Week %s day %s converted to rest (volume=%d)", week_key, dk, vol
-                )
+            # Find training-day slots that are currently empty/rest
+            empty_train_slots = sorted(dk for dk in train_keys if dk in days and _is_rest(days[dk]))
+
+            # Fill empty training slots with displaced content
+            for slot, content in zip(empty_train_slots, displaced_training):
+                days[slot] = content
+                logger.info("Week %s day %s filled with displaced training content", week_key, slot)
+        else:
+            # Fallback: volume-based heuristic
+            existing_rest_keys = {dk for dk, dv in days.items() if _is_rest(dv)}
+            current_rest = len(existing_rest_keys)
+
+            if current_rest < needed_rest:
+                training_days_scored = [
+                    (dk, _day_volume(dv))
+                    for dk, dv in days.items()
+                    if dk not in existing_rest_keys
+                ]
+                training_days_scored.sort(key=lambda x: x[1])
+
+                to_convert = needed_rest - current_rest
+                for dk, vol in training_days_scored[:to_convert]:
+                    days[dk] = dict(_REST_DAY_TEMPLATE)
+                    logger.info(
+                        "Week %s day %s converted to rest (volume=%d)", week_key, dk, vol
+                    )
 
         week_val["days"] = days
 
@@ -771,7 +801,8 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
         )
 
     # Ensure rest days are present
-    program_data = _ensure_rest_days(program_data, training_days_per_week)
+    training_days_list = profile.get("training_days")
+    program_data = _ensure_rest_days(program_data, training_days_per_week, training_days_list)
 
     # Collect reasoning result (was running in parallel with last phase)
     reasoning = None

@@ -3,6 +3,7 @@ import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Dimen
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Svg, { Polyline, Path, Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgram } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise, ProgramReasoning } from '@/services/api';
@@ -657,6 +658,16 @@ export default function TrainScreen() {
           </Pressable>
         )}
 
+        {dayData && (
+          <Pressable
+            style={styles.adjustRestBtn}
+            onPress={() => router.push('/customize-plan')}
+          >
+            <Ionicons name="calendar-outline" size={16} color={colors.ink3} />
+            <Text style={styles.adjustRestText}>Adjust rest days</Text>
+          </Pressable>
+        )}
+
         <View style={{ height: 100 }} />
       </ScrollView>
       <View style={styles.stickyCta}>
@@ -931,6 +942,8 @@ const styles = StyleSheet.create({
   customizeBtn: { alignItems: 'center', marginBottom: 16 },
   customizeBtnInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   customizeBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
+  adjustRestBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, marginBottom: 8 },
+  adjustRestText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.ink3 },
   startSessionBtn: { backgroundColor: colors.apex, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   startSessionBtnDisabled: { backgroundColor: colors.borderDark, opacity: 0.6 },
   startSessionText: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: '#fff' },

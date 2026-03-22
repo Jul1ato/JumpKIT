@@ -1,3 +1,4 @@
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
@@ -151,12 +152,14 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <AuthProvider>
-      <SubscriptionProvider>
-        <UnitsProvider>
-          <RootNavigator />
-        </UnitsProvider>
-      </SubscriptionProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <SubscriptionProvider>
+          <UnitsProvider>
+            <RootNavigator />
+          </UnitsProvider>
+        </SubscriptionProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

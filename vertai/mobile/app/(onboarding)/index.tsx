@@ -52,7 +52,8 @@ import Svg, {
 } from "react-native-svg";
 import type { AthleteProfile } from "../../services/types";
 
-const TOTAL_STEPS = 10;
+const TOTAL_STEPS = 11;
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /* ─── Welcome slide data ─── */
 const WELCOME_SLIDES = [
@@ -72,6 +73,12 @@ const WELCOME_SLIDES = [
     titleParts: ["Your Program.\n", "Built by AI."] as const,
     titleAccent: colors.apex,
     subtitle: "Personalized to your body, sport, and goals.",
+    cta: "See Why VertAI Wins",
+  },
+  {
+    titleParts: ["Not All Plans\n", "Are Equal."] as const,
+    titleAccent: colors.apex,
+    subtitle: "",
     cta: "Build My Program",
   },
 ];
@@ -1014,7 +1021,8 @@ export default function OnboardingScreen() {
   const [experience, setExperience] = useState<
     "beginner" | "intermediate" | "advanced" | ""
   >("");
-  const [trainingDays, setTrainingDays] = useState(5);
+  const [trainingDaysSelected, setTrainingDaysSelected] = useState<number[]>([1, 2, 3, 4, 5]);
+  const trainingDays = trainingDaysSelected.length;
   const [equipment, setEquipment] = useState<string[]>([]);
   const [injuries, setInjuries] = useState<string[]>([]);
   const [injuryNotes, setInjuryNotes] = useState("");
@@ -1122,14 +1130,16 @@ export default function OnboardingScreen() {
       case 5:
         return experience !== "";
       case 6:
-        return sport !== "";
+        return trainingDaysSelected.length >= 3 && trainingDaysSelected.length <= 6;
       case 7:
-        return vertUnknown || currentVert > 0;
+        return sport !== "";
       case 8:
-        return goalSkipped || goalVert > 0;
+        return vertUnknown || currentVert > 0;
       case 9:
-        return equipment.length > 0;
+        return goalSkipped || goalVert > 0;
       case 10:
+        return equipment.length > 0;
+      case 11:
         return true; // injuries are optional
       default:
         return false;
@@ -1152,6 +1162,7 @@ export default function OnboardingScreen() {
       vertical_goal_inches: goalSkipped ? null : goalVert,
       experience_level: experience as "beginner" | "intermediate" | "advanced",
       training_days_per_week: trainingDays,
+      training_days: trainingDaysSelected,
       equipment,
       injury_notes: injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes.trim() : ""),
       sport,
@@ -1300,7 +1311,7 @@ export default function OnboardingScreen() {
       handleSubmit();
     } else {
       // When advancing to the goal step, ensure goalVert >= currentVert
-      if (step === 7 && !vertUnknown && goalVert < currentVert) {
+      if (step === 8 && !vertUnknown && goalVert < currentVert) {
         setGoalVert(currentVert + 4);
       }
       setStep((prev) => prev + 1);
@@ -1617,6 +1628,33 @@ export default function OnboardingScreen() {
 
       case 6:
         return (
+          <View style={s.dayPickerRow}>
+            {DAY_LABELS.map((label, i) => {
+              const dayNum = i + 1;
+              const selected = trainingDaysSelected.includes(dayNum);
+              return (
+                <TouchableOpacity
+                  key={dayNum}
+                  onPress={() => {
+                    setTrainingDaysSelected((prev) =>
+                      selected
+                        ? prev.filter((d) => d !== dayNum)
+                        : [...prev, dayNum].sort()
+                    );
+                  }}
+                  style={[s.dayToggle, selected && s.dayToggleActive]}
+                >
+                  <Text style={[s.dayToggleText, selected && s.dayToggleTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+
+      case 7:
+        return (
           <View style={s.twoColGrid}>
             {SPORT_OPTIONS.map((sp) => {
               const IconComp = SPORT_ICONS[sp];
@@ -1637,7 +1675,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 7:
+      case 8:
         return (
           <>
             <View style={s.unitToggle}>
@@ -1673,7 +1711,7 @@ export default function OnboardingScreen() {
           </>
         );
 
-      case 8:
+      case 9:
         return (
           <>
             <View style={s.unitToggle}>
@@ -1709,7 +1747,7 @@ export default function OnboardingScreen() {
           </>
         );
 
-      case 9:
+      case 10:
         return (
           <View style={s.twoColGrid}>
             {EQUIPMENT_OPTIONS.map((eq) => {
@@ -1731,7 +1769,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 10:
+      case 11:
         return (
           <>
             <Text style={s.sectionLabel}>COMMON ISSUES</Text>
@@ -1787,22 +1825,26 @@ export default function OnboardingScreen() {
       subtitle: "The AI sets intensity and exercise complexity based on where you are.",
     },
     6: {
+      title: "Which days do you train?",
+      subtitle: "Tap the days you're available. The AI builds rest days around your schedule.",
+    },
+    7: {
       title: "What's your sport?",
       subtitle: "Your jump training program is built to complement your sport's demands.",
     },
-    7: {
+    8: {
       title: "Current jump height?",
       subtitle: "Not sure? Skip for now — the AI will measure it from your first recording.",
     },
-    8: {
+    9: {
       title: "Set your goal",
       subtitle: "The AI designs your program to close this gap as fast as safely possible.",
     },
-    9: {
+    10: {
       title: "What do you have?",
       subtitle: "The AI only programs exercises your equipment supports.",
     },
-    10: {
+    11: {
       title: "Anything the AI should know?",
       subtitle: "The AI will avoid risky exercises and progress you safely.",
     },
@@ -1819,19 +1861,19 @@ export default function OnboardingScreen() {
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
         onBack={step > 1 ? handleBack : undefined}
-        onSkip={step === 7 ? handleSkip : undefined}
+        onSkip={step === 8 ? handleSkip : undefined}
         nextLabel={step === TOTAL_STEPS ? "Build My Program" : "Continue"}
         nextDisabled={!canProceed()}
-        fillContent={step === 3 || step === 4 || step === 7 || step === 8}
+        fillContent={step === 3 || step === 4 || step === 8 || step === 9}
         secondaryAction={
-          step === 7 ? (
+          step === 8 ? (
             <TouchableOpacity
               onPress={() => { setVertUnknown(true); handleNext(); }}
               style={s.notSureLink}
             >
               <Text style={s.notSureLinkText}>I'm not sure</Text>
             </TouchableOpacity>
-          ) : step === 8 ? (
+          ) : step === 9 ? (
             <TouchableOpacity
               onPress={() => { setGoalSkipped(true); handleNext(); }}
               style={s.notSureLink}
@@ -2194,6 +2236,35 @@ const s = StyleSheet.create({
   },
 
   // ─── Form steps ───
+  dayPickerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 8,
+  },
+  dayToggle: {
+    flex: 1,
+    aspectRatio: 1,
+    maxWidth: 52,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.borderDark,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayToggleActive: {
+    borderColor: colors.apex,
+    backgroundColor: colors.apex + "18",
+  },
+  dayToggleText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.ink3,
+  },
+  dayToggleTextActive: {
+    color: colors.apex,
+  },
   selectGrid: {
     gap: 10,
     marginBottom: 12,

@@ -573,6 +573,38 @@ export async function syncGuestData(
   return res.json();
 }
 
+/** Update which specific days the user trains. Reshuffles program rest days. */
+export async function updateTrainingDays(
+  days: number[],
+): Promise<{ status: string; training_days: number[] }> {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/training-days`, {
+    method: "PATCH",
+    headers: await authHeaders(),
+    body: JSON.stringify({ training_days: days }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Update training days failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Save customized program rest days. */
+export async function customizeProgram(
+  exercisesJson: Program['exercises_json'],
+): Promise<{ status: string }> {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/program/customize`, {
+    method: "PATCH",
+    headers: await authHeaders(),
+    body: JSON.stringify({ exercises_json: exercisesJson }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Customize program failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
 /** Submit an in-app support request. */
 export async function submitSupportRequest(
   subject: string,

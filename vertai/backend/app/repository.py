@@ -26,6 +26,7 @@ def create_user(user_id: str, data: dict) -> dict:
         "vertical_goal_inches": data.get("vertical_goal_inches"),
         "current_vertical_inches": data.get("current_vertical_inches"),
         "training_days_per_week": data.get("training_days_per_week", 4),
+        "training_days": data.get("training_days", [1, 2, 3, 4, 5]),
         "sport": data.get("sport"),
         "equipment": data.get("equipment", []),
     }

@@ -3,13 +3,13 @@ import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Alert
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle, Polygon, Polyline, Path, Rect, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { colors, fonts } from '@/constants/theme';
+import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
+import { colors, fonts, radii } from '@/constants/theme';
 import { uploadVideo, uploadVideoGuest, pollSession, fetchCoachingTip, type CoachingOutput, type JumpSession } from '@/services/api';
 import { isGuestMode, getProfile, saveGuestSession, getGuestSessions, type GuestJumpSession } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
-import ProTeaser from '@/components/ProTeaser';
 import KeyFrameViewer from '@/components/KeyFrameViewer';
 
 // Lazy-load expo-image-picker to avoid crash if native module isn't available
@@ -23,17 +23,31 @@ try {
 // ---------- Sub-components ----------
 
 function GradeRing({ grade, score }: { grade: string; score: number }) {
-  const circumference = 2 * Math.PI * 30;
+  const radius = 30;
+  const circumference = 2 * Math.PI * radius;
   const pct = Math.min(score, 100) / 100;
   const offset = circumference * (1 - pct);
+  const gradeColor = score >= 80 ? colors.gain : score >= 60 ? colors.signal : colors.apex;
+
   return (
     <View style={styles.gradeRing}>
-      <Svg width={72} height={72} viewBox="0 0 72 72" style={{ transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={36} cy={36} r={30} fill="none" stroke={colors.surface2} strokeWidth={5} />
-        <Circle cx={36} cy={36} r={30} fill="none" stroke={colors.signal} strokeWidth={5} strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={offset} />
+      <Svg width={72} height={72} viewBox="0 0 72 72">
+        <Circle cx={36} cy={36} r={radius} fill="none" stroke={colors.surface2} strokeWidth={5} />
+        <Circle
+          cx={36}
+          cy={36}
+          r={radius}
+          fill="none"
+          stroke={gradeColor}
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          transform="rotate(-90 36 36)"
+        />
       </Svg>
       <View style={styles.gradeCenter}>
-        <Text style={styles.gradeVal}>{grade}</Text>
+        <Text style={[styles.gradeVal, { color: gradeColor }]}>{grade}</Text>
         <Text style={styles.gradeLabel}>Form</Text>
       </View>
     </View>
@@ -42,18 +56,44 @@ function GradeRing({ grade, score }: { grade: string; score: number }) {
 
 function StatStrip({ session, formatInches }: { session: JumpSession | null; formatInches: (v: number) => string }) {
   const m = session?.measurements;
+
   const stats = [
-    { val: m?.knee_angle != null ? `${Math.round(m.knee_angle)}°` : '--', label: 'Knee', color: colors.apex },
-    { val: m?.trunk_lean != null ? `${Math.round(m.trunk_lean)}°` : '--', label: 'Trunk', color: colors.signal },
-    { val: m?.force_multiplier != null ? `${m.force_multiplier.toFixed(1)}x` : '--', label: 'Force', color: colors.gain },
-    { val: m?.vertical_inches != null ? formatInches(Math.round(m.vertical_inches)) : '--', label: 'Vert', color: colors.ink },
+    {
+      val: m?.knee_angle != null ? `${Math.round(m.knee_angle)}°` : '--',
+      label: 'Knee',
+      color: colors.apex,
+      bgColor: colors.apexLight,
+      borderColor: 'rgba(255,75,0,0.18)',
+    },
+    {
+      val: m?.trunk_lean != null ? `${Math.round(m.trunk_lean)}°` : '--',
+      label: 'Trunk',
+      color: colors.signal,
+      bgColor: colors.signalLight,
+      borderColor: 'rgba(26,79,255,0.18)',
+    },
+    {
+      val: m?.force_multiplier != null ? `${m.force_multiplier.toFixed(1)}x` : '--',
+      label: 'Force',
+      color: colors.gain,
+      bgColor: colors.gainLight,
+      borderColor: 'rgba(0,168,107,0.18)',
+    },
+    {
+      val: m?.vertical_inches != null ? formatInches(Math.round(m.vertical_inches)) : '--',
+      label: 'Vert',
+      color: colors.ink,
+      bgColor: colors.surface,
+      borderColor: colors.border,
+    },
   ];
+
   return (
     <View style={styles.statStrip}>
       {stats.map((s, i) => (
-        <View key={i} style={styles.statChip}>
+        <View key={i} style={[styles.statChip, { backgroundColor: s.bgColor, borderColor: s.borderColor }]}>
           <Text style={[styles.statChipVal, { color: s.color }]}>{s.val}</Text>
-          <Text style={styles.statChipLabel}>{s.label}</Text>
+          <Text style={[styles.statChipLabel, { color: s.color === colors.ink ? colors.ink3 : s.color }]}>{s.label}</Text>
         </View>
       ))}
     </View>
@@ -70,25 +110,38 @@ type InsightCardProps = {
 };
 
 function InsightCard({ label, labelColor, borderColor, text, metrics, tagText }: InsightCardProps) {
+  const bgTint =
+    borderColor === colors.gain
+      ? colors.gainLight
+      : borderColor === colors.apex
+      ? colors.apexLight
+      : colors.signalLight;
+
   return (
     <View style={[styles.insightCard, { borderLeftColor: borderColor }]}>
-      <Text style={[styles.insightLabel, { color: labelColor }]}>{label}</Text>
-      <Text style={styles.insightText}>{text}</Text>
-      {metrics && (
-        <View style={styles.insightMetrics}>
-          {metrics.map((m, i) => (
-            <View key={i} style={styles.metricItem}>
-              <Text style={[styles.metricVal, { color: m.color }]}>{m.val}</Text>
-              <Text style={styles.metricLabel}>{m.label}</Text>
+      <View style={styles.insightBody}>
+        <View style={[styles.insightLabelBadge, { backgroundColor: bgTint }]}>
+          <Text style={[styles.insightLabelText, { color: labelColor }]}>{label}</Text>
+        </View>
+        <Text style={styles.insightText}>{text}</Text>
+        {metrics && (
+          <View style={styles.insightMetrics}>
+            {metrics.map((m, i) => (
+              <View key={i} style={styles.metricItem}>
+                <Text style={[styles.metricVal, { color: m.color }]}>{m.val}</Text>
+                <Text style={styles.metricLabel}>{m.label}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        {tagText && (
+          <View style={styles.insightTagRow}>
+            <View style={styles.tagGain}>
+              <Text style={styles.tagGainText}>{tagText}</Text>
             </View>
-          ))}
-        </View>
-      )}
-      {tagText && (
-        <View style={styles.insightTagRow}>
-          <View style={styles.tagGain}><Text style={styles.tagGainText}>{tagText}</Text></View>
-        </View>
-      )}
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -96,7 +149,9 @@ function InsightCard({ label, labelColor, borderColor, text, metrics, tagText }:
 function FeedbackItem({ num, title, desc }: { num: string; title: string; desc: string }) {
   return (
     <View style={styles.feedbackItem}>
-      <Text style={styles.feedbackNum}>{num}</Text>
+      <View style={styles.feedbackNumBadge}>
+        <Text style={styles.feedbackNum}>{num}</Text>
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.feedbackTitle}>{title}</Text>
         <Text style={styles.feedbackDesc}>{desc}</Text>
@@ -118,6 +173,23 @@ function LockIcon({ color = '#fff', size = 14 }: { color?: string; size?: number
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z" />
       <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </Svg>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} fill="rgba(255,255,255,0.15)" />
+      <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" />
+    </Svg>
+  );
+}
+
+function ChevronRightIcon({ color = colors.ink2 }: { color?: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M9 18l6-6-6-6" />
     </Svg>
   );
 }
@@ -149,10 +221,7 @@ const SEEN_INSTRUCTIONS_KEY = '@vertai_seen_record_instructions';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-// SVG Illustration components — one per instruction slide
-
 function IconSideAngle() {
-  // A simplified side-view silhouette with a phone on a stand and angle lines
   return (
     <Svg width={140} height={140} viewBox="0 0 140 140" fill="none">
       <Defs>
@@ -161,34 +230,19 @@ function IconSideAngle() {
           <Stop offset="1" stopColor="#1A4FFF" stopOpacity="0" />
         </LinearGradient>
       </Defs>
-      {/* Background circle */}
       <Circle cx={70} cy={70} r={60} fill="url(#bgGrad)" />
       <Circle cx={70} cy={70} r={60} stroke="#1A4FFF" strokeWidth={1.5} strokeOpacity={0.2} />
-
-      {/* Person silhouette (side view) */}
-      {/* Head */}
       <Circle cx={70} cy={34} r={9} fill="#1A4FFF" opacity={0.9} />
-      {/* Body */}
       <Path d="M70 43 L70 75" stroke="#1A4FFF" strokeWidth={5} strokeLinecap="round" opacity={0.9} />
-      {/* Arms */}
       <Path d="M70 53 L58 62 M70 53 L82 62" stroke="#1A4FFF" strokeWidth={3.5} strokeLinecap="round" opacity={0.9} />
-      {/* Legs */}
       <Path d="M70 75 L60 100 M70 75 L80 100" stroke="#1A4FFF" strokeWidth={4} strokeLinecap="round" opacity={0.9} />
-
-      {/* Phone on tripod at right */}
-      {/* Tripod legs */}
       <Line x1="112" y1="74" x2="104" y2="100" stroke="#9A9690" strokeWidth={2} strokeLinecap="round" />
       <Line x1="112" y1="74" x2="120" y2="100" stroke="#9A9690" strokeWidth={2} strokeLinecap="round" />
       <Line x1="112" y1="74" x2="112" y2="100" stroke="#9A9690" strokeWidth={2} strokeLinecap="round" />
-      {/* Phone body */}
       <Rect x="105" y="54" width="14" height="22" rx="3" fill="#0E0E0C" />
-      <Rect x="107" y="56" width="10" height="16" rx={1.5} fill="#1A4FFF" opacity={0.5} />
-      {/* Lens dot */}
+      <Rect x="107" y="56" width="10" height="16" rx="1.5" fill="#1A4FFF" opacity={0.5} />
       <Circle cx={112} cy={59} r={1.5} fill="#fff" opacity={0.8} />
-
-      {/* Angle arc dashed line from phone to person */}
       <Path d="M105 65 Q88 55 82 60" stroke="#FF4B00" strokeWidth={1.5} strokeDasharray="3 3" strokeLinecap="round" />
-      {/* Angle label */}
       <Circle cx={88} cy={50} r={10} fill="#FF4B00" opacity={0.12} />
       <Path d="M83 50 Q88 44 93 50" stroke="#FF4B00" strokeWidth={1.5} fill="none" strokeLinecap="round" />
     </Svg>
@@ -196,7 +250,6 @@ function IconSideAngle() {
 }
 
 function IconFullBody() {
-  // Full body framing indicator — person with dashed bounding box
   return (
     <Svg width={140} height={140} viewBox="0 0 140 140" fill="none">
       <Defs>
@@ -207,34 +260,20 @@ function IconFullBody() {
       </Defs>
       <Circle cx={70} cy={70} r={60} fill="url(#bgGrad2)" />
       <Circle cx={70} cy={70} r={60} stroke="#00A86B" strokeWidth={1.5} strokeOpacity={0.2} />
-
-      {/* Dashed framing rectangle */}
       <Rect x="38" y="18" width="64" height="108" rx={4} stroke="#00A86B" strokeWidth={2} strokeDasharray="5 4" fill="none" opacity={0.7} />
-
-      {/* Corner brackets — top left */}
       <Path d="M38 30 L38 18 L50 18" stroke="#00A86B" strokeWidth={2.5} strokeLinecap="round" fill="none" />
-      {/* top right */}
       <Path d="M90 18 L102 18 L102 30" stroke="#00A86B" strokeWidth={2.5} strokeLinecap="round" fill="none" />
-      {/* bottom left */}
       <Path d="M38 112 L38 126 L50 126" stroke="#00A86B" strokeWidth={2.5} strokeLinecap="round" fill="none" />
-      {/* bottom right */}
       <Path d="M90 126 L102 126 L102 112" stroke="#00A86B" strokeWidth={2.5} strokeLinecap="round" fill="none" />
-
-      {/* Person silhouette (front view) */}
-      {/* Head */}
       <Circle cx={70} cy={38} r={9} fill="#00A86B" opacity={0.85} />
-      {/* Body */}
       <Path d="M70 47 L70 80" stroke="#00A86B" strokeWidth={5} strokeLinecap="round" opacity={0.85} />
-      {/* Arms */}
       <Path d="M70 55 L55 68 M70 55 L85 68" stroke="#00A86B" strokeWidth={3.5} strokeLinecap="round" opacity={0.85} />
-      {/* Legs */}
       <Path d="M70 80 L60 108 M70 80 L80 108" stroke="#00A86B" strokeWidth={4} strokeLinecap="round" opacity={0.85} />
     </Svg>
   );
 }
 
 function IconSteadyCam() {
-  // A video camera with stability lines (suggesting stillness)
   return (
     <Svg width={140} height={140} viewBox="0 0 140 140" fill="none">
       <Defs>
@@ -245,27 +284,17 @@ function IconSteadyCam() {
       </Defs>
       <Circle cx={70} cy={70} r={60} fill="url(#bgGrad3)" />
       <Circle cx={70} cy={70} r={60} stroke="#FF4B00" strokeWidth={1.5} strokeOpacity={0.2} />
-
-      {/* Camera body */}
       <Rect x="30" y="52" width="64" height="42" rx="8" fill="#0E0E0C" />
-      {/* Lens circle */}
       <Circle cx={62} cy={73} r={14} fill="#1a1a1a" />
       <Circle cx={62} cy={73} r={10} fill="#2a2a2a" />
       <Circle cx={62} cy={73} r={6} fill="#FF4B00" opacity={0.8} />
       <Circle cx={59} cy={70} r={2} fill="#fff" opacity={0.5} />
-      {/* Record button */}
       <Circle cx={84} cy={63} r={5} fill="#FF4B00" opacity={0.9} />
-      {/* Viewfinder bump top */}
       <Rect x="44" y="44" width="20" height="10" rx={3} fill="#0E0E0C" />
-      {/* Video triangle / play */}
       <Path d="M95 60 L110 70 L95 80 Z" fill="#FF4B00" opacity={0.9} />
-
-      {/* Stability lines — small horizontal tick marks indicating steady hold */}
       <Line x1="20" y1="62" x2="28" y2="62" stroke="#FF4B00" strokeWidth={2} strokeLinecap="round" opacity={0.6} />
       <Line x1="20" y1="70" x2="28" y2="70" stroke="#FF4B00" strokeWidth={2} strokeLinecap="round" opacity={0.9} />
       <Line x1="20" y1="78" x2="28" y2="78" stroke="#FF4B00" strokeWidth={2} strokeLinecap="round" opacity={0.6} />
-
-      {/* Timer badge */}
       <Rect x="40" y="88" width="44" height="18" rx={9} fill="#FF4B00" opacity={0.15} />
       <Path d="M57 95 L57 99 L61 97 Z" fill="#FF4B00" opacity={0.8} />
       <Line x1="63" y1="97" x2="76" y2="97" stroke="#FF4B00" strokeWidth={1.5} strokeLinecap="round" opacity={0.7} />
@@ -334,7 +363,6 @@ function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone
     <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent>
       <StatusBar barStyle="light-content" backgroundColor="#0A0F1E" />
       <View style={[instrStyles.screen, { paddingTop: insets.top }]}>
-        {/* Top bar */}
         <View style={instrStyles.topBar}>
           <View style={instrStyles.stepBadge}>
             <Text style={instrStyles.stepBadgeText}>HOW TO RECORD</Text>
@@ -344,7 +372,6 @@ function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone
           </Pressable>
         </View>
 
-        {/* Slide area */}
         <FlatList
           ref={flatListRef}
           data={RECORD_INSTRUCTIONS}
@@ -358,11 +385,9 @@ function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone
             const Illustration = item.IllustrationComponent;
             return (
               <View style={instrStyles.slide}>
-                {/* Illustration zone */}
                 <View style={instrStyles.illustrationZone}>
                   <Illustration />
                 </View>
-                {/* Step number + heading */}
                 <Text style={[instrStyles.stepNum, { color: item.accentColor }]}>{item.step}</Text>
                 <Text style={instrStyles.slideTitle}>{item.title}</Text>
                 <Text style={instrStyles.slideDesc}>{item.desc}</Text>
@@ -371,9 +396,7 @@ function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone
           }}
         />
 
-        {/* Bottom panel */}
         <View style={[instrStyles.bottomPanel, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-          {/* Dot indicators */}
           <View style={instrStyles.dots}>
             {RECORD_INSTRUCTIONS.map((slide, i) => (
               <Pressable
@@ -391,7 +414,6 @@ function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone
             ))}
           </View>
 
-          {/* CTA */}
           <Pressable
             style={[instrStyles.ctaBtn, { backgroundColor: currentAccent }]}
             onPress={handleNext}
@@ -404,7 +426,6 @@ function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone
             )}
           </Pressable>
 
-          {/* Progress fraction */}
           <Text style={instrStyles.progressText}>{currentSlide + 1} of {RECORD_INSTRUCTIONS.length}</Text>
         </View>
       </View>
@@ -445,8 +466,6 @@ const instrStyles = StyleSheet.create({
     fontSize: 15,
     color: 'rgba(255,255,255,0.45)',
   },
-
-  // Slide
   slide: {
     width: SCREEN_WIDTH,
     alignItems: 'center',
@@ -488,8 +507,6 @@ const instrStyles = StyleSheet.create({
     lineHeight: 26,
     maxWidth: 300,
   },
-
-  // Bottom panel
   bottomPanel: {
     paddingHorizontal: 24,
     paddingTop: 24,
@@ -514,7 +531,7 @@ const instrStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: radii.lg,
     paddingVertical: 16,
   },
   ctaBtnText: {
@@ -537,7 +554,73 @@ const instrStyles = StyleSheet.create({
 function statusColor(status: string): string {
   if (status === 'optimal') return colors.gain;
   if (status === 'critical') return colors.apex;
-  return colors.signal; // needs_work
+  return colors.signal;
+}
+
+// ---------- Section Label (matches home/progress pattern exactly) ----------
+
+function SectionLabel({ label, action, onAction }: { label: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={styles.sectionLabelRow}>
+      <Text style={styles.sectionLabel}>{label}</Text>
+      {action && onAction && (
+        <Pressable onPress={onAction} hitSlop={8} style={styles.sectionAction}>
+          <Text style={styles.sectionActionText}>{action}</Text>
+          <ChevronRightIcon color={colors.ink3} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// ---------- Free User: Feature Preview Row ----------
+
+type FeatureRowProps = {
+  iconBg: string;
+  iconColor: string;
+  title: string;
+  desc: string;
+  value?: string;
+  valueColor?: string;
+};
+
+function FeaturePreviewRow({ iconBg, iconColor, title, desc, value, valueColor }: FeatureRowProps) {
+  return (
+    <View style={styles.featureRow}>
+      <View style={[styles.featureIcon, { backgroundColor: iconBg }]}>
+        <LockIcon color={iconColor} size={16} />
+      </View>
+      <View style={styles.featureContent}>
+        <Text style={styles.featureTitle}>{title}</Text>
+        <Text style={styles.featureDesc}>{desc}</Text>
+      </View>
+      {value && (
+        <Text style={[styles.featureValue, valueColor ? { color: valueColor } : {}]}>{value}</Text>
+      )}
+    </View>
+  );
+}
+
+// ---------- Free User: Blurred Stat Strip ----------
+
+function LockedStatStrip({ formatInches }: { formatInches: (v: number) => string }) {
+  const stats = [
+    { val: '92°', label: 'Knee', color: colors.apex, bgColor: colors.apexLight, borderColor: 'rgba(255,75,0,0.18)' },
+    { val: '15°', label: 'Trunk', color: colors.signal, bgColor: colors.signalLight, borderColor: 'rgba(26,79,255,0.18)' },
+    { val: '2.1x', label: 'Force', color: colors.gain, bgColor: colors.gainLight, borderColor: 'rgba(0,168,107,0.18)' },
+    { val: formatInches(28), label: 'Vert', color: colors.ink, bgColor: colors.surface, borderColor: colors.border },
+  ];
+
+  return (
+    <View style={[styles.statStrip, { opacity: 0.28 }]}>
+      {stats.map((s, i) => (
+        <View key={i} style={[styles.statChip, { backgroundColor: s.bgColor, borderColor: s.borderColor }]}>
+          <Text style={[styles.statChipVal, { color: s.color }]}>{s.val}</Text>
+          <Text style={[styles.statChipLabel, { color: s.color === colors.ink ? colors.ink3 : s.color }]}>{s.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 // ---------- Main Screen ----------
@@ -554,15 +637,13 @@ export default function CoachScreen() {
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
 
-  // Fetch coaching tip for Pro users
   useEffect(() => {
     if (!isPro) return;
     fetchCoachingTip()
       .then(data => setTip(data.tip))
-      .catch(() => {}); // silent fail — tip is supplementary
+      .catch(() => {});
   }, [isPro]);
 
-  // Load cached guest session on mount
   useEffect(() => {
     (async () => {
       const guest = await isGuestMode();
@@ -605,7 +686,6 @@ export default function CoachScreen() {
       const guest = await isGuestMode();
 
       if (guest) {
-        // Guest Pro path: synchronous upload, results returned directly
         setLoadingMsg('Analyzing jump mechanics...');
 
         let Purchases: any;
@@ -633,7 +713,6 @@ export default function CoachScreen() {
           Alert.alert('Partial Results', 'Measurements captured but AI coaching is unavailable right now.');
         }
       } else {
-        // Authenticated path: upload + poll
         const { session_id } = await uploadVideo(videoUri);
         setLoadingMsg('Analyzing jump mechanics...');
 
@@ -666,7 +745,6 @@ export default function CoachScreen() {
       setShowInstructions(true);
       return;
     }
-
     proceedToVideoPicker();
   };
 
@@ -686,134 +764,283 @@ export default function CoachScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        {/* Header — always visible */}
-        <View style={styles.headerTop}>
-          <View style={styles.titleArea}>
-            <Text style={styles.screenTitle}>AI Coach</Text>
-            <Text style={styles.subtitle}>
-              {isPro && session?.recorded_at
-                ? `Last analyzed: ${new Date(session.recorded_at).toLocaleDateString()}`
-                : 'Powered by VertAI'}
-            </Text>
-          </View>
-          {isPro && <GradeRing grade={grade} score={score} />}
+
+      {/* ── Header: clean screen title, no logo ── */}
+      <View style={styles.headerPad}>
+        <View style={styles.titleRow}>
+          <Text style={styles.screenTitle}>AI Coach</Text>
+          {isPro && session?.recorded_at && (
+            <GradeRing grade={grade} score={score} />
+          )}
+          {!isPro && (
+            <View style={styles.proBadge}>
+              <ExpoLinearGradient
+                colors={[colors.apex, colors.apexMid]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text style={styles.proBadgeText}>PRO</Text>
+            </View>
+          )}
         </View>
+      </View>
 
-        {/* ── Free users: frosted preview of coach experience ── */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── FREE USER EXPERIENCE ── */}
         {!isPro ? (
-          <ProTeaser
-            title="AI Jump Coach"
-            subtitle="Get personalized jump analysis, AI coaching recommendations, and real-time form feedback."
-          >
-            <View style={{ padding: 16 }}>
-              <StatStrip session={MOCK_SESSION} formatInches={formatInches} />
+          <>
+            {/* Hero value proposition card */}
+            <View style={styles.freeHeroCard}>
+              {/* Blurred stat strip as tantalizing background */}
+              <LockedStatStrip formatInches={formatInches} />
 
-              <View style={styles.actionRow}>
-                <View style={styles.analyzeBtn}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                    <Circle cx={12} cy={12} r={10} />
-                    <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
-                  </Svg>
-                  <Text style={styles.analyzeBtnText}>Analyze Jump</Text>
+              {/* Gradient overlay with CTA */}
+              <View style={StyleSheet.absoluteFill}>
+                <ExpoLinearGradient
+                  colors={['rgba(247,245,240,0.15)', 'rgba(247,245,240,0.88)', 'rgba(247,245,240,0.98)']}
+                  locations={[0, 0.3, 1]}
+                  style={StyleSheet.absoluteFillObject}
+                />
+                <View style={styles.freeHeroOverlay}>
+                  <View style={styles.freeHeroLockCircle}>
+                    <ExpoLinearGradient
+                      colors={['rgba(255,75,0,0.08)', 'rgba(255,75,0,0.18)']}
+                      style={StyleSheet.absoluteFillObject}
+                    />
+                    <LockIcon color={colors.apex} size={22} />
+                  </View>
+                  <Text style={styles.freeHeroTitle}>Unlock AI Jump Coach</Text>
+                  <Text style={styles.freeHeroSubtitle}>
+                    Upload a jump video and get biomechanical analysis, form scores, and coaching recs in seconds.
+                  </Text>
+                  <Pressable
+                    style={styles.freeHeroBtn}
+                    onPress={() => presentPaywall()}
+                  >
+                    <ExpoLinearGradient
+                      colors={[colors.apex, '#E04300']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <BoltIcon />
+                    <Text style={styles.freeHeroBtnText}>Start Free Trial</Text>
+                  </Pressable>
                 </View>
-                <View style={styles.historyBtn}>
-                  <Text style={styles.historyBtnText}>View History</Text>
+              </View>
+            </View>
+
+            {/* What you unlock — feature list */}
+            <SectionLabel label="What's Included" />
+
+            <View style={styles.featureCard}>
+              <FeaturePreviewRow
+                iconBg={colors.signalLight}
+                iconColor={colors.signal}
+                title="Video Jump Analysis"
+                desc="AI measures knee angle, trunk lean, force output from any jump video."
+                value="Instant"
+                valueColor={colors.signal}
+              />
+              <View style={styles.featureDivider} />
+              <FeaturePreviewRow
+                iconBg={colors.apexLight}
+                iconColor={colors.apex}
+                title="Form Grade & Score"
+                desc="Receive a letter grade with a 0–100 form score after every analysis."
+                value="A–F"
+                valueColor={colors.apex}
+              />
+              <View style={styles.featureDivider} />
+              <FeaturePreviewRow
+                iconBg={colors.gainLight}
+                iconColor={colors.gain}
+                title="Personalized Coaching"
+                desc="Prioritised recommendations to fix your weaknesses and add inches."
+                value={'+2\u20134"'}
+                valueColor={colors.gain}
+              />
+              <View style={styles.featureDivider} />
+              <FeaturePreviewRow
+                iconBg={colors.apexLight}
+                iconColor={colors.apex}
+                title="AI Chat Coach"
+                desc="Ask any question about your training, form, or progress. Available 24/7."
+              />
+            </View>
+
+            {/* Sample analysis preview — locked */}
+            <SectionLabel label="Sample Analysis" />
+
+            <View style={styles.lockedPreviewWrap}>
+              {/* Real-looking locked analysis cards behind overlay */}
+              <View pointerEvents="none">
+                {MOCK_ANALYSIS.map((item, i) => (
+                  <InsightCard
+                    key={i}
+                    label={item.category.toUpperCase()}
+                    labelColor={statusColor(item.status)}
+                    borderColor={statusColor(item.status)}
+                    text={item.narrative}
+                    metrics={
+                      item.status !== 'optimal'
+                        ? [
+                            { val: `${item.current_value}`, label: 'Current', color: colors.apex },
+                            { val: item.optimal_range, label: 'Optimal', color: colors.gain },
+                            { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
+                          ]
+                        : undefined
+                    }
+                    tagText={item.status === 'optimal' ? 'Optimal' : undefined}
+                  />
+                ))}
+                <View style={{ marginBottom: 6 }}>
+                  {MOCK_RECOMMENDATIONS.map((rec) => (
+                    <FeedbackItem
+                      key={rec.priority}
+                      num={String(rec.priority).padStart(2, '0')}
+                      title={rec.title}
+                      desc={rec.description}
+                    />
+                  ))}
                 </View>
               </View>
 
-              <Text style={styles.sectionLabel}>Latest Analysis</Text>
-              {MOCK_ANALYSIS.map((item, i) => (
-                <InsightCard
-                  key={i}
-                  label={item.category.toUpperCase()}
-                  labelColor={statusColor(item.status)}
-                  borderColor={statusColor(item.status)}
-                  text={item.narrative}
-                  metrics={
-                    item.status !== 'optimal'
-                      ? [
-                          { val: `${item.current_value}`, label: 'Current', color: colors.apex },
-                          { val: item.optimal_range, label: 'Optimal', color: colors.gain },
-                          { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
-                        ]
-                      : undefined
-                  }
-                  tagText={item.status === 'optimal' ? 'Optimal' : undefined}
+              {/* Gradient fade + lock overlay */}
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <ExpoLinearGradient
+                  colors={['rgba(247,245,240,0)', 'rgba(247,245,240,0.75)', 'rgba(247,245,240,0.97)']}
+                  locations={[0, 0.45, 1]}
+                  style={StyleSheet.absoluteFillObject}
                 />
-              ))}
-
-              <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
-              {MOCK_RECOMMENDATIONS.map((rec) => (
-                <FeedbackItem
-                  key={rec.priority}
-                  num={String(rec.priority).padStart(2, '0')}
-                  title={rec.title}
-                  desc={rec.description}
-                />
-              ))}
+              </View>
+              <View style={styles.lockedPreviewCta}>
+                <View style={styles.lockedCtaLockWrap}>
+                  <LockIcon color={colors.ink3} size={14} />
+                </View>
+                <Text style={styles.lockedCtaText}>Unlock to see your real analysis</Text>
+                <Pressable style={styles.lockedCtaBtn} onPress={() => presentPaywall()}>
+                  <Text style={styles.lockedCtaBtnText}>Upgrade to Pro</Text>
+                  <ChevronRightIcon color="#fff" />
+                </Pressable>
+              </View>
             </View>
-          </ProTeaser>
+
+            {/* Social proof strip */}
+            <View style={styles.socialProofCard}>
+              <View style={styles.socialProofStat}>
+                <Text style={styles.socialProofVal}>+3.2"</Text>
+                <Text style={styles.socialProofLabel}>Avg gain in 8 weeks</Text>
+              </View>
+              <View style={styles.socialProofDivider} />
+              <View style={styles.socialProofStat}>
+                <Text style={styles.socialProofVal}>94%</Text>
+                <Text style={styles.socialProofLabel}>Form improvement rate</Text>
+              </View>
+              <View style={styles.socialProofDivider} />
+              <View style={styles.socialProofStat}>
+                <Text style={styles.socialProofVal}>12s</Text>
+                <Text style={styles.socialProofLabel}>Avg analysis time</Text>
+              </View>
+            </View>
+
+            <View style={{ height: 32 }} />
+          </>
         ) : (
           <>
-            {/* ── Pro users: full coach experience ── */}
+            {/* ── PRO USER EXPERIENCE ── */}
+
+            {/* Last analyzed meta */}
+            {session?.recorded_at && (
+              <Text style={styles.eyebrow}>
+                Last analyzed {new Date(session.recorded_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+              </Text>
+            )}
+
+            {/* Stat Strip */}
             <StatStrip session={session} formatInches={formatInches} />
 
-            {/* Action Buttons */}
-            <View style={styles.actionRow}>
-              <Pressable style={styles.analyzeBtn} onPress={handleAnalyzeJump} disabled={loading}>
-                {loading ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                    <Circle cx={12} cy={12} r={10} />
-                    <Polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none" />
-                  </Svg>
-                )}
-                <Text style={styles.analyzeBtnText}>{loading ? loadingMsg : 'Analyze Jump'}</Text>
+            {/* Primary CTA */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                styles.primaryBtnSignal,
+                styles.primaryBtnFull,
+                pressed && { opacity: 0.88 },
+                loading && { opacity: 0.7 },
+              ]}
+              onPress={handleAnalyzeJump}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <PlayIcon />
+              )}
+              <Text style={styles.primaryBtnText}>
+                {loading ? loadingMsg : 'Analyze New Jump'}
+              </Text>
+            </Pressable>
+
+            {/* Secondary Actions */}
+            <View style={styles.secondaryRow}>
+              <Pressable style={styles.secondaryBtn} onPress={() => openChat()}>
+                <CoachIcon color={colors.apex} size={15} />
+                <Text style={styles.secondaryBtnText}>Ask Coach</Text>
               </Pressable>
-              <Pressable style={styles.historyBtn}>
-                <Text style={styles.historyBtnText}>View History</Text>
+              <View style={styles.secondaryDivider} />
+              <Pressable style={styles.secondaryBtn}>
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={colors.ink2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M12 20h9" /><Path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </Svg>
+                <Text style={styles.secondaryBtnText}>History</Text>
               </Pressable>
             </View>
 
-            {/* Ask AI Coach */}
-            <Pressable style={styles.askCoachBtn} onPress={() => openChat()}>
-              <CoachIcon color={colors.apex} size={18} />
-              <Text style={styles.askCoachBtnText}>Ask AI Coach</Text>
-            </Pressable>
-
-            {/* Coaching Tip — always shown for Pro */}
+            {/* Today's Coaching Tip */}
             {tip && (
               <>
-                <Text style={styles.sectionLabel}>Today's Coaching Tip</Text>
+                <SectionLabel label="Today's Tip" />
                 <View style={styles.tipCard}>
-                  <Text style={styles.tipText}>{tip}</Text>
+                  <View style={styles.tipIconWrap}>
+                    <BoltIcon />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.tipLabel}>AI COACH</Text>
+                    <Text style={styles.tipText}>{tip}</Text>
+                  </View>
                 </View>
               </>
             )}
 
-            {/* Loading state */}
+            {/* Loading State */}
             {loading && (
               <View style={styles.loadingCard}>
-                <ActivityIndicator size="large" color={colors.signal} />
+                <View style={styles.loadingIconWrap}>
+                  <ActivityIndicator size="large" color={colors.signal} />
+                </View>
                 <Text style={styles.loadingText}>{loadingMsg}</Text>
-                <Text style={styles.loadingSubtext}>This usually takes 10-20 seconds</Text>
+                <Text style={styles.loadingSubtext}>This usually takes 10–20 seconds</Text>
               </View>
             )}
 
-            {/* Annotated key frames */}
+            {/* Annotated Key Frames */}
             {!loading && session?.measurements?.annotated_frames && (
               <>
-                <Text style={styles.sectionLabel}>Key Frames</Text>
+                <SectionLabel label="Key Frames" />
                 <KeyFrameViewer frames={session.measurements.annotated_frames} />
               </>
             )}
 
-            {/* Analysis — driven by real coaching data */}
+            {/* Analysis */}
             {!loading && analysis.length > 0 && (
               <>
-                <Text style={styles.sectionLabel}>Latest Analysis</Text>
+                <SectionLabel label="Latest Analysis" />
                 {analysis.map((item, i) => (
                   <InsightCard
                     key={i}
@@ -839,7 +1066,7 @@ export default function CoachScreen() {
             {/* Recommendations */}
             {!loading && recommendations.length > 0 && (
               <>
-                <Text style={[styles.sectionLabel, { marginTop: 20 }]}>AI Recommendations</Text>
+                <SectionLabel label="Recommendations" />
                 {recommendations.map((rec) => (
                   <FeedbackItem
                     key={rec.priority}
@@ -851,26 +1078,26 @@ export default function CoachScreen() {
               </>
             )}
 
-            {/* Nudge text */}
+            {/* Nudge */}
             {!loading && coaching?.nudge_text && (
               <View style={styles.nudgeCard}>
                 <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
               </View>
             )}
 
-            {/* Empty state */}
+            {/* Empty State */}
             {!loading && !coaching && (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>No analysis yet</Text>
-                <Text style={styles.emptyDesc}>
-                  Tap "Analyze Jump" to select a jump video and get AI-powered coaching feedback.
-                </Text>
-              </View>
+              <>
+                <SectionLabel label="Jump Analysis" />
+                <View style={styles.emptyCard}>
+                  <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
+                    Tap "Analyze New Jump" to upload a video and get AI-powered coaching.
+                  </Text>
+                </View>
+              </>
             )}
 
-            <Pressable style={styles.recordBtn} onPress={handleAnalyzeJump} disabled={loading}>
-              <Text style={styles.recordBtnText}>{loading ? 'Processing...' : 'Record New Jump'}</Text>
-            </Pressable>
+            <View style={{ height: 32 }} />
           </>
         )}
       </ScrollView>
@@ -881,78 +1108,277 @@ export default function CoachScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+
+  // ── Header — clean title, matches progress.tsx pattern ──
+  headerPad: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  screenTitle: { fontFamily: fonts.display, fontSize: 28, color: colors.ink, letterSpacing: -1 },
+
+  // Pro badge (in header for free users)
+  proBadge: {
+    borderRadius: radii.full,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    overflow: 'hidden',
+  },
+  proBadgeText: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 4,
+    color: '#fff',
+    textTransform: 'uppercase',
+  },
+
   scroll: { flex: 1 },
-  content: { padding: 20, paddingBottom: 40 },
+  content: { paddingHorizontal: 20, paddingTop: 0, paddingBottom: 48 },
 
-  // Header
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 },
-  titleArea: {},
-  screenTitle: { fontFamily: fonts.display, fontSize: 28, color: colors.ink, letterSpacing: -1, marginBottom: 4 },
-  subtitle: { fontFamily: fonts.body, fontSize: 12, color: colors.ink3 },
+  // ── Eyebrow meta ──
+  eyebrow: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 12 },
 
-  // Grade Ring
-  gradeRing: { width: 72, height: 72 },
+  // ── Grade Ring ──
+  gradeRing: { width: 72, height: 72, position: 'relative' },
   gradeCenter: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  gradeVal: { fontFamily: fonts.displayBold, fontSize: 22, color: colors.signal, lineHeight: 24 },
+  gradeVal: { fontFamily: fonts.displayBold, fontSize: 20, lineHeight: 22 },
   gradeLabel: { fontFamily: fonts.data, fontSize: 7, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3, marginTop: 2 },
 
-  // Stat Strip
-  statStrip: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  statChip: { flex: 1, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center' },
-  statChipVal: { fontFamily: fonts.display, fontSize: 18, lineHeight: 20, marginBottom: 3 },
-  statChipLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
+  // ── Stat Strip — bordered chips matching app card language ──
+  statStrip: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  statChip: { flex: 1, borderRadius: radii.md, borderWidth: 1.5, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center' },
+  statChipVal: { fontFamily: fonts.data, fontSize: 20, lineHeight: 22, marginBottom: 4 },
+  statChipLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 1.5, textTransform: 'uppercase', opacity: 0.75 },
 
-  // Action Buttons
-  actionRow: { flexDirection: 'row', gap: 10, marginBottom: 18 },
-  analyzeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.signal, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16 },
-  analyzeBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: '#fff' },
-  historyBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.borderDark, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16 },
-  historyBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.ink },
+  // ── Primary CTA Button ──
+  primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radii.lg, paddingVertical: 14, paddingHorizontal: 16 },
+  primaryBtnFull: { marginBottom: 12 },
+  primaryBtnSignal: { backgroundColor: colors.signal },
+  primaryBtnText: { fontFamily: fonts.display700, fontSize: 15, color: '#fff', letterSpacing: 0.1 },
 
-  // Section Label
-  sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 12 },
+  // ── Secondary Actions Row (matches home logCard style) ──
+  secondaryRow: { flexDirection: 'row', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, marginBottom: 20, overflow: 'hidden' },
+  secondaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 13 },
+  secondaryBtnText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.ink2 },
+  secondaryDivider: { width: 1, backgroundColor: colors.border, marginVertical: 10 },
 
-  // Insight Card
-  insightCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 20, marginBottom: 12, borderLeftWidth: 3 },
-  insightLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', marginBottom: 8 },
-  insightText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 24 },
-  insightMetrics: { flexDirection: 'row', gap: 20, marginTop: 12 },
+  // ── Section Label Row (matches home sectionLabel) ──
+  sectionLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, marginTop: 6 },
+  sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3 },
+  sectionAction: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  sectionActionText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.ink3 },
+
+  // ── Insight Card (matches aiNudge left-border pattern from home) ──
+  insightCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderLeftWidth: 3, borderRadius: radii.lg, marginBottom: 10, overflow: 'hidden' },
+  insightBody: { padding: 16 },
+  insightLabelBadge: { alignSelf: 'flex-start', borderRadius: radii.full, paddingHorizontal: 10, paddingVertical: 3, marginBottom: 10 },
+  insightLabelText: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase' },
+  insightText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22 },
+  insightMetrics: { flexDirection: 'row', gap: 24, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
   metricItem: {},
-  metricVal: { fontFamily: fonts.data, fontSize: 24, lineHeight: 26 },
-  metricLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, textTransform: 'uppercase', color: colors.ink3, marginTop: 4 },
+  metricVal: { fontFamily: fonts.data, fontSize: 22, lineHeight: 24 },
+  metricLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 2.5, textTransform: 'uppercase', color: colors.ink3, marginTop: 3 },
   insightTagRow: { marginTop: 10 },
-  tagGain: { backgroundColor: colors.gainLight, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1, borderColor: 'rgba(0,168,107,0.2)', alignSelf: 'flex-start' },
-  tagGainText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 3, textTransform: 'uppercase', color: colors.gain },
+  tagGain: { backgroundColor: colors.gainLight, borderRadius: radii.full, paddingHorizontal: 10, paddingVertical: 3, borderWidth: 1, borderColor: 'rgba(0,168,107,0.2)', alignSelf: 'flex-start' },
+  tagGainText: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 2.5, textTransform: 'uppercase', color: colors.gain },
 
-  // Feedback
-  feedbackItem: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 16, paddingHorizontal: 18, marginBottom: 8, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
-  feedbackNum: { fontFamily: fonts.displayBold, fontSize: 20, color: colors.apex, lineHeight: 22, minWidth: 28 },
-  feedbackTitle: { fontFamily: fonts.display700, fontSize: 14, color: colors.ink, marginBottom: 4 },
+  // ── Feedback / Recommendation Items (matches logCard from home) ──
+  feedbackItem: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 16, marginBottom: 10, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
+  feedbackNumBadge: { width: 36, height: 36, borderRadius: radii.sm, backgroundColor: colors.apexLight, alignItems: 'center', justifyContent: 'center' },
+  feedbackNum: { fontFamily: fonts.displayBold, fontSize: 14, color: colors.apex, lineHeight: 16 },
+  feedbackTitle: { fontFamily: fonts.display700, fontSize: 14, color: colors.ink, marginBottom: 4, marginTop: 2 },
   feedbackDesc: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, lineHeight: 20 },
 
-  // Loading
-  loadingCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 32, alignItems: 'center', marginBottom: 20 },
-  loadingText: { fontFamily: fonts.displaySemiBold, fontSize: 16, color: colors.ink, marginTop: 16 },
-  loadingSubtext: { fontFamily: fonts.body, fontSize: 12, color: colors.ink3, marginTop: 4 },
+  // ── Loading Card (matches logCard shell) ──
+  loadingCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 32, alignItems: 'center', marginVertical: 8 },
+  loadingIconWrap: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.signalLight, borderWidth: 1.5, borderColor: 'rgba(26,79,255,0.15)', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  loadingText: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 4 },
+  loadingSubtext: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3 },
 
-  // Nudge
-  nudgeCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.signal, borderRadius: 16, padding: 16, marginTop: 16 },
-  nudgeText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22, fontStyle: 'italic' },
+  // ── Tip Card (matches aiNudge from home exactly) ──
+  tipCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderLeftWidth: 3, borderLeftColor: 'rgba(26,79,255,0.45)', borderRadius: radii.lg, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 20, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
+  tipIconWrap: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.signal, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  tipLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 3, color: 'rgba(26,79,255,0.7)', marginBottom: 4 },
+  tipText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink2, lineHeight: 21 },
 
-  // Coaching Tip
-  tipCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.signal, borderRadius: 16, padding: 16, marginBottom: 18 },
-  tipText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 22, fontStyle: 'italic' },
+  // ── Nudge Card ──
+  nudgeCard: { backgroundColor: colors.surface2, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 16, marginTop: 8 },
+  nudgeText: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.ink2, lineHeight: 22, fontStyle: 'italic', textAlign: 'center' },
 
-  // Empty state
-  emptyState: { alignItems: 'center', paddingVertical: 40 },
-  emptyTitle: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink, marginBottom: 8 },
-  emptyDesc: { fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', lineHeight: 22, paddingHorizontal: 20 },
+  // ── Empty Card ──
+  emptyCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 16, marginBottom: 10 },
 
-  // Ask AI Coach
-  askCoachBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.apexLight, borderWidth: 1.5, borderColor: colors.apex, borderRadius: 12, paddingVertical: 12, marginBottom: 18 },
-  askCoachBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.apex },
+  // ── FREE USER STYLES ──
 
-  // Record Button
-  recordBtn: { backgroundColor: colors.signal, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 24 },
-  recordBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: '#fff' },
+  // Hero paywall card
+  freeHeroCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+    marginBottom: 20,
+    minHeight: 260,
+    padding: 16,
+    paddingTop: 20,
+  },
+  freeHeroOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+  },
+  freeHeroLockCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,75,0,0.2)',
+  },
+  freeHeroTitle: {
+    fontFamily: fonts.display700,
+    fontSize: 22,
+    color: colors.ink,
+    textAlign: 'center',
+    letterSpacing: -0.5,
+    marginBottom: 8,
+  },
+  freeHeroSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink2,
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 20,
+  },
+  freeHeroBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderRadius: radii.md,
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+    overflow: 'hidden',
+  },
+  freeHeroBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 15,
+    color: '#fff',
+    letterSpacing: 0.1,
+  },
+
+  // Feature list card
+  featureCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    marginBottom: 20,
+    overflow: 'hidden',
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  featureIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  featureContent: { flex: 1 },
+  featureTitle: { fontFamily: fonts.display700, fontSize: 14, color: colors.ink, marginBottom: 2 },
+  featureDesc: { fontFamily: fonts.body, fontSize: 12, color: colors.ink3, lineHeight: 18 },
+  featureValue: {
+    fontFamily: fonts.data,
+    fontSize: 16,
+    letterSpacing: 0.5,
+    color: colors.ink3,
+    flexShrink: 0,
+  },
+  featureDivider: { height: 1, backgroundColor: colors.border, marginHorizontal: 16 },
+
+  // Locked preview
+  lockedPreviewWrap: {
+    marginBottom: 20,
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+  },
+  lockedPreviewCta: {
+    alignItems: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 24,
+    gap: 10,
+  },
+  lockedCtaLockWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.surface2,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lockedCtaText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.ink2,
+    textAlign: 'center',
+  },
+  lockedCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.ink,
+    borderRadius: radii.md,
+    paddingVertical: 11,
+    paddingHorizontal: 22,
+  },
+  lockedCtaBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: '#fff',
+  },
+
+  // Social proof strip
+  socialProofCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    flexDirection: 'row',
+    marginBottom: 20,
+    overflow: 'hidden',
+  },
+  socialProofStat: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 18,
+    paddingHorizontal: 8,
+  },
+  socialProofVal: {
+    fontFamily: fonts.displayBold,
+    fontSize: 24,
+    color: colors.apex,
+    letterSpacing: -0.5,
+    marginBottom: 4,
+  },
+  socialProofLabel: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    color: colors.ink3,
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  socialProofDivider: { width: 1, backgroundColor: colors.border, marginVertical: 16 },
 });

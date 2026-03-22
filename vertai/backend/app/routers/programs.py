@@ -156,6 +156,7 @@ def start_program_generation(
             "vertical_goal_inches": req.vertical_goal_inches,
             "current_vertical_inches": req.current_vertical_inches,
             "training_days_per_week": req.training_days_per_week,
+            "training_days": req.training_days or list(range(1, req.training_days_per_week + 1)),
             "sport": req.sport,
             "equipment": req.equipment,
         }

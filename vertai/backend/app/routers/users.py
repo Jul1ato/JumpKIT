@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, date, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
+from pydantic import BaseModel
 from app.models import DashboardData, ProgressData, TrainingStats, OnboardingRequest, OnboardingResponse, GuestSyncRequest
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
@@ -47,6 +48,7 @@ def onboard_user(
             "vertical_goal_inches": req.vertical_goal_inches,
             "current_vertical_inches": req.current_vertical_inches,
             "training_days_per_week": req.training_days_per_week,
+            "training_days": req.training_days or list(range(1, req.training_days_per_week + 1)),
             "sport": req.sport,
             "equipment": req.equipment,
         }
@@ -54,7 +56,10 @@ def onboard_user(
         if not existing:
             repo.create_user(user_id, user_data)
 
-        program_data = generate_program(req.model_dump())
+        profile = req.model_dump()
+        if not profile.get("training_days"):
+            profile["training_days"] = list(range(1, req.training_days_per_week + 1))
+        program_data = generate_program(profile)
 
         program_id = str(uuid.uuid4())
         program = {
@@ -112,6 +117,7 @@ def sync_guest_data(
             "vertical_goal_inches": req.vertical_goal_inches,
             "current_vertical_inches": req.current_vertical_inches,
             "training_days_per_week": req.training_days_per_week,
+            "training_days": req.training_days or list(range(1, req.training_days_per_week + 1)),
             "sport": req.sport,
             "equipment": req.equipment,
         }
@@ -486,13 +492,77 @@ def get_program(user_id: str = Depends(get_current_user)):
                 print(f"PROGRAM RENEWAL ERROR for user {user_id}: {traceback.format_exc()}")
                 # Fall through and return the old program so the user isn't blocked
 
-    # Fix programs missing rest days
-    training_days = user.get("training_days_per_week", 4)
+    # Fix programs missing rest days (skip if user manually customized)
     exercises = program.get("exercises_json", {})
-    if exercises.get("weeks"):
-        program["exercises_json"] = _ensure_rest_days(exercises, training_days)
+    if exercises.get("weeks") and not exercises.get("_customized"):
+        tdpw = user.get("training_days_per_week", 4)
+        td_list = user.get("training_days")
+        program["exercises_json"] = _ensure_rest_days(exercises, tdpw, td_list)
 
     return program
+
+
+class UpdateTrainingDaysRequest(BaseModel):
+    training_days: list[int]
+
+
+@router.patch("/me/training-days")
+def update_training_days(
+    req: UpdateTrainingDaysRequest,
+    user_id: str = Depends(get_current_user),
+):
+    """Update which specific days the user trains. Reshuffles the active program in-place."""
+    # Validate
+    days = sorted(set(req.training_days))
+    if not all(1 <= d <= 7 for d in days):
+        raise HTTPException(status_code=422, detail="Each day must be between 1 and 7")
+    if not (3 <= len(days) <= 6):
+        raise HTTPException(status_code=422, detail="Must select between 3 and 6 training days")
+
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Update user record
+    repo.update_user(user_id, {
+        "training_days": days,
+        "training_days_per_week": len(days),
+    })
+
+    # Reshuffle active program's rest days
+    program = repo.get_active_program(user_id)
+    if program:
+        exercises = program.get("exercises_json", {})
+        if exercises.get("weeks"):
+            updated = _ensure_rest_days(exercises, len(days), days)
+            repo.update_program(program["id"], {"exercises_json": updated})
+
+    return {"status": "updated", "training_days": days}
+
+
+class CustomizeProgramRequest(BaseModel):
+    exercises_json: dict
+
+
+@router.patch("/me/program/customize")
+def customize_program(
+    req: CustomizeProgramRequest,
+    user_id: str = Depends(get_current_user),
+):
+    """Save user-customized rest day assignments for the active program."""
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    program = repo.get_active_program(user_id)
+    if not program:
+        raise HTTPException(status_code=404, detail="No active program found")
+
+    exercises = req.exercises_json
+    exercises["_customized"] = True
+    repo.update_program(program["id"], {"exercises_json": exercises})
+
+    return {"status": "updated"}
 
 
 def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
@@ -508,6 +578,7 @@ def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
         "current_vertical_inches": user.get("current_vertical_inches"),
         "vertical_goal_inches": user.get("vertical_goal_inches"),
         "training_days_per_week": user.get("training_days_per_week", 4),
+        "training_days": user.get("training_days"),
         "equipment": user.get("equipment", []),
         "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
@@ -551,6 +622,7 @@ def _upgrade_program_to_ai(user_id: str, user: dict, old_program: dict) -> dict:
         "current_vertical_inches": user.get("current_vertical_inches"),
         "vertical_goal_inches": user.get("vertical_goal_inches"),
         "training_days_per_week": user.get("training_days_per_week", 4),
+        "training_days": user.get("training_days"),
         "equipment": user.get("equipment", []),
         "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),

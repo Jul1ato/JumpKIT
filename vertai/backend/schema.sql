@@ -20,6 +20,7 @@ CREATE TABLE users (
     vertical_goal_inches REAL,
     current_vertical_inches REAL,
     training_days_per_week INTEGER DEFAULT 4,
+    training_days INTEGER[] DEFAULT '{1,2,3,4,5}',
     sport TEXT,
     equipment JSONB DEFAULT '[]',
     created_at TIMESTAMPTZ DEFAULT now()
