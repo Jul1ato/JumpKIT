@@ -204,6 +204,11 @@ class UploadResponse(BaseModel):
     status: str
 
 
+class GuestUploadResponse(BaseModel):
+    measurements: dict
+    coaching: dict
+
+
 # --- Chat ---
 class ChatMessage(BaseModel):
     role: str  # user | assistant

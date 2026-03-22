@@ -17,7 +17,16 @@ import SelectionCard from "../../components/onboarding/SelectionCard";
 import ChipSelect from "../../components/onboarding/ChipSelect";
 import RulerSlider from "../../components/onboarding/RulerSlider";
 import ScrollPicker from "../../components/onboarding/ScrollPicker";
-import { onboardUser, fetchProgram, generateGuestProgram } from "../../services/api";
+import {
+  onboardUser,
+  fetchProgram,
+  generateGuestProgram,
+  startProgramGeneration,
+  startGuestProgramGeneration,
+  pollProgramJob,
+  type ProgramJob,
+  type Program,
+} from "../../services/api";
 import {
   setOnboardingComplete,
   saveProfile,
@@ -25,6 +34,9 @@ import {
   saveProgramId,
   saveProgramData,
   setGuestMode,
+  savePendingJobId,
+  getPendingJobId,
+  clearPendingJobId,
 } from "../../services/storage";
 import { useAuth } from "../../contexts/AuthContext";
 import { useSubscription } from "../../contexts/SubscriptionContext";
@@ -53,7 +65,7 @@ const WELCOME_SLIDES = [
   {
     titleParts: ["One Video.\n", "Full Analysis."] as const,
     titleAccent: colors.signal,
-    subtitle: "Joint angles, force output, and a form grade — instantly.",
+    subtitle: "Record your vertical jump and get joint angles, force output, and a form grade instantly.",
     cta: "See How It Works",
   },
   {
@@ -95,10 +107,9 @@ const INJURY_CHIPS = [
 
 const GENERATING_STEPS = [
   "Analyzing your profile",
-  "Setting periodization",
-  "Programming exercises",
-  "Calibrating load & volume",
-  "Optimizing rest intervals",
+  "Building Accumulation Phase",
+  "Building Intensification Phase",
+  "Building Realization Phase",
   "Finalizing your program",
 ];
 
@@ -1041,13 +1052,47 @@ export default function OnboardingScreen() {
     }
   }, [session]);
 
+  // Recover pending job on mount (handles app crash / reopen)
   useEffect(() => {
-    if (!loading) return;
-    const interval = setInterval(() => {
-      setGenStepIdx((i) => (i + 1) % GENERATING_STEPS.length);
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [loading]);
+    (async () => {
+      const pendingJobId = await getPendingJobId();
+      if (!pendingJobId) return;
+
+      setLoading(true);
+      setGenStepIdx(0);
+      try {
+        const completedJob = await pollProgramJob(pendingJobId, (job) => {
+          if (job.current_phase > 0) setGenStepIdx(job.current_phase);
+        });
+
+        if (completedJob.status === "failed") {
+          setError("Your program generation failed. Please tap retry.");
+          await clearPendingJobId();
+          setLoading(false);
+          return;
+        }
+
+        if (completedJob.program_id) {
+          await saveProgramId(completedJob.program_id);
+          try {
+            const program = await fetchProgram();
+            await saveProgramData(program);
+          } catch {}
+        } else if (completedJob.program) {
+          await saveProgramData(completedJob.program as Program);
+          await setGuestMode(true);
+        }
+
+        await clearPendingJobId();
+        await setOnboardingComplete();
+        setLoading(false);
+        setProgramReady(true);
+      } catch {
+        await clearPendingJobId();
+        setLoading(false);
+      }
+    })();
+  }, []);
 
   function computeAge(): number {
     const year = parseInt(YEARS[birthYear]);
@@ -1134,17 +1179,36 @@ export default function OnboardingScreen() {
 
     const profile = buildProfile();
     try {
-      const { user_id, program_id } = await onboardUser(profile);
+      // 1. Start the job (returns immediately)
+      const { job_id } = await startProgramGeneration(profile);
+      await savePendingJobId(job_id);
+
+      // 2. Poll for completion with real progress updates
+      const completedJob = await pollProgramJob(job_id, (job) => {
+        if (job.current_phase > 0) {
+          setGenStepIdx(job.current_phase);
+        }
+      });
+
+      if (completedJob.status === "failed") {
+        throw new Error(completedJob.error_message || "Program generation failed");
+      }
+
+      // 3. Save results
+      const programId = completedJob.program_id!;
       await saveProfile(profile);
-      await saveUserId(user_id);
-      await saveProgramId(program_id);
-      // Pre-cache the full program so Train screen loads instantly
+      await saveUserId(session!.user.id);
+      await saveProgramId(programId);
+
+      // Pre-cache the full program
       try {
         const program = await fetchProgram();
         await saveProgramData(program);
       } catch {
         // Non-critical — Train screen will fetch on mount as fallback
       }
+
+      await clearPendingJobId();
       await setOnboardingComplete();
       setLoading(false);
       setProgramReady(true);
@@ -1174,6 +1238,7 @@ export default function OnboardingScreen() {
         const shortDetail = detail.length > 120 ? detail.slice(0, 120) + "..." : detail;
         setError(`Something went wrong building your program.${shortDetail ? `\n${shortDetail}` : ""}\nTap retry to try again.`);
       }
+      await clearPendingJobId();
       setLoading(false);
     }
   }
@@ -1186,10 +1251,24 @@ export default function OnboardingScreen() {
 
     const profile = buildProfile();
     try {
-      const program = await generateGuestProgram(profile);
+      const { job_id } = await startGuestProgramGeneration(profile);
+      await savePendingJobId(job_id);
+
+      const completedJob = await pollProgramJob(job_id, (job) => {
+        if (job.current_phase > 0) {
+          setGenStepIdx(job.current_phase);
+        }
+      });
+
+      if (completedJob.status === "failed") {
+        throw new Error(completedJob.error_message || "Program generation failed");
+      }
+
+      const program = completedJob.program as Program;
       await saveProfile(profile);
       await saveProgramData(program);
       await setGuestMode(true);
+      await clearPendingJobId();
       await setOnboardingComplete();
       setLoading(false);
       setProgramReady(true);
@@ -1205,6 +1284,7 @@ export default function OnboardingScreen() {
         const shortDetail = detail.length > 120 ? detail.slice(0, 120) + "..." : detail;
         setError(`Something went wrong building your program.${shortDetail ? `\n${shortDetail}` : ""}\nTap retry to try again.`);
       }
+      await clearPendingJobId();
       setLoading(false);
     }
   }
@@ -1708,7 +1788,7 @@ export default function OnboardingScreen() {
     },
     6: {
       title: "What's your sport?",
-      subtitle: "The AI tailors your program to movement patterns specific to your sport.",
+      subtitle: "Your jump training program is built to complement your sport's demands.",
     },
     7: {
       title: "Current jump height?",

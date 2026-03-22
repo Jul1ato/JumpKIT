@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AthleteProfile } from "./types";
-import type { Program } from "./api";
+import type { Program, MeasurementSet, CoachingOutput } from "./api";
 
 const ONBOARDING_KEY = "@vertai/onboarding_complete";
 const PROFILE_KEY = "@vertai/user_profile";
@@ -13,6 +13,7 @@ const SELECTED_WEEK_KEY = "@vertai/selected_week";
 const SELECTED_DAY_KEY = "@vertai/selected_day";
 const EXERCISE_HISTORY_KEY = "@vertai/exercise_history";
 const GUEST_MODE_KEY = "@vertai/guest_mode";
+const PENDING_JOB_KEY = "@vertai/pending_job_id";
 
 export async function isOnboardingComplete(): Promise<boolean> {
   const value = await AsyncStorage.getItem(ONBOARDING_KEY);
@@ -141,4 +142,42 @@ export async function setGuestMode(isGuest: boolean): Promise<void> {
 export async function isGuestMode(): Promise<boolean> {
   const value = await AsyncStorage.getItem(GUEST_MODE_KEY);
   return value === "true";
+}
+
+export async function savePendingJobId(jobId: string): Promise<void> {
+  await AsyncStorage.setItem(PENDING_JOB_KEY, jobId);
+}
+
+export async function getPendingJobId(): Promise<string | null> {
+  return AsyncStorage.getItem(PENDING_JOB_KEY);
+}
+
+export async function clearPendingJobId(): Promise<void> {
+  await AsyncStorage.removeItem(PENDING_JOB_KEY);
+}
+
+// ── Guest Jump Sessions ──────────────────────────────────────────────
+
+const GUEST_SESSIONS_KEY = "@vertai/guest_sessions";
+
+export interface GuestJumpSession {
+  id: string;
+  recorded_at: string;
+  measurements: MeasurementSet;
+  coaching: CoachingOutput;
+}
+
+export async function saveGuestSession(session: GuestJumpSession): Promise<void> {
+  const existing = await getGuestSessions();
+  existing.unshift(session); // most recent first
+  await AsyncStorage.setItem(GUEST_SESSIONS_KEY, JSON.stringify(existing.slice(0, 20)));
+}
+
+export async function getGuestSessions(): Promise<GuestJumpSession[]> {
+  const raw = await AsyncStorage.getItem(GUEST_SESSIONS_KEY);
+  return raw ? JSON.parse(raw) : [];
+}
+
+export async function clearGuestSessions(): Promise<void> {
+  await AsyncStorage.removeItem(GUEST_SESSIONS_KEY);
 }

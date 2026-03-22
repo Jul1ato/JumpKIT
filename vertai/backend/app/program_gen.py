@@ -8,6 +8,7 @@ Generates in 3 phase-based batches to stay within output token limits:
 
 import json
 import logging
+import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -160,7 +161,7 @@ def _build_batch_tool(week_numbers: list[int]) -> dict:
             "properties": {
                 "program_name": {
                     "type": "string",
-                    "description": "Short, descriptive name for the program.",
+                    "description": "Short, descriptive name for the FULL 8-week program (not just this batch). Do NOT include a week count in the name.",
                 },
                 "weeks": {
                     "type": "object",
@@ -668,7 +669,9 @@ def _generate_reasoning(profile: dict, program_data: dict) -> dict | None:
 
 # ---------- Main entry point ----------
 
-def generate_program(profile: dict, previous_program: dict | None = None) -> dict:
+from typing import Callable, Optional
+
+def generate_program(profile: dict, previous_program: dict | None = None, on_progress: Optional[Callable] = None) -> dict:
     """Generate an 8-week training program from an athlete profile.
 
     Phases are generated sequentially to preserve progressive overload
@@ -690,6 +693,13 @@ def generate_program(profile: dict, previous_program: dict | None = None) -> dic
 
     # Generate phases sequentially for quality (each phase builds on prior context)
     for i, phase in enumerate(PHASES):
+        if on_progress:
+            on_progress(
+                phase=i + 1,
+                total=len(PHASES) + 1,
+                message=f"Building {phase['name']} Phase (Weeks {phase['weeks'][0]}-{phase['weeks'][-1]})...",
+            )
+
         user_prompt = _build_batch_user_prompt(profile, phase, previous_program=previous_program)
         week_numbers = phase["weeks"]
 
@@ -743,10 +753,22 @@ def generate_program(profile: dict, previous_program: dict | None = None) -> dic
             logger.warning("Week %s missing after generation — adding empty week", wk)
             all_weeks[wk] = {"days": {}}
 
+    # Strip misleading week counts from LLM-generated name (e.g. "3-Week ...")
+    if program_name:
+        program_name = re.sub(r'\b\d+-\s*[Ww]eek\b', '', program_name).strip()
+        program_name = re.sub(r'^[\s\-–—:]+', '', program_name).strip()
+
     program_data = {
         "program_name": program_name or "Vertical Jump Program",
         "weeks": all_weeks,
     }
+
+    if on_progress:
+        on_progress(
+            phase=len(PHASES) + 1,
+            total=len(PHASES) + 1,
+            message="Finalizing your program...",
+        )
 
     # Ensure rest days are present
     program_data = _ensure_rest_days(program_data, training_days_per_week)

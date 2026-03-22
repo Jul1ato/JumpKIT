@@ -255,7 +255,7 @@ export async function onboardUser(
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify(payload),
-  });
+  }, 120_000);
   if (!res.ok) {
     const text = await res.text();
     // FastAPI returns JSON {"detail": "..."} — extract the detail
@@ -286,6 +286,38 @@ export async function uploadVideo(
     headers: await authHeadersMultipart(),
     body: formData,
   }, 60_000);
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Upload failed (${res.status}): ${text}`);
+  }
+
+  return res.json();
+}
+
+/** Upload a jump video as a guest (no auth, requires RevenueCat Pro). Returns results directly. */
+export async function uploadVideoGuest(
+  videoUri: string,
+  rcAppUserId: string,
+  heightInches: number,
+  weightLbs: number,
+): Promise<{ measurements: MeasurementSet; coaching: CoachingOutput }> {
+  const formData = new FormData();
+
+  formData.append("file", {
+    uri: videoUri,
+    name: "jump.mp4",
+    type: "video/mp4",
+  } as any);
+
+  formData.append("rc_app_user_id", rcAppUserId);
+  formData.append("height_inches", String(heightInches));
+  formData.append("weight_lbs", String(weightLbs));
+
+  const res = await fetchWithTimeout(`${API_BASE}/sessions/upload-guest`, {
+    method: "POST",
+    body: formData,
+  }, 120_000); // longer timeout — synchronous processing
 
   if (!res.ok) {
     const text = await res.text();
@@ -430,6 +462,84 @@ export async function fetchCoachingTip(): Promise<CoachingTip> {
   return res.json();
 }
 
+// ── Async Program Generation (Polling) ──────────────────────────────
+
+export interface ProgramJob {
+  job_id: string;
+  status: "pending" | "generating" | "complete" | "failed";
+  current_phase: number;
+  total_phases: number;
+  phase_message: string | null;
+  program_id: string | null;
+  error_message: string | null;
+  program?: Program;
+}
+
+/** Start async program generation (authenticated user). */
+export async function startProgramGeneration(
+  payload: import("./types").AthleteProfile,
+): Promise<{ job_id: string }> {
+  const res = await fetchWithTimeout(`${API_BASE}/programs/start-generation`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Start generation failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Start async program generation (guest). */
+export async function startGuestProgramGeneration(
+  payload: import("./types").AthleteProfile,
+): Promise<{ job_id: string }> {
+  const res = await fetchWithTimeout(`${API_BASE}/programs/start-generation-guest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Start guest generation failed (${res.status}): ${text}`);
+  }
+  return res.json();
+}
+
+/** Get the status of a program generation job. */
+export async function getProgramJobStatus(jobId: string): Promise<ProgramJob> {
+  const res = await fetchWithTimeout(`${API_BASE}/programs/jobs/${jobId}`, {
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Job status check failed (${res.status})`);
+  }
+  return res.json();
+}
+
+/**
+ * Poll a program generation job until it completes or fails.
+ * Calls onProgress on each poll with the current job status.
+ */
+export async function pollProgramJob(
+  jobId: string,
+  onProgress?: (job: ProgramJob) => void,
+  intervalMs = 2000,
+  maxAttempts = 180,
+): Promise<ProgramJob> {
+  for (let i = 0; i < maxAttempts; i++) {
+    const job = await getProgramJobStatus(jobId);
+    onProgress?.(job);
+
+    if (job.status === "complete" || job.status === "failed") {
+      return job;
+    }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error("Program generation timed out");
+}
+
 /** Generate a program without authentication (guest mode). */
 export async function generateGuestProgram(
   payload: import("./types").AthleteProfile,
@@ -438,7 +548,7 @@ export async function generateGuestProgram(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  }, 60_000);
+  }, 120_000);
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Guest program generation failed (${res.status}): ${text}`);

@@ -512,3 +512,64 @@ def get_latest_deletion_code(user_id: str) -> dict | None:
 def delete_deletion_codes(user_id: str):
     """Remove all deletion codes for a user."""
     get_client().table("deletion_codes").delete().eq("user_id", user_id).execute()
+
+
+# ── Program Jobs ──────────────────────────────────────────────────────
+
+def create_program_job(data: dict) -> dict:
+    """Create a new program generation job."""
+    row = {
+        "id": data.get("id", str(uuid.uuid4())),
+        "user_id": data.get("user_id"),
+        "guest_key": data.get("guest_key"),
+        "profile_json": data["profile_json"],
+        "status": "pending",
+        "current_phase": 0,
+        "total_phases": 4,
+    }
+    result = get_client().table("program_jobs").insert(row).execute()
+    return result.data[0]
+
+
+def get_program_job(job_id: str) -> dict | None:
+    """Get a program job by ID."""
+    result = get_client().table("program_jobs").select("*").eq("id", job_id).execute()
+    return result.data[0] if result.data else None
+
+
+def update_program_job(job_id: str, data: dict) -> dict | None:
+    """Update program job fields (status, progress, etc.)."""
+    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    result = get_client().table("program_jobs").update(data).eq("id", job_id).execute()
+    return result.data[0] if result.data else None
+
+
+def get_active_job_for_user(user_id: str) -> dict | None:
+    """Find a pending/generating job for this user (prevents duplicates)."""
+    result = (
+        get_client()
+        .table("program_jobs")
+        .select("*")
+        .eq("user_id", user_id)
+        .in_("status", ["pending", "generating"])
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def get_active_job_for_guest(guest_key: str) -> dict | None:
+    """Find a pending/generating job for this guest key."""
+    result = (
+        get_client()
+        .table("program_jobs")
+        .select("*")
+        .is_("user_id", "null")
+        .eq("guest_key", guest_key)
+        .in_("status", ["pending", "generating"])
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None

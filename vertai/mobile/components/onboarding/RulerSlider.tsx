@@ -35,17 +35,7 @@ export default function RulerSlider({
   const contentHeight = steps * ITEM_HEIGHT;
   const halfVisible = RULER_HEIGHT / 2;
 
-  const handleScrollHaptic = useCallback(
-    (event: any) => {
-      const offsetY = event.nativeEvent.contentOffset.y;
-      const idx = Math.round(offsetY / ITEM_HEIGHT);
-      if (idx !== lastHapticIndex.current) {
-        lastHapticIndex.current = idx;
-        Haptics.selectionAsync().catch(() => {})
-      }
-    },
-    []
-  );
+  const lastValueRef = useRef(value);
 
   const handleScroll = useCallback(
     (event: any) => {
@@ -53,11 +43,20 @@ export default function RulerSlider({
       const idx = Math.round(offsetY / ITEM_HEIGHT);
       const clamped = Math.max(0, Math.min(steps, idx));
       const newVal = min + clamped * stepSize;
-      if (newVal !== value) {
+
+      // Haptic on each tick
+      if (idx !== lastHapticIndex.current) {
+        lastHapticIndex.current = idx;
+        Haptics.selectionAsync().catch(() => {});
+      }
+
+      // Update value in real time
+      if (newVal !== lastValueRef.current) {
+        lastValueRef.current = newVal;
         onChange(newVal);
       }
     },
-    [min, stepSize, steps, value, onChange]
+    [min, stepSize, steps, onChange]
   );
 
   // Build tick marks
@@ -125,9 +124,7 @@ export default function RulerSlider({
           decelerationRate="fast"
           nestedScrollEnabled
           scrollEventThrottle={16}
-          onScroll={handleScrollHaptic}
-          onMomentumScrollEnd={handleScroll}
-          onScrollEndDrag={handleScroll}
+          onScroll={handleScroll}
           contentOffset={{ x: 0, y: initialOffset }}
         >
           <View style={styles.tickTrack}>{ticks}</View>

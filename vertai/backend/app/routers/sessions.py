@@ -1,19 +1,26 @@
 import os
 import logging
+import time
 import uuid
+from collections import defaultdict
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
-from app.models import UploadResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, UploadFile
+from app.models import UploadResponse, GuestUploadResponse
 from app.config import UPLOAD_DIR
 from app.cv.pipeline import run_pipeline
 from app.coaching import generate_coaching, CoachingError
 from app.auth import get_current_user
-from app.subscription import require_pro
+from app.subscription import require_pro, verify_revenuecat_pro
 from app import repository as repo
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+# Simple in-memory rate limiter for guest upload: IP -> list of timestamps
+_guest_upload_rate: dict[str, list[float]] = defaultdict(list)
+_GUEST_UPLOAD_RATE_LIMIT = 3  # max uploads per IP per hour
+_GUEST_UPLOAD_RATE_WINDOW = 3600  # seconds
 
 
 @router.get("/{session_id}")
@@ -149,3 +156,67 @@ def _process_jump_video(
     except Exception:
         repo.update_session(session_id, {"status": "failed"})
         logger.exception("CV pipeline failed for session %s", session_id)
+
+
+@router.post("/upload-guest", response_model=GuestUploadResponse)
+async def upload_session_guest(
+    file: UploadFile,
+    request: Request,
+    rc_app_user_id: str = Form(...),
+    height_inches: float = Form(70.0),
+    weight_lbs: float = Form(170.0),
+):
+    """Upload a jump video for analysis without an account (requires RevenueCat Pro)."""
+    # Rate limit by IP
+    ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    _guest_upload_rate[ip] = [t for t in _guest_upload_rate[ip] if now - t < _GUEST_UPLOAD_RATE_WINDOW]
+    if len(_guest_upload_rate[ip]) >= _GUEST_UPLOAD_RATE_LIMIT:
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
+    _guest_upload_rate[ip].append(now)
+
+    # Verify Pro via RevenueCat
+    if not verify_revenuecat_pro(rc_app_user_id):
+        raise HTTPException(status_code=403, detail="Pro subscription required.")
+
+    if file.content_type and not file.content_type.startswith("video/"):
+        raise HTTPException(status_code=400, detail="File must be a video")
+
+    # Save video to temp location
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    ext = os.path.splitext(file.filename or "video.mp4")[1] or ".mp4"
+    temp_id = str(uuid.uuid4())
+    video_path = os.path.join(UPLOAD_DIR, f"guest_{temp_id}{ext}")
+
+    content = await file.read()
+    with open(video_path, "wb") as f:
+        f.write(content)
+
+    try:
+        # Run CV pipeline synchronously
+        measurement = run_pipeline(video_path, height_inches, weight_lbs)
+
+        # Generate coaching with minimal user context (no history, no program)
+        guest_user = {"height_inches": height_inches, "weight_lbs": weight_lbs}
+        try:
+            coaching_result = generate_coaching(
+                measurements=measurement,
+                user=guest_user,
+                history=[],
+                program=None,
+            )
+        except (CoachingError, Exception):
+            logger.exception("Coaching generation failed for guest upload %s", temp_id)
+            coaching_result = {}
+
+        return GuestUploadResponse(measurements=measurement, coaching=coaching_result)
+
+    except Exception as e:
+        logger.exception("Guest upload processing failed: %s", temp_id)
+        raise HTTPException(status_code=500, detail=f"Processing failed: {e}") from e
+    finally:
+        # Clean up video file
+        try:
+            os.remove(video_path)
+        except OSError:
+            pass

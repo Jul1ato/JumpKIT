@@ -1,18 +1,23 @@
-import React, { useRef, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-} from "react-native";
+import React, { useRef, useEffect, useCallback, useMemo } from "react";
+import { View, StyleSheet } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  interpolate,
+  interpolateColor,
+  runOnJS,
+  useAnimatedRef,
+  Extrapolation,
+} from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { colors, fonts } from "../../constants/theme";
 
 const ITEM_HEIGHT = 48;
 const VISIBLE_ITEMS = 5;
 const PICKER_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
+const REPEAT_COUNT = 3;
+const PAD_COUNT = Math.floor(VISIBLE_ITEMS / 2);
 
 interface ScrollPickerProps {
   items: string[];
@@ -21,87 +26,163 @@ interface ScrollPickerProps {
   width?: number;
 }
 
+/* ─── Animated item: runs entirely on UI thread ─── */
+
+const PickerItem = React.memo(
+  ({
+    label,
+    globalIndex,
+    scrollY,
+  }: {
+    label: string;
+    globalIndex: number;
+    scrollY: Animated.SharedValue<number>;
+  }) => {
+    const itemCenter = (globalIndex + PAD_COUNT) * ITEM_HEIGHT + ITEM_HEIGHT / 2;
+
+    const animatedStyle = useAnimatedStyle(() => {
+      const viewportCenter = scrollY.value + PICKER_HEIGHT / 2;
+      const diff = itemCenter - viewportCenter;
+
+      const fontSize = interpolate(
+        diff,
+        [-ITEM_HEIGHT, 0, ITEM_HEIGHT],
+        [22, 28, 22],
+        Extrapolation.CLAMP
+      );
+
+      const colorProgress = interpolate(
+        diff,
+        [-ITEM_HEIGHT * 0.5, 0, ITEM_HEIGHT * 0.5],
+        [0, 1, 0],
+        Extrapolation.CLAMP
+      );
+
+      const color = interpolateColor(
+        colorProgress,
+        [0, 1],
+        [colors.ink3, colors.apex]
+      );
+
+      return { fontSize, color };
+    });
+
+    return (
+      <View style={styles.item}>
+        <Animated.Text style={[styles.itemText, animatedStyle]}>
+          {label}
+        </Animated.Text>
+      </View>
+    );
+  }
+);
+
+/* ─── Main picker ─── */
+
 export default function ScrollPicker({
   items,
   selectedIndex,
   onSelect,
   width = 90,
 }: ScrollPickerProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const mounted = useRef(false);
-  const lastHapticIndex = useRef<number>(-1);
+  const scrollY = useSharedValue(0);
+  const lastHapticIdx = useSharedValue(-1);
+  const len = items.length;
+  const homeOffset = len; // middle copy starts at index `len`
 
-  // Scroll to initial position
+  const repeatedItems = useMemo(() => {
+    const result: { label: string; globalIndex: number }[] = [];
+    for (let r = 0; r < REPEAT_COUNT; r++) {
+      for (let i = 0; i < len; i++) {
+        result.push({ label: items[i], globalIndex: r * len + i });
+      }
+    }
+    return result;
+  }, [items, len]);
+
+  // Scroll to middle copy on mount
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
       setTimeout(() => {
         scrollRef.current?.scrollTo({
-          y: selectedIndex * ITEM_HEIGHT,
+          y: (homeOffset + selectedIndex) * ITEM_HEIGHT,
           animated: false,
         });
       }, 50);
     }
-  }, [selectedIndex]);
+  }, [selectedIndex, homeOffset]);
 
-  const handleScrollHaptic = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = e.nativeEvent.contentOffset.y;
-      const idx = Math.round(y / ITEM_HEIGHT);
-      if (idx !== lastHapticIndex.current) {
-        lastHapticIndex.current = idx;
-        Haptics.selectionAsync().catch(() => {})
-      }
+  const triggerHaptic = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+  }, []);
+
+  const handleSelect = useCallback(
+    (realIdx: number) => {
+      onSelect(realIdx);
+    },
+    [onSelect]
+  );
+
+  const resetScroll = useCallback(
+    (targetY: number) => {
+      scrollRef.current?.scrollTo({ y: targetY, animated: false });
     },
     []
   );
 
-  const handleMomentumEnd = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = e.nativeEvent.contentOffset.y;
-      const index = Math.round(y / ITEM_HEIGHT);
-      const clamped = Math.max(0, Math.min(index, items.length - 1));
-      onSelect(clamped);
-    },
-    [items.length, onSelect]
-  );
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
 
-  // Padding items so the first/last can be centered
-  const padCount = Math.floor(VISIBLE_ITEMS / 2);
+      const idx = Math.round(event.contentOffset.y / ITEM_HEIGHT);
+      const realIdx = ((idx % len) + len) % len;
+      if (realIdx !== lastHapticIdx.value) {
+        lastHapticIdx.value = realIdx;
+        runOnJS(triggerHaptic)();
+      }
+    },
+    onMomentumEnd: (event) => {
+      const y = event.contentOffset.y;
+      const idx = Math.round(y / ITEM_HEIGHT);
+      const realIdx = ((idx % len) + len) % len;
+      runOnJS(handleSelect)(realIdx);
+
+      // Silent reset to center copy
+      const targetY = (homeOffset + realIdx) * ITEM_HEIGHT;
+      if (Math.abs(y - targetY) > ITEM_HEIGHT * 0.5) {
+        runOnJS(resetScroll)(targetY);
+      }
+    },
+  });
 
   return (
     <View style={[styles.container, { width, height: PICKER_HEIGHT }]}>
-      {/* Selection highlight bar */}
       <View style={styles.highlight} pointerEvents="none" />
 
-      <ScrollView
+      <Animated.ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
         snapToInterval={ITEM_HEIGHT}
         decelerationRate="fast"
         scrollEventThrottle={16}
-        onScroll={handleScrollHaptic}
-        onMomentumScrollEnd={handleMomentumEnd}
+        onScroll={scrollHandler}
+        nestedScrollEnabled
         contentContainerStyle={{
-          paddingVertical: padCount * ITEM_HEIGHT,
+          paddingVertical: PAD_COUNT * ITEM_HEIGHT,
         }}
       >
-        {items.map((item, i) => {
-          const isSelected = i === selectedIndex;
-          return (
-            <View key={`${item}-${i}`} style={styles.item}>
-              <Text
-                style={[
-                  styles.itemText,
-                  isSelected && styles.itemTextSelected,
-                ]}
-              >
-                {item}
-              </Text>
-            </View>
-          );
-        })}
-      </ScrollView>
+        {repeatedItems.map((item) => (
+          <PickerItem
+            key={item.globalIndex}
+            label={item.label}
+            globalIndex={item.globalIndex}
+            scrollY={scrollY}
+          />
+        ))}
+      </Animated.ScrollView>
     </View>
   );
 }
@@ -113,7 +194,7 @@ const styles = StyleSheet.create({
   },
   highlight: {
     position: "absolute",
-    top: ITEM_HEIGHT * Math.floor(VISIBLE_ITEMS / 2),
+    top: ITEM_HEIGHT * PAD_COUNT,
     left: 0,
     right: 0,
     height: ITEM_HEIGHT,
@@ -130,9 +211,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.data,
     fontSize: 22,
     color: colors.ink3,
-  },
-  itemTextSelected: {
-    fontSize: 28,
-    color: colors.apex,
   },
 });
