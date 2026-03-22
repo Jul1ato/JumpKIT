@@ -329,6 +329,41 @@ export default function SettingsScreen() {
           </Pressable>
         )}
 
+        {/* Dev: Reset Onboarding */}
+        {__DEV__ && (
+          <>
+            <Text style={styles.sectionHeader}>DEVELOPER</Text>
+            <View style={styles.card}>
+              <Pressable
+                style={styles.row}
+                onPress={() =>
+                  Alert.alert(
+                    'Reset Onboarding',
+                    'This will clear all local data and take you back to the onboarding flow.',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Reset',
+                        style: 'destructive',
+                        onPress: async () => {
+                          await AsyncStorage.clear();
+                          router.replace('/(onboarding)');
+                        },
+                      },
+                    ],
+                  )
+                }
+              >
+                <View style={styles.rowLeft}>
+                  <Ionicons name="refresh-outline" size={20} color={colors.apex} />
+                  <Text style={[styles.rowLabel, { color: colors.apex }]}>Reset Onboarding</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.apex} />
+              </Pressable>
+            </View>
+          </>
+        )}
+
         <View style={{ height: 40 }} />
       </ScrollView>
 

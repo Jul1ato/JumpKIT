@@ -350,6 +350,9 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
         lines.append(f"Training days: {', '.join(chosen)}")
         lines.append(f"Rest days: {', '.join(rest)}")
     lines.append(f"Available equipment: {', '.join(profile.get('equipment', []))}")
+    duration = profile.get("workout_duration_minutes")
+    if duration:
+        lines.append(f"Max workout duration: {duration} minutes")
     lines.append("")
 
     injury = profile.get("injury_notes")

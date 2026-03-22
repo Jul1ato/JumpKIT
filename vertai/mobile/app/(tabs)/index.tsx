@@ -214,80 +214,78 @@ export default function HomeScreen() {
     const profile = await getProfile();
     const program = await getProgramData();
     const logs = await getWorkoutLogs();
-    if (profile) {
-      const today = new Date();
-      const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-      const weekday = (today.getDay() + 6) % 7; // Mon=0
+    const today = new Date();
+    const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    const weekday = (today.getDay() + 6) % 7; // Mon=0
 
-      const todayStr = today.toISOString().split('T')[0];
-      const monday = new Date(today);
-      monday.setDate(today.getDate() - weekday);
-      const sunday = new Date(monday);
-      sunday.setDate(monday.getDate() + 6);
+    const todayStr = today.toISOString().split('T')[0];
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - weekday);
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
 
-      const logDates = new Set(logs.map((l: any) => l.date));
-      const workoutsDone = logs.filter((l: any) => {
-        const d = new Date(l.date);
-        return d >= monday && d <= sunday;
-      }).length;
+    const logDates = new Set(logs.map((l: any) => l.date));
+    const workoutsDone = logs.filter((l: any) => {
+      const d = new Date(l.date);
+      return d >= monday && d <= sunday;
+    }).length;
 
-      // Build recent_activity from local logs
-      const recentActivity = [...logs]
-        .sort((a: any, b: any) => (b.date as string).localeCompare(a.date as string))
-        .slice(0, 5)
-        .map((log: any) => {
-          const totalSets = (log.exercises_completed ?? []).reduce(
-            (sum: number, e: any) => sum + (e.sets_done ?? 0),
-            0,
-          );
-          const duration = log.duration_min ?? 0;
-          const subtitleParts: string[] = [];
-          if (duration) subtitleParts.push(`${duration} min`);
-          subtitleParts.push(`${totalSets} sets`);
+    // Build recent_activity from local logs
+    const recentActivity = [...logs]
+      .sort((a: any, b: any) => (b.date as string).localeCompare(a.date as string))
+      .slice(0, 5)
+      .map((log: any) => {
+        const totalSets = (log.exercises_completed ?? []).reduce(
+          (sum: number, e: any) => sum + (e.sets_done ?? 0),
+          0,
+        );
+        const duration = log.duration_min ?? 0;
+        const subtitleParts: string[] = [];
+        if (duration) subtitleParts.push(`${duration} min`);
+        subtitleParts.push(`${totalSets} sets`);
 
-          const logDate = new Date(log.date + 'T00:00:00');
-          const daysAgo = Math.round((today.getTime() - logDate.getTime()) / 86400000);
-          let timeStr: string;
-          if (daysAgo <= 0) timeStr = 'Today';
-          else if (daysAgo === 1) timeStr = 'Yesterday';
-          else timeStr = `${daysAgo} days ago`;
+        const logDate = new Date(log.date + 'T00:00:00');
+        const daysAgo = Math.round((today.getTime() - logDate.getTime()) / 86400000);
+        let timeStr: string;
+        if (daysAgo <= 0) timeStr = 'Today';
+        else if (daysAgo === 1) timeStr = 'Yesterday';
+        else timeStr = `${daysAgo} days ago`;
 
-          return {
-            type: 'workout',
-            title: 'Workout completed',
-            subtitle: subtitleParts.join(' · '),
-            time: timeStr,
-          };
-        });
-
-      setDashboard({
-        user: { id: '', email: '', name: profile.name ?? 'Athlete', vertical_goal_inches: profile.vertical_goal_inches },
-        current_vertical_inches: profile.current_vertical_inches ?? 0,
-        vertical_goal_inches: profile.vertical_goal_inches ?? 0,
-        streak_days: 0,
-        form_grade: '—',
-        form_score: 0,
-        program_name: program?.name ?? 'Your Program',
-        program_week: program?.current_week ?? 1,
-        program_day: 'Day 1',
-        nudge_text: nudge,
-        workouts_done_this_week: workoutsDone,
-        workouts_planned_this_week: profile.training_days_per_week ?? 0,
-        sets_done_today: 0,
-        sets_total_today: 0,
-        week_calendar: dayLabels.map((label, i) => {
-          const d = new Date(monday);
-          d.setDate(monday.getDate() + i);
-          const dStr = d.toISOString().split('T')[0];
-          return {
-            label,
-            date: d.getDate(),
-            status: logDates.has(dStr) ? 'completed' : dStr === todayStr ? 'today' : 'rest',
-          };
-        }),
-        recent_activity: recentActivity,
+        return {
+          type: 'workout',
+          title: 'Workout completed',
+          subtitle: subtitleParts.join(' · '),
+          time: timeStr,
+        };
       });
-    }
+
+    setDashboard({
+      user: { id: '', email: '', name: (profile as any)?.name ?? 'Athlete', vertical_goal_inches: profile?.vertical_goal_inches ?? null },
+      current_vertical_inches: profile?.current_vertical_inches ?? 0,
+      vertical_goal_inches: profile?.vertical_goal_inches ?? 0,
+      streak_days: 0,
+      form_grade: '—',
+      form_score: 0,
+      program_name: program?.name ?? 'Your Program',
+      program_week: program?.current_week ?? 1,
+      program_day: 'Day 1',
+      nudge_text: nudge,
+      workouts_done_this_week: workoutsDone,
+      workouts_planned_this_week: profile?.training_days_per_week ?? 0,
+      sets_done_today: 0,
+      sets_total_today: 0,
+      week_calendar: dayLabels.map((label, i) => {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        const dStr = d.toISOString().split('T')[0];
+        return {
+          label,
+          date: d.getDate(),
+          status: logDates.has(dStr) ? 'completed' : dStr === todayStr ? 'today' : 'rest',
+        };
+      }),
+      recent_activity: recentActivity,
+    });
   }
 
   async function loadDashboard() {

@@ -51,6 +51,7 @@ def onboard_user(
             "training_days": req.training_days or list(range(1, req.training_days_per_week + 1)),
             "sport": req.sport,
             "equipment": req.equipment,
+            "workout_duration_minutes": req.workout_duration_minutes,
         }
 
         if not existing:
@@ -120,6 +121,7 @@ def sync_guest_data(
             "training_days": req.training_days or list(range(1, req.training_days_per_week + 1)),
             "sport": req.sport,
             "equipment": req.equipment,
+            "workout_duration_minutes": req.workout_duration_minutes,
         }
 
         if not existing:

@@ -11,6 +11,7 @@ import {
   Easing,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { colors, fonts, spacing, radii } from "../../constants/theme";
 import StepContainer from "../../components/onboarding/StepContainer";
 import SelectionCard from "../../components/onboarding/SelectionCard";
@@ -52,8 +53,9 @@ import Svg, {
 } from "react-native-svg";
 import type { AthleteProfile } from "../../services/types";
 
-const TOTAL_STEPS = 11;
+const TOTAL_STEPS = 12;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_LABELS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /* ─── Welcome slide data ─── */
 const WELCOME_SLIDES = [
@@ -66,19 +68,13 @@ const WELCOME_SLIDES = [
   {
     titleParts: ["One Video.\n", "Full Analysis."] as const,
     titleAccent: colors.signal,
-    subtitle: "Record your vertical jump and get joint angles, force output, and a form grade instantly.",
+    subtitle: "Record your jump and get instant biomechanical analysis.",
     cta: "See How It Works",
   },
   {
     titleParts: ["Your Program.\n", "Built by AI."] as const,
     titleAccent: colors.apex,
     subtitle: "Personalized to your body, sport, and goals.",
-    cta: "See Why VertAI Wins",
-  },
-  {
-    titleParts: ["Not All Plans\n", "Are Equal."] as const,
-    titleAccent: colors.apex,
-    subtitle: "",
     cta: "Build My Program",
   },
 ];
@@ -90,6 +86,13 @@ const EQUIPMENT_OPTIONS = [
   { value: "bands", label: "Bands" },
   { value: "kettlebells", label: "Kettlebells" },
   { value: "open_space", label: "Open Space" },
+];
+
+const DURATION_OPTIONS = [
+  { value: 30, label: "30 min", description: "Quick session" },
+  { value: 45, label: "45 min", description: "Standard session", recommended: true },
+  { value: 60, label: "60 min", description: "Full session" },
+  { value: 90, label: "90 min", description: "Extended session" },
 ];
 
 const SPORT_OPTIONS = [
@@ -572,6 +575,162 @@ function AdaptiveHero() {
   );
 }
 
+/* ─── Info interstitial slides ─── */
+const INFO_SLIDES: Record<string, {
+  titleParts: [string, string];
+  subtitle: string;
+}> = {
+  every_detail: {
+    titleParts: ["Every detail\n", "shapes your plan."],
+    subtitle: "What you enter next directly builds your unique program — no templates, no guesswork.",
+  },
+  no_two_programs: {
+    titleParts: ["No two programs\n", "are the same."],
+    subtitle: "Your sport, experience, and schedule just shaped a program only you will ever see.",
+  },
+};
+
+function InfoSlide({ slideId, onContinue }: { slideId: string; onContinue: () => void }) {
+  const slide = INFO_SLIDES[slideId];
+
+  return (
+    <SafeAreaView style={s.infoContainer}>
+      <View style={s.infoContent}>
+        {slideId === "every_detail" && (
+          <View style={s.infoVisualArea}>
+            {/* Large profile card that looks like real app UI */}
+            <View style={s.infoProfileCard}>
+              {/* Header with avatar circle */}
+              <View style={s.infoProfileHeader}>
+                <View style={s.infoAvatarCircle}>
+                  <Svg width={32} height={32} viewBox="0 0 24 24" fill="none">
+                    <Circle cx={12} cy={7} r={3.5} stroke={colors.white} strokeWidth={2} />
+                    <Path d="M5.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5" stroke={colors.white} strokeWidth={2} strokeLinecap="round" />
+                  </Svg>
+                </View>
+                <View>
+                  <Text style={s.infoProfileName}>Your Profile</Text>
+                  <Text style={s.infoProfileTag}>PERSONALIZED TRAINING</Text>
+                </View>
+              </View>
+
+              {/* Stat grid — 2x2 */}
+              <View style={s.infoStatGrid}>
+                <View style={s.infoStatCell}>
+                  <Text style={s.infoStatValue}>24</Text>
+                  <Text style={s.infoStatLabel}>AGE</Text>
+                </View>
+                <View style={s.infoStatCell}>
+                  <Text style={s.infoStatValue}>6'1"</Text>
+                  <Text style={s.infoStatLabel}>HEIGHT</Text>
+                </View>
+                <View style={s.infoStatCell}>
+                  <Text style={s.infoStatValue}>175</Text>
+                  <Text style={s.infoStatLabel}>WEIGHT</Text>
+                </View>
+                <View style={s.infoStatCell}>
+                  <Text style={[s.infoStatValue, { color: colors.apex }]}>3 yr</Text>
+                  <Text style={s.infoStatLabel}>EXPERIENCE</Text>
+                </View>
+              </View>
+
+              {/* Bottom insight row */}
+              <View style={s.infoInsightRow}>
+                <BoltIcon color={colors.apex} size={14} />
+                <Text style={s.infoInsightText}>
+                  These inputs shape every exercise, set, and rep in your program.
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {slideId === "no_two_programs" && (
+          <View style={s.infoVisualArea}>
+            {/* Full-width program comparison */}
+            <View style={s.infoProgramCompare}>
+              {/* Generic program — faded */}
+              <View style={s.infoGenericProgram}>
+                <Text style={s.infoGenericLabel}>GENERIC TEMPLATE</Text>
+                <View style={s.infoGenericRows}>
+                  <View style={s.infoGenericRow}>
+                    <View style={[s.infoGenericBar, { width: "70%" }]} />
+                    <View style={[s.infoGenericBar, { width: 36 }]} />
+                  </View>
+                  <View style={s.infoGenericRow}>
+                    <View style={[s.infoGenericBar, { width: "55%" }]} />
+                    <View style={[s.infoGenericBar, { width: 36 }]} />
+                  </View>
+                  <View style={s.infoGenericRow}>
+                    <View style={[s.infoGenericBar, { width: "65%" }]} />
+                    <View style={[s.infoGenericBar, { width: 36 }]} />
+                  </View>
+                </View>
+                {/* X overlay */}
+                <View style={s.infoGenericX}>
+                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+                    <Line x1={6} y1={6} x2={18} y2={18} stroke="#D44" strokeWidth={3} strokeLinecap="round" />
+                    <Line x1={18} y1={6} x2={6} y2={18} stroke="#D44" strokeWidth={3} strokeLinecap="round" />
+                  </Svg>
+                </View>
+              </View>
+
+              {/* Divider with "vs" */}
+              <View style={s.infoVsDivider}>
+                <View style={s.infoVsLine} />
+                <Text style={s.infoVsText}>VS</Text>
+                <View style={s.infoVsLine} />
+              </View>
+
+              {/* Your program — highlighted */}
+              <View style={s.infoYourProgram}>
+                <View style={s.infoYourProgramHeader}>
+                  <Text style={s.infoYourProgramLabel}>YOUR PROGRAM</Text>
+                  <View style={s.infoAiBadge}>
+                    <Text style={s.infoAiBadgeText}>AI BUILT</Text>
+                  </View>
+                </View>
+                <View style={s.infoYourProgramRows}>
+                  {[
+                    ["Depth Jumps", "4 x 5"],
+                    ["Bulgarian Split Squats", "3 x 8"],
+                    ["Approach Jumps", "5 x 3"],
+                  ].map(([name, sets], i) => (
+                    <View key={i} style={[s.infoExerciseRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+                      <Text style={s.infoExerciseName}>{name}</Text>
+                      <Text style={s.infoExerciseSets}>{sets}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Text */}
+        <View style={s.infoTextArea}>
+          <Text style={s.infoHeadline}>
+            {slide.titleParts[0]}
+            <Text style={{ color: colors.apex }}>{slide.titleParts[1]}</Text>
+          </Text>
+          <Text style={s.infoSubtitle}>{slide.subtitle}</Text>
+        </View>
+      </View>
+
+      {/* CTA anchored to bottom */}
+      <View style={s.infoBottomArea}>
+        <TouchableOpacity
+          onPress={onContinue}
+          style={s.ctaBtn}
+          activeOpacity={0.85}
+        >
+          <Text style={s.ctaBtnText}>Continue</Text>
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 /* ═══════════════════════════════════════════
    Generating Screen
    ═══════════════════════════════════════════ */
@@ -645,7 +804,7 @@ function GeneratingScreen({
 
         <Text style={s.genTitle}>Building your program...</Text>
         <Text style={s.genSub}>
-          Designing an 8-week plan personalized to your goals and abilities.
+          Designing a plan personalized to your goals and abilities.
         </Text>
         <Text style={s.genTimeHint}>
           {elapsed < 15
@@ -1024,6 +1183,7 @@ export default function OnboardingScreen() {
   const [trainingDaysSelected, setTrainingDaysSelected] = useState<number[]>([1, 2, 3, 4, 5]);
   const trainingDays = trainingDaysSelected.length;
   const [equipment, setEquipment] = useState<string[]>([]);
+  const [workoutDuration, setWorkoutDuration] = useState(0);
   const [injuries, setInjuries] = useState<string[]>([]);
   const [injuryNotes, setInjuryNotes] = useState("");
   const [sport, setSport] = useState("");
@@ -1051,6 +1211,7 @@ export default function OnboardingScreen() {
   const [genStepIdx, setGenStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [showAccountChoice, setShowAccountChoice] = useState(false);
+  const [interstitialId, setInterstitialId] = useState<string | null>(null);
 
   // Auto-resume build after sign-up provides a session
   useEffect(() => {
@@ -1140,6 +1301,8 @@ export default function OnboardingScreen() {
       case 10:
         return equipment.length > 0;
       case 11:
+        return workoutDuration > 0;
+      case 12:
         return true; // injuries are optional
       default:
         return false;
@@ -1164,6 +1327,7 @@ export default function OnboardingScreen() {
       training_days_per_week: trainingDays,
       training_days: trainingDaysSelected,
       equipment,
+      workout_duration_minutes: workoutDuration || undefined,
       injury_notes: injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes.trim() : ""),
       sport,
     };
@@ -1310,6 +1474,15 @@ export default function OnboardingScreen() {
     if (step === TOTAL_STEPS) {
       handleSubmit();
     } else {
+      // Show info interstitials at key transition points
+      if (step === 2) {
+        setInterstitialId("every_detail");
+        return;
+      }
+      if (step === 7) {
+        setInterstitialId("no_two_programs");
+        return;
+      }
       // When advancing to the goal step, ensure goalVert >= currentVert
       if (step === 8 && !vertUnknown && goalVert < currentVert) {
         setGoalVert(currentVert + 4);
@@ -1319,6 +1492,9 @@ export default function OnboardingScreen() {
   }
 
   function handleBack() {
+    // Reset skip flags when returning to vertical height steps
+    if (step === 9) setVertUnknown(false);
+    if (step === 10) setGoalSkipped(false);
     if (step > 1) setStep((prev) => prev - 1);
   }
 
@@ -1401,18 +1577,40 @@ export default function OnboardingScreen() {
     );
   }
 
+  // ─── Info interstitials (sprinkled between form steps) ───
+  if (interstitialId) {
+    const nextStepMap: Record<string, number> = {
+      every_detail: 3,
+      no_two_programs: 8,
+    };
+    return (
+      <InfoSlide
+        slideId={interstitialId}
+        onContinue={() => {
+          const nextStep = nextStepMap[interstitialId];
+          setInterstitialId(null);
+          setStep(nextStep);
+        }}
+      />
+    );
+  }
+
   // ─── Step 0: Welcome carousel ───
   if (step === 0) {
     const slide = WELCOME_SLIDES[welcomePage];
     const isLastSlide = welcomePage === WELCOME_SLIDES.length - 1;
-    const heroes = [<PhotoHero key={0} />, <AnalysisHero key={1} />, <AdaptiveHero key={2} />];
+    const heroes = [
+      <PhotoHero key={0} />,
+      <AnalysisHero key={1} />,
+      <AdaptiveHero key={2} />,
+    ];
 
     return (
       <View style={s.welcomeContainer}>
         {/* Full-bleed hero fills entire screen */}
         {heroes[welcomePage]}
 
-        {/* Text + CTA overlaid at bottom, within natural eye-gaze zone */}
+        {/* Text + CTA overlaid at bottom */}
         <View style={s.overlayContent} pointerEvents="box-none">
           <View style={s.overlayTextBlock}>
             <Text style={s.overlayTitle}>
@@ -1628,8 +1826,8 @@ export default function OnboardingScreen() {
 
       case 6:
         return (
-          <View style={s.dayPickerRow}>
-            {DAY_LABELS.map((label, i) => {
+          <View style={s.dayPickerColumn}>
+            {DAY_LABELS_FULL.map((label, i) => {
               const dayNum = i + 1;
               const selected = trainingDaysSelected.includes(dayNum);
               return (
@@ -1642,14 +1840,40 @@ export default function OnboardingScreen() {
                         : [...prev, dayNum].sort()
                     );
                   }}
-                  style={[s.dayToggle, selected && s.dayToggleActive]}
+                  style={[s.dayCard, selected && s.dayCardActive]}
+                  activeOpacity={0.8}
                 >
-                  <Text style={[s.dayToggleText, selected && s.dayToggleTextActive]}>
+                  <View style={[s.dayIndicator, selected && s.dayIndicatorActive]}>
+                    <Text style={[s.dayAbbrev, selected && s.dayAbbrevActive]}>
+                      {DAY_LABELS[i]}
+                    </Text>
+                  </View>
+                  <Text style={[s.dayFullLabel, selected && s.dayFullLabelActive]}>
                     {label}
                   </Text>
+                  <View style={[s.dayCheck, selected && s.dayCheckActive]}>
+                    {selected && (
+                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                        <Polyline
+                          points="4 12 10 18 20 6"
+                          stroke={colors.white}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    )}
+                  </View>
                 </TouchableOpacity>
               );
             })}
+            <Text style={s.dayHint}>
+              {trainingDaysSelected.length < 3
+                ? `Select at least ${3 - trainingDaysSelected.length} more`
+                : trainingDaysSelected.length > 6
+                ? "Rest is essential — select up to 6 days"
+                : `${trainingDaysSelected.length} days selected`}
+            </Text>
           </View>
         );
 
@@ -1771,6 +1995,73 @@ export default function OnboardingScreen() {
 
       case 11:
         return (
+          <View style={s.durList}>
+            {DURATION_OPTIONS.map((opt) => {
+              const isSelected = workoutDuration === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setWorkoutDuration(opt.value);
+                  }}
+                  style={[
+                    s.durCard,
+                    isSelected && s.durCardSelected,
+                  ]}
+                >
+                  <View style={s.durLeft}>
+                    <Text
+                      style={[
+                        s.durValue,
+                        isSelected && s.durValueSelected,
+                      ]}
+                    >
+                      {opt.value}
+                    </Text>
+                    <Text
+                      style={[
+                        s.durUnit,
+                        isSelected && s.durUnitSelected,
+                      ]}
+                    >
+                      min
+                    </Text>
+                  </View>
+                  <View style={s.durRight}>
+                    <Text
+                      style={[
+                        s.durLabel,
+                        isSelected && s.durLabelSelected,
+                      ]}
+                    >
+                      {opt.description}
+                    </Text>
+                    {opt.recommended && (
+                      <View style={[s.durBadge, isSelected && s.durBadgeSelected]}>
+                        <Text style={[s.durBadgeText, isSelected && s.durBadgeTextSelected]}>
+                          RECOMMENDED
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <View
+                    style={[
+                      s.durRadio,
+                      isSelected && s.durRadioSelected,
+                    ]}
+                  >
+                    {isSelected && <View style={s.durRadioDot} />}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+
+      case 12:
+        return (
           <>
             <Text style={s.sectionLabel}>COMMON ISSUES</Text>
             <ChipSelect
@@ -1845,6 +2136,10 @@ export default function OnboardingScreen() {
       subtitle: "The AI only programs exercises your equipment supports.",
     },
     11: {
+      title: "How long can you train?",
+      subtitle: "The AI will build workouts that fit within your available time.",
+    },
+    12: {
       title: "Anything the AI should know?",
       subtitle: "The AI will avoid risky exercises and progress you safely.",
     },
@@ -2236,34 +2531,75 @@ const s = StyleSheet.create({
   },
 
   // ─── Form steps ───
-  dayPickerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  dayPickerColumn: {
     gap: 8,
-    marginTop: 8,
+    marginTop: 4,
   },
-  dayToggle: {
+  dayCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  dayCardActive: {
+    borderColor: colors.apex,
+    backgroundColor: colors.apexLight,
+  },
+  dayIndicator: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayIndicatorActive: {
+    backgroundColor: colors.apex + "20",
+  },
+  dayAbbrev: {
+    fontFamily: fonts.data,
+    fontSize: 15,
+    letterSpacing: 1,
+    color: colors.ink3,
+    textTransform: "uppercase",
+  },
+  dayAbbrevActive: {
+    color: colors.apex,
+  },
+  dayFullLabel: {
     flex: 1,
-    aspectRatio: 1,
-    maxWidth: 52,
-    borderRadius: radii.md,
+    marginLeft: 14,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  dayFullLabelActive: {
+    color: colors.ink,
+  },
+  dayCheck: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     borderWidth: 1.5,
     borderColor: colors.borderDark,
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  dayToggleActive: {
+  dayCheckActive: {
     borderColor: colors.apex,
-    backgroundColor: colors.apex + "18",
+    backgroundColor: colors.apex,
   },
-  dayToggleText: {
-    fontFamily: fonts.bodySemiBold,
+  dayHint: {
+    fontFamily: fonts.body,
     fontSize: 13,
     color: colors.ink3,
-  },
-  dayToggleTextActive: {
-    color: colors.apex,
+    textAlign: "center",
+    marginTop: 6,
   },
   selectGrid: {
     gap: 10,
@@ -2770,5 +3106,359 @@ const s = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600" as const,
     color: colors.ink2,
+  },
+
+  // ─── Info interstitial slides ───
+  infoContainer: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  infoContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  infoVisualArea: {
+    width: "100%",
+    alignItems: "center",
+    marginBottom: 36,
+  },
+  infoTextArea: {
+    alignItems: "center",
+    maxWidth: 300,
+  },
+  infoHeadline: {
+    fontFamily: fonts.displayBold,
+    fontSize: 30,
+    letterSpacing: -0.8,
+    color: colors.ink,
+    textAlign: "center",
+    lineHeight: 36,
+    marginBottom: 10,
+  },
+  infoSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink3,
+    textAlign: "center",
+    lineHeight: 22,
+  },
+  infoBottomArea: {
+    paddingHorizontal: 24,
+    paddingBottom: 44,
+    paddingTop: 16,
+  },
+
+  // Screen 1: Profile card
+  infoProfileCard: {
+    width: "100%",
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 20,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  infoProfileHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  infoAvatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.apex,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  infoProfileName: {
+    fontFamily: fonts.display700,
+    fontSize: 17,
+    color: colors.ink,
+    marginBottom: 2,
+  },
+  infoProfileTag: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: colors.ink3,
+  },
+  infoStatGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  infoStatCell: {
+    width: "50%",
+    alignItems: "center",
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  infoStatValue: {
+    fontFamily: fonts.displayBold,
+    fontSize: 28,
+    color: colors.ink,
+    marginBottom: 4,
+  },
+  infoStatLabel: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: colors.ink3,
+  },
+  infoInsightRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  infoInsightText: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink2,
+    lineHeight: 17,
+    flex: 1,
+  },
+
+  // Screen 2: Program comparison
+  infoProgramCompare: {
+    width: "100%",
+  },
+  infoGenericProgram: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 18,
+    opacity: 0.6,
+    position: "relative",
+  },
+  infoGenericLabel: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: colors.ink3,
+    marginBottom: 14,
+  },
+  infoGenericRows: {
+    gap: 10,
+  },
+  infoGenericRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  infoGenericBar: {
+    height: 10,
+    backgroundColor: colors.surface2,
+    borderRadius: 5,
+  },
+  infoGenericX: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  infoVsDivider: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 14,
+    alignSelf: "center",
+  },
+  infoVsLine: {
+    width: 40,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  infoVsText: {
+    fontFamily: fonts.data,
+    fontSize: 12,
+    letterSpacing: 2,
+    color: colors.ink3,
+  },
+  infoYourProgram: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.apex,
+    borderRadius: 20,
+    overflow: "hidden",
+    shadowColor: "rgba(255,75,0,0.3)",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 4,
+  },
+  infoYourProgramHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  infoYourProgramLabel: {
+    fontFamily: fonts.data,
+    fontSize: 11,
+    letterSpacing: 2,
+    color: colors.ink,
+  },
+  infoAiBadge: {
+    backgroundColor: colors.apexLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  infoAiBadgeText: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    letterSpacing: 1.5,
+    color: colors.apex,
+  },
+  infoYourProgramRows: {
+  },
+  infoExerciseRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  infoExerciseName: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  infoExerciseSets: {
+    fontFamily: fonts.data,
+    fontSize: 14,
+    letterSpacing: 1,
+    color: colors.ink3,
+  },
+
+  // ─── Duration picker (step 11) ───
+  durList: {
+    gap: 12,
+  },
+  durCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  durCardSelected: {
+    borderColor: colors.apex,
+    backgroundColor: colors.apexLight,
+    shadowColor: "rgba(255,75,0,0.15)",
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  durLeft: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    minWidth: 80,
+  },
+  durValue: {
+    fontFamily: fonts.display,
+    fontSize: 32,
+    fontWeight: "800",
+    color: colors.ink,
+    lineHeight: 36,
+  },
+  durValueSelected: {
+    color: colors.apex,
+  },
+  durUnit: {
+    fontFamily: fonts.data,
+    fontSize: 14,
+    fontWeight: "700",
+    letterSpacing: 1,
+    color: colors.ink3,
+    marginLeft: 3,
+    marginBottom: 1,
+  },
+  durUnitSelected: {
+    color: colors.apexMid,
+  },
+  durRight: {
+    flex: 1,
+    marginLeft: 16,
+  },
+  durLabel: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  durLabelSelected: {
+    color: colors.ink,
+  },
+  durBadge: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+    borderRadius: radii.full,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  durBadgeSelected: {
+    backgroundColor: "rgba(255,75,0,0.12)",
+    borderColor: "rgba(255,75,0,0.25)",
+  },
+  durBadgeText: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 2,
+    color: colors.ink3,
+  },
+  durBadgeTextSelected: {
+    color: colors.apex,
+  },
+  durRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: colors.borderDark,
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: 12,
+  },
+  durRadioSelected: {
+    borderColor: colors.apex,
+    borderWidth: 2,
+  },
+  durRadioDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.apex,
   },
 });

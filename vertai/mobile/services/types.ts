@@ -9,6 +9,7 @@ export interface AthleteProfile {
   training_days_per_week: number;
   training_days?: number[];
   equipment: string[];
+  workout_duration_minutes?: number;
   injury_notes: string;
   sport: string;
 }

@@ -29,6 +29,7 @@ def create_user(user_id: str, data: dict) -> dict:
         "training_days": data.get("training_days", [1, 2, 3, 4, 5]),
         "sport": data.get("sport"),
         "equipment": data.get("equipment", []),
+        "workout_duration_minutes": data.get("workout_duration_minutes"),
     }
     result = get_client().table("users").insert(row).execute()
     return result.data[0]

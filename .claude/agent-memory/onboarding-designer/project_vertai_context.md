@@ -96,19 +96,32 @@ Used for AI-generated content panels:
 
 **Onboarding flow structure:**
 - Step 0: Welcome carousel (3 slides) — no progress bar, hero image + copy + CTA
-- Steps 1–10 inside StepContainer (progress bar, back/skip/next)
+  - Slide 1: PhotoHero — "Train Smarter. Jump Higher." CTA: "Get Started"
+  - Slide 2: AnalysisHero — "One Video. Full Analysis." CTA: "See How It Works"
+  - Slide 3: AdaptiveHero — "Your Program. Built by AI." CTA: "Build My Program"
+  - Dots updated to 3 indicators; no comparison/dark slide in carousel anymore
+- Trust interstitial: shown after step 2 (DOB), before step 3 (Height)
+  - Full-screen on-theme screen (colors.bg background, no black)
+  - Title "Not all plans / are equal." — apex color accent on second line
+  - 3 feature rows in a surface card: video analysis, AI-built program, adapts as you improve
+  - No stats, no ratings, no duration claims — all copy is honest and aspirational
+  - CTA: "Got It — Let's Continue" (apex button) → setShowTrustScreen(false) + setStep(3)
+  - Back from step 3 returns here (showTrustScreen = true, step = 2)
+  - Component: `TrustScreen`, state: `showTrustScreen`
+- Steps 1–11 inside StepContainer (progress bar, back/skip/next) — TOTAL_STEPS = 11
   - Step 1: Gender
-  - Step 2: Date of birth (ScrollPicker)
+  - Step 2: Date of birth (ScrollPicker) — next triggers TrustScreen interstitial
   - Step 3: Height (RulerSlider)
   - Step 4: Weight (RulerSlider)
   - Step 5: Training experience (beginner/intermediate/advanced)
-  - Step 6: Sport (2-col grid)
-  - Step 7: Current vertical (RulerSlider, "I'm not sure" escape)
-  - Step 8: Goal vertical (RulerSlider, "I'll decide later" escape)
-  - Step 9: Equipment (multi-select 2-col grid)
-  - Step 10: Injuries (ChipSelect + free text)
-- Account choice gate: shown after step 10 before program generation (Create Account or Skip for Now)
-- Generating screen: animated spinner + step-by-step progress list
+  - Step 6: Training days (day-of-week multi-select)
+  - Step 7: Sport (2-col grid)
+  - Step 8: Current vertical (RulerSlider, "I'm not sure" escape)
+  - Step 9: Goal vertical (RulerSlider, "I'll decide later" escape)
+  - Step 10: Equipment (multi-select 2-col grid)
+  - Step 11: Injuries (ChipSelect + free text) — "Build My Program" CTA
+- Account choice gate: shown after step 11 before program generation (Create Account or Skip for Now)
+- Generating screen: animated spinner + step-by-step progress list (no "8-week" claim in copy)
 - Program Ready screen: celebration screen with stats, journey bar, Start Day 1 CTA
 - Paywall: RevenueCat native paywall (black-box)
 

@@ -186,6 +186,7 @@ class OnboardingRequest(BaseModel):
     training_days_per_week: int  # 3-6
     training_days: Optional[list[int]] = None
     equipment: list[str]
+    workout_duration_minutes: Optional[int] = None
     injury_notes: Optional[str] = None
     sport: str
 
