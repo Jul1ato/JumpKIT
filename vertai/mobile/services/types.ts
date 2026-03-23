@@ -12,4 +12,13 @@ export interface AthleteProfile {
   workout_duration_minutes?: number;
   injury_notes: string;
   sport: string;
+  name?: string;
+  motivation?: string;
+  training_duration?: string;
+  position?: string;
+  competitive_level?: string;
+  goal_timeline?: string;
+  barriers?: string[];
+  training_environment?: string;
+  focus_priority?: string;
 }

@@ -1,5 +1,5 @@
 import React, { useRef, useCallback } from "react";
-import { View, Text, StyleSheet, ScrollView } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Dimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { colors, fonts } from "../../constants/theme";
@@ -13,10 +13,13 @@ interface RulerSliderProps {
   formatValue?: (value: number) => string;
   unit: string;
   unitLabel?: string;
+  orientation?: "vertical" | "horizontal";
 }
 
-const ITEM_HEIGHT = 14;
-const RULER_HEIGHT = 300;
+const ITEM_SIZE = 14;
+const RULER_SIZE_V = 300;
+const SCREEN_WIDTH = Dimensions.get("window").width;
+const RULER_SIZE_H = SCREEN_WIDTH - 48;
 
 export default function RulerSlider({
   min,
@@ -27,160 +30,256 @@ export default function RulerSlider({
   formatValue,
   unit,
   unitLabel,
+  orientation = "vertical",
 }: RulerSliderProps) {
+  const isHorizontal = orientation === "horizontal";
   const scrollRef = useRef<ScrollView>(null);
   const lastHapticIndex = useRef<number>(-1);
   const steps = Math.round((max - min) / stepSize);
 
-  const contentHeight = steps * ITEM_HEIGHT;
-  const halfVisible = RULER_HEIGHT / 2;
+  const contentSize = steps * ITEM_SIZE;
+  const rulerSize = isHorizontal ? RULER_SIZE_H : RULER_SIZE_V;
+  const halfVisible = rulerSize / 2;
 
   const lastValueRef = useRef(value);
 
   const handleScroll = useCallback(
     (event: any) => {
-      const offsetY = event.nativeEvent.contentOffset.y;
-      const idx = Math.round(offsetY / ITEM_HEIGHT);
+      const offset = isHorizontal
+        ? event.nativeEvent.contentOffset.x
+        : event.nativeEvent.contentOffset.y;
+      const idx = Math.round(offset / ITEM_SIZE);
       const clamped = Math.max(0, Math.min(steps, idx));
       const newVal = min + clamped * stepSize;
 
-      // Haptic on each tick
       if (idx !== lastHapticIndex.current) {
         lastHapticIndex.current = idx;
         Haptics.selectionAsync().catch(() => {});
       }
 
-      // Update value in real time
       if (newVal !== lastValueRef.current) {
         lastValueRef.current = newVal;
         onChange(newVal);
       }
     },
-    [min, stepSize, steps, onChange]
+    [min, stepSize, steps, onChange, isHorizontal]
   );
+
+  const initialOffset = Math.round((value - min) / stepSize) * ITEM_SIZE;
+  const displayValue = formatValue ? formatValue(value) : String(value);
 
   // Build tick marks
   const ticks = [];
   for (let i = 0; i <= steps; i++) {
     const val = min + i * stepSize;
-    const isMajor = val % (stepSize * 4) === 0 || i === 0 || i === steps;
-    const isMinor = !isMajor && val % (stepSize * 2) === 0;
-    ticks.push(
-      <View
-        key={i}
-        style={[
-          styles.tick,
-          isMajor ? styles.tickMajor : isMinor ? styles.tickMinor : styles.tickMicro,
-        ]}
-      />
-    );
+    if (isHorizontal) {
+      const isMajor = val % (stepSize * 10) === 0 || i === 0 || i === steps;
+      const isMid = !isMajor && val % (stepSize * 5) === 0;
+      ticks.push(
+        <View
+          key={i}
+          style={[
+            hStyles.tick,
+            isMajor ? hStyles.tickMajor : isMid ? hStyles.tickMinor : hStyles.tickMicro,
+          ]}
+        />
+      );
+    } else {
+      const isMajor = val % (stepSize * 4) === 0 || i === 0 || i === steps;
+      const isMinor = !isMajor && val % (stepSize * 2) === 0;
+      ticks.push(
+        <View
+          key={i}
+          style={[
+            vStyles.tick,
+            isMajor ? vStyles.tickMajor : isMinor ? vStyles.tickMinor : vStyles.tickMicro,
+          ]}
+        />
+      );
+    }
   }
 
-  // Build labels (show ~6 evenly spaced)
-  const labelCount = 6;
+  // Build labels
+  const labelCount = isHorizontal ? 7 : 6;
   const labelStep = Math.max(1, Math.floor(steps / (labelCount - 1)));
   const labels = [];
   for (let i = 0; i < labelCount; i++) {
     const idx = i === labelCount - 1 ? steps : i * labelStep;
     const val = min + idx * stepSize;
-    const centerIdx = Math.round((value - min) / stepSize);
-    const dist = Math.abs(idx - centerIdx);
-    const isFocus = dist === 0;
-    const isMid = dist <= 1 && !isFocus;
 
-    labels.push(
-      <Text
-        key={i}
-        style={[
-          styles.rulerLabel,
-          isFocus
-            ? styles.rlFocus
-            : isMid
-            ? styles.rlMid
-            : styles.rlDim,
-        ]}
-      >
-        {formatValue ? formatValue(val) : String(val)}
-      </Text>
+    if (isHorizontal) {
+      labels.push(
+        <Text key={i} style={sharedStyles.rulerLabel}>
+          {formatValue ? formatValue(val) : String(val)}
+        </Text>
+      );
+    } else {
+      const centerIdx = Math.round((value - min) / stepSize);
+      const dist = Math.abs(idx - centerIdx);
+      const isFocus = dist === 0;
+      const isMid = dist <= 1 && !isFocus;
+      labels.push(
+        <Text
+          key={i}
+          style={[
+            sharedStyles.rulerLabel,
+            isFocus ? vStyles.rlFocus : isMid ? vStyles.rlMid : vStyles.rlDim,
+          ]}
+        >
+          {formatValue ? formatValue(val) : String(val)}
+        </Text>
+      );
+    }
+  }
+
+  // ─── Horizontal layout ───
+  if (isHorizontal) {
+    return (
+      <View style={hStyles.container}>
+        <View style={hStyles.valueArea}>
+          <Text style={hStyles.valueText}>{displayValue}</Text>
+          <Text style={sharedStyles.valueUnit}>{unitLabel || unit}</Text>
+        </View>
+
+        <View style={[hStyles.rulerWrap, { width: RULER_SIZE_H }]}>
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            style={StyleSheet.absoluteFill}
+            contentContainerStyle={{
+              width: contentSize + RULER_SIZE_H,
+              paddingHorizontal: halfVisible,
+            }}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={ITEM_SIZE}
+            decelerationRate="fast"
+            nestedScrollEnabled
+            scrollEventThrottle={16}
+            onScroll={handleScroll}
+            contentOffset={{ x: initialOffset, y: 0 }}
+          >
+            <View style={hStyles.tickTrack}>{ticks}</View>
+          </ScrollView>
+
+          {/* Center pointer */}
+          <View style={hStyles.pointerColumn} pointerEvents="none">
+            <View style={hStyles.pointerDot} />
+            <View style={hStyles.pointer} />
+          </View>
+
+          {/* Fade left */}
+          <LinearGradient
+            colors={[colors.bg, "rgba(247,245,240,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={hStyles.fadeLeft}
+            pointerEvents="none"
+          />
+          {/* Fade right */}
+          <LinearGradient
+            colors={["rgba(247,245,240,0)", colors.bg]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={hStyles.fadeRight}
+            pointerEvents="none"
+          />
+        </View>
+
+        <View style={[hStyles.labelsRow, { width: RULER_SIZE_H }]}>{labels}</View>
+      </View>
     );
   }
 
-  const initialOffset = Math.round((value - min) / stepSize) * ITEM_HEIGHT;
-  const displayValue = formatValue ? formatValue(value) : String(value);
-
+  // ─── Vertical layout (default) ───
   return (
-    <View style={styles.container}>
-      {/* Ruler pinned to left — absolutely positioned like HTML */}
-      <View style={styles.rulerWrap}>
+    <View style={vStyles.container}>
+      <View style={vStyles.rulerWrap}>
         <ScrollView
           ref={scrollRef}
           style={StyleSheet.absoluteFill}
           contentContainerStyle={{
-            height: contentHeight + RULER_HEIGHT,
+            height: contentSize + RULER_SIZE_V,
             paddingVertical: halfVisible,
           }}
           showsVerticalScrollIndicator={false}
-          snapToInterval={ITEM_HEIGHT}
+          snapToInterval={ITEM_SIZE}
           decelerationRate="fast"
           nestedScrollEnabled
           scrollEventThrottle={16}
           onScroll={handleScroll}
           contentOffset={{ x: 0, y: initialOffset }}
         >
-          <View style={styles.tickTrack}>{ticks}</View>
+          <View style={vStyles.tickTrack}>{ticks}</View>
         </ScrollView>
 
         {/* Pointer with dot */}
-        <View style={styles.pointerRow} pointerEvents="none">
-          <View style={styles.pointer} />
-          <View style={styles.pointerDot} />
+        <View style={vStyles.pointerRow} pointerEvents="none">
+          <View style={vStyles.pointer} />
+          <View style={vStyles.pointerDot} />
         </View>
 
         {/* Fade top */}
         <LinearGradient
           colors={[colors.bg, "rgba(247,245,240,0)"]}
-          style={styles.fadeTop}
+          style={vStyles.fadeTop}
           pointerEvents="none"
         />
         {/* Fade bottom */}
         <LinearGradient
           colors={["rgba(247,245,240,0)", colors.bg]}
-          style={styles.fadeBottom}
+          style={vStyles.fadeBottom}
           pointerEvents="none"
         />
 
         {/* Labels column */}
-        <View style={styles.labelsColumn}>{labels}</View>
+        <View style={vStyles.labelsColumn}>{labels}</View>
       </View>
 
-      {/* Value display — centered in the full container width */}
-      <View style={styles.valueArea}>
-        <Text style={styles.valueText}>{displayValue}</Text>
-        <Text style={styles.valueUnit}>
-          {unitLabel || unit}
-        </Text>
+      <View style={vStyles.valueArea}>
+        <Text style={vStyles.valueText}>{displayValue}</Text>
+        <Text style={sharedStyles.valueUnit}>{unitLabel || unit}</Text>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+// ─── Shared styles ───
+const sharedStyles = StyleSheet.create({
+  rulerLabel: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+    color: colors.ink3,
+  },
+  valueUnit: {
+    fontFamily: fonts.data,
+    fontSize: 14,
+    fontWeight: "700",
+    letterSpacing: 4,
+    textTransform: "uppercase",
+    color: colors.ink3,
+    marginTop: 8,
+  },
+});
+
+// ─── Vertical styles ───
+const vStyles = StyleSheet.create({
   container: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
     paddingVertical: 10,
-    minHeight: RULER_HEIGHT + 20,
+    minHeight: RULER_SIZE_V + 20,
   },
-  // Ruler is absolutely positioned on the left, like HTML .ruler-wrap
   rulerWrap: {
     position: "absolute",
     left: 0,
     top: "50%",
     width: 72,
-    height: RULER_HEIGHT,
-    marginTop: -(RULER_HEIGHT / 2),
+    height: RULER_SIZE_V,
+    marginTop: -(RULER_SIZE_V / 2),
   },
   tickTrack: {
     position: "absolute",
@@ -256,12 +355,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     zIndex: 1,
   },
-  rulerLabel: {
-    fontFamily: fonts.data,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
   rlDim: {
     color: colors.border,
   },
@@ -271,7 +364,6 @@ const styles = StyleSheet.create({
   rlFocus: {
     color: colors.ink3,
   },
-  // Value is in normal flow, centered by the parent container
   valueArea: {
     alignItems: "center",
     justifyContent: "center",
@@ -284,13 +376,102 @@ const styles = StyleSheet.create({
     color: colors.ink,
     lineHeight: 80,
   },
-  valueUnit: {
-    fontFamily: fonts.data,
-    fontSize: 14,
-    fontWeight: "700",
-    letterSpacing: 4,
-    textTransform: "uppercase",
-    color: colors.ink3,
-    marginTop: 8,
+});
+
+// ─── Horizontal styles ───
+const RULER_HEIGHT_H = 80;
+
+const hStyles = StyleSheet.create({
+  container: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+  },
+  valueArea: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 24,
+  },
+  valueText: {
+    fontFamily: fonts.displayBold,
+    fontSize: 72,
+    fontWeight: "900",
+    color: colors.ink,
+    lineHeight: 72,
+  },
+  rulerWrap: {
+    height: RULER_HEIGHT_H,
+    position: "relative",
+    overflow: "hidden",
+  },
+  tickTrack: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 56,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+  },
+  tick: {
+    width: 1.5,
+    borderRadius: 1,
+  },
+  tickMajor: {
+    backgroundColor: colors.borderDark,
+    height: 48,
+  },
+  tickMinor: {
+    backgroundColor: colors.border,
+    height: 28,
+  },
+  tickMicro: {
+    backgroundColor: colors.border,
+    height: 14,
+    opacity: 0.5,
+  },
+  pointerColumn: {
+    position: "absolute",
+    left: "50%",
+    top: 0,
+    alignItems: "center",
+    marginLeft: -1.5,
+    zIndex: 3,
+  },
+  pointer: {
+    width: 3,
+    height: 56,
+    backgroundColor: colors.apex,
+    borderRadius: 2,
+  },
+  pointerDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.apex,
+    marginBottom: -2,
+  },
+  fadeLeft: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 60,
+    zIndex: 2,
+  },
+  fadeRight: {
+    position: "absolute",
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 60,
+    zIndex: 2,
+  },
+  labelsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 6,
+    marginTop: 4,
   },
 });

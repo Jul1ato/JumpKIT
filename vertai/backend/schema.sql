@@ -23,6 +23,14 @@ CREATE TABLE users (
     training_days INTEGER[] DEFAULT '{1,2,3,4,5}',
     sport TEXT,
     equipment JSONB DEFAULT '[]',
+    motivation TEXT,
+    training_duration TEXT,
+    position TEXT,
+    competitive_level TEXT,
+    goal_timeline TEXT,
+    barriers JSONB,
+    training_environment TEXT,
+    focus_priority TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );
 

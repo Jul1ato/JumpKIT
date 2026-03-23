@@ -648,8 +648,8 @@ function EditableWidgetCard({ section, onRemove, drag, isActive, children }: {
   useEffect(() => {
     rotation.value = withRepeat(
       withSequence(
-        withTiming(1.5, { duration: 100 }),
-        withTiming(-1.5, { duration: 100 }),
+        withTiming(0.6, { duration: 150 }),
+        withTiming(-0.6, { duration: 150 }),
       ),
       -1,
       true,
@@ -1033,16 +1033,29 @@ export default function ProgressScreen() {
         <View style={styles.titleRow}>
           <Text style={styles.screenTitle}>{editMode ? 'Customize' : 'Progress'}</Text>
           {editMode ? (
-            <Pressable
-              style={editStyles.doneBtn}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setEditMode(false);
-                setShowGallery(false);
-              }}
-            >
-              <Text style={editStyles.doneBtnText}>Done</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowGallery(true);
+                }}
+                style={[editStyles.addWidgetHeaderBtn, hiddenSections.length === 0 && { opacity: 0.35 }]}
+                disabled={hiddenSections.length === 0}
+                hitSlop={6}
+              >
+                <Ionicons name="add-circle" size={22} color={colors.gain} />
+              </Pressable>
+              <Pressable
+                style={editStyles.doneBtn}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setEditMode(false);
+                  setShowGallery(false);
+                }}
+              >
+                <Text style={editStyles.doneBtnText}>Done</Text>
+              </Pressable>
+            </View>
           ) : (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
@@ -1081,20 +1094,6 @@ export default function ProgressScreen() {
               scrollEnabled={false}
               containerStyle={{ overflow: 'visible' }}
             />
-
-            {/* ── Add Widget button ── */}
-            {hiddenSections.length > 0 && (
-              <Pressable
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setShowGallery(true);
-                }}
-                style={editStyles.addWidgetBtn}
-              >
-                <Ionicons name="add-circle" size={20} color="#fff" />
-                <Text style={editStyles.addWidgetBtnText}>Add Widget</Text>
-              </Pressable>
-            )}
 
             {/* ── Reset ── */}
             <Pressable onPress={resetSections} style={editStyles.resetBtn}>
@@ -1340,28 +1339,9 @@ const editStyles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  // Add Widget button
-  addWidgetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.gain,
-    borderRadius: 20,
-    paddingVertical: 14,
-    marginTop: 8,
-    marginHorizontal: 4,
-    shadowColor: colors.gain,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  addWidgetBtnText: {
-    fontFamily: fonts.displaySemiBold,
-    fontSize: 14,
-    color: '#fff',
-    letterSpacing: 0.5,
+  // Add Widget header button (+ icon next to Done)
+  addWidgetHeaderBtn: {
+    padding: 4,
   },
 
   // Gallery modal

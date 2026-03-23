@@ -189,6 +189,14 @@ class OnboardingRequest(BaseModel):
     workout_duration_minutes: Optional[int] = None
     injury_notes: Optional[str] = None
     sport: str
+    motivation: Optional[str] = None
+    training_duration: Optional[str] = None
+    position: Optional[str] = None
+    competitive_level: Optional[str] = None
+    goal_timeline: Optional[str] = None
+    barriers: Optional[list[str]] = None
+    training_environment: Optional[str] = None
+    focus_priority: Optional[str] = None
 
 
 class OnboardingResponse(BaseModel):

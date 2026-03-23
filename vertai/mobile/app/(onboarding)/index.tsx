@@ -53,7 +53,7 @@ import Svg, {
 } from "react-native-svg";
 import type { AthleteProfile } from "../../services/types";
 
-const TOTAL_STEPS = 12;
+const TOTAL_STEPS = 26;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_LABELS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -113,6 +113,122 @@ const INJURY_CHIPS = [
   { value: "hip_tightness", label: "Hip tightness" },
   { value: "shoulder", label: "Shoulder" },
   { value: "none", label: "None" },
+];
+
+const MOTIVATION_OPTIONS = [
+  { value: "dunk", label: "Dunk a basketball", description: "Program prioritizes max single-effort power." },
+  { value: "game_performance", label: "Jump higher in games", description: "Sport-specific power with conditioning." },
+  { value: "contest", label: "Win a vertical jump contest", description: "Peak performance for a target date." },
+  { value: "athleticism", label: "General athleticism", description: "Balanced power, speed, and explosiveness." },
+  { value: "comeback", label: "Come back from injury", description: "Progressive loading with safety guardrails." },
+];
+
+const TRAINING_DURATION_OPTIONS = [
+  { value: "less_3mo", label: "Just getting started", description: "Less than 3 months of structured training." },
+  { value: "3_6mo", label: "A few months", description: "3-6 months of consistent training." },
+  { value: "1_2yr", label: "1-2 years", description: "Built a solid foundation." },
+  { value: "3yr_plus", label: "3+ years", description: "Extensive training background." },
+];
+
+const POSITION_OPTIONS: Record<string, { value: string; label: string }[]> = {
+  "Basketball": [
+    { value: "guard", label: "Guard" },
+    { value: "wing_forward", label: "Wing / Forward" },
+    { value: "center", label: "Center" },
+    { value: "multiple", label: "Multiple" },
+  ],
+  "Volleyball": [
+    { value: "outside_hitter", label: "Outside Hitter" },
+    { value: "middle_blocker", label: "Middle Blocker" },
+    { value: "setter", label: "Setter" },
+    { value: "libero", label: "Libero" },
+    { value: "opposite", label: "Opposite" },
+  ],
+  "Football": [
+    { value: "wide_receiver", label: "Wide Receiver" },
+    { value: "db_safety", label: "DB / Safety" },
+    { value: "linebacker", label: "Linebacker" },
+    { value: "running_back", label: "Running Back" },
+    { value: "other", label: "Other" },
+  ],
+  "Track & Field": [
+    { value: "high_jump", label: "High Jump" },
+    { value: "long_jump", label: "Long Jump" },
+    { value: "triple_jump", label: "Triple Jump" },
+    { value: "sprints", label: "Sprints" },
+    { value: "other", label: "Other" },
+  ],
+  "Soccer": [
+    { value: "goalkeeper", label: "Goalkeeper" },
+    { value: "attacker", label: "Attacker" },
+    { value: "midfielder", label: "Midfielder" },
+    { value: "defender", label: "Defender" },
+  ],
+};
+
+const COMPETITIVE_LEVEL_OPTIONS = [
+  { value: "recreational", label: "Recreational / Pickup", description: "No formal season. Training year-round." },
+  { value: "high_school", label: "High School", description: "Structured season with school team." },
+  { value: "college", label: "College / University", description: "Competitive collegiate athletics." },
+  { value: "pro", label: "Semi-Pro / Pro", description: "High-level competitive athlete." },
+  { value: "none", label: "I don't compete", description: "Training purely for personal goals." },
+];
+
+const GOAL_TIMELINE_OPTIONS = [
+  { value: "asap", label: "As fast as possible", description: "Aggressive progression. Full commitment." },
+  { value: "2_3mo", label: "2-3 months", description: "Standard timeline for measurable gains." },
+  { value: "next_season", label: "By next season", description: "Build toward a specific season start." },
+  { value: "6mo_plus", label: "6+ months", description: "Long-term athletic development." },
+  { value: "no_rush", label: "No rush", description: "Sustainable, steady progression." },
+];
+
+const BARRIER_OPTIONS = [
+  { value: "no_plan", label: "No structured plan" },
+  { value: "consistency", label: "Lack of consistency" },
+  { value: "plateaued", label: "Plateaued / stuck" },
+  { value: "injury_concerns", label: "Injury concerns" },
+  { value: "no_time", label: "Not enough time" },
+];
+
+const TRAINING_TIME_OPTIONS = [
+  { value: "morning", label: "Morning" },
+  { value: "afternoon", label: "Afternoon" },
+  { value: "evening", label: "Evening" },
+  { value: "varies", label: "It varies" },
+];
+
+const ENVIRONMENT_OPTIONS = [
+  { value: "full_gym", label: "Full gym" },
+  { value: "home_gym", label: "Home gym" },
+  { value: "court_field", label: "Court / Field" },
+  { value: "varies", label: "Varies" },
+];
+
+const FOCUS_OPTIONS = [
+  { value: "max_vertical", label: "Max vertical height", description: "Pure power and explosiveness above all." },
+  { value: "explosiveness", label: "Overall explosiveness", description: "Speed, quickness, and reactive power." },
+  { value: "strength", label: "Strength foundation", description: "Build raw strength to unlock future gains." },
+  { value: "balanced", label: "Balanced program", description: "Equal focus on all athletic qualities." },
+];
+
+const TRIED_OTHER_OPTIONS = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+
+const COMMITMENT_OPTIONS = [
+  { value: "all_in", label: "All in", description: "I'll follow the program exactly as prescribed." },
+  { value: "serious", label: "Serious", description: "I'll train consistently but life happens." },
+  { value: "exploring", label: "Exploring", description: "I want to see what's possible before going hard." },
+];
+
+const REFERRAL_OPTIONS = [
+  { value: "instagram", label: "Instagram" },
+  { value: "tiktok", label: "TikTok" },
+  { value: "youtube", label: "YouTube" },
+  { value: "friend", label: "Friend / Word of Mouth" },
+  { value: "google", label: "Google Search" },
+  { value: "other", label: "Other" },
 ];
 
 const GENERATING_STEPS = [
@@ -290,6 +406,128 @@ function FitnessIcon({ color = colors.ink3 }: { color?: string }) {
   );
 }
 
+/* ─── New icons for expanded onboarding ─── */
+
+function TrophyIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M8 21h8" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M12 17v4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M6 3h12v5a6 6 0 0 1-12 0V3z" stroke={color} strokeWidth={2} />
+      <Path d="M6 5H4a2 2 0 0 0-2 2v1a3 3 0 0 0 3 3h1" stroke={color} strokeWidth={2} />
+      <Path d="M18 5h2a2 2 0 0 1 2 2v1a3 3 0 0 1-3 3h-1" stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function TargetIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Circle cx={12} cy={12} r={6} stroke={color} strokeWidth={2} />
+      <Circle cx={12} cy={12} r={2} fill={color} />
+    </Svg>
+  );
+}
+
+function ComebackIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M9 14l-4 4 4 4" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M5 18h10a4 4 0 0 0 0-8h-1" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M12 2v4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M15.5 3.5L14 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M8.5 3.5L10 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function GameIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 2L2 7l10 5 10-5-10-5z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M12 22V12" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M8 16l4 4 4-4" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function SunIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={4} stroke={color} strokeWidth={2} />
+      <Path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function MoonIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function ClockIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Path d="M12 6v6l4 2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function HomeGymIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M9 22V12h6v10" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function GymIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={2} y={10} width={3} height={4} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={19} y={10} width={3} height={4} rx={1} stroke={color} strokeWidth={2} />
+      <Path d="M5 12h14" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Rect x={5} y={8} width={3} height={8} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={16} y={8} width={3} height={8} rx={1} stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function FieldIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={2} y={4} width={20} height={16} rx={2} stroke={color} strokeWidth={2} />
+      <Line x1={12} y1={4} x2={12} y2={20} stroke={color} strokeWidth={2} />
+      <Circle cx={12} cy={12} r={3} stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function MapPinIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" stroke={color} strokeWidth={2} />
+      <Circle cx={12} cy={9} r={2.5} stroke={color} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function AfternoonIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 3v2M5.64 5.64l1.41 1.41M3 12h2M5.64 18.36l1.41-1.41M12 19v2M18.36 18.36l-1.41-1.41M21 12h-2M18.36 5.64l-1.41 1.41" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={12} cy={12} r={5} stroke={color} strokeWidth={2} />
+      <Path d="M2 20h20" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 function BarbellIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
@@ -418,6 +656,112 @@ function CheckIcon({ color = colors.gain, size = 24 }: { color?: string; size?: 
     </Svg>
   );
 }
+
+function NoPlanIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x={4} y={3} width={16} height={18} rx={2} stroke={color} strokeWidth={2} />
+      <Line x1={9} y1={8} x2={17} y2={8} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={9} y1={12} x2={15} y2={12} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={9} y1={16} x2={13} y2={16} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function ConsistencyIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Path d="M12 6v6l4 2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Line x1={4} y1={4} x2={20} y2={20} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function PlateauIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Polyline points="3 17 8 12 12 12 21 12" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M17 8l4 4-4 4" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function InjuryIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 22c4-2 8-6 8-12a8 8 0 0 0-16 0c0 6 4 10 8 12z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Line x1={12} y1={8} x2={12} y2={13} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={12} cy={16} r={0.5} fill={color} stroke={color} strokeWidth={1} />
+    </Svg>
+  );
+}
+
+function NoTimeIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      <Polyline points="12 6 12 12 16 14" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+const BARRIER_ICONS: Record<string, (props: { color?: string }) => React.ReactNode> = {
+  no_plan: NoPlanIcon,
+  consistency: ConsistencyIcon,
+  plateaued: PlateauIcon,
+  injury_concerns: InjuryIcon,
+  no_time: NoTimeIcon,
+};
+
+function RocketIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+      <Path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M12 13l-2-2" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M21 3s-4.78-.54-9.44 4.12L10 8.69a1 1 0 0 0-.11 1.28l4.14 4.14a1 1 0 0 0 1.28-.11l1.57-1.56C21.54 7.78 21 3 21 3z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function LightningIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function StrengthIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+      <Rect x={1} y={10} width={4} height={4} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={19} y={10} width={4} height={4} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={5} y={7} width={3} height={10} rx={1} stroke={color} strokeWidth={2} />
+      <Rect x={16} y={7} width={3} height={10} rx={1} stroke={color} strokeWidth={2} />
+      <Line x1={8} y1={12} x2={16} y2={12} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function BalanceIcon({ color = colors.ink3 }: { color?: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+      <Line x1={12} y1={3} x2={12} y2={21} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Line x1={4} y1={7} x2={20} y2={7} stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M4 7l2 8h0a3 3 0 0 0 4 0h0l2-8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M12 7l2 8h0a3 3 0 0 0 4 0h0l2-8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Line x1={8} y1={21} x2={16} y2={21} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+const FOCUS_ICONS: Record<string, (props: { color?: string }) => React.ReactNode> = {
+  max_vertical: RocketIcon,
+  explosiveness: LightningIcon,
+  strength: StrengthIcon,
+  balanced: BalanceIcon,
+};
 
 const SPORT_ICONS: Record<string, (props: { color?: string }) => React.ReactNode> = {
   "Basketball": BasketballIcon,
@@ -588,7 +932,76 @@ const INFO_SLIDES: Record<string, {
     titleParts: ["No two programs\n", "are the same."],
     subtitle: "Your sport, experience, and schedule just shaped a program only you will ever see.",
   },
+  athletes_like_you: {
+    titleParts: ["Athletes like you\n", "see results in weeks."],
+    subtitle: "87% of VertAI users add 2-4 inches to their vertical in their first 8-week program.",
+  },
+  your_program_preview: {
+    titleParts: ["Almost there.\n", "Your program is taking shape."],
+    subtitle: "Just a few more details and the AI will build your personalized 8-week plan.",
+  },
 };
+
+/* ─── Animated bar graph for "athletes_like_you" interstitial ─── */
+const BAR_MAX_H = 160;
+const WITHOUT_INCHES = 0.5;
+const WITH_INCHES = 3.2;
+const WITHOUT_BAR_H = (WITHOUT_INCHES / WITH_INCHES) * BAR_MAX_H;
+
+function ProgressGraph() {
+  const withHeight = useRef(new Animated.Value(0)).current;
+  const withoutHeight = useRef(new Animated.Value(0)).current;
+  const labelOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.sequence([
+      Animated.delay(400),
+      Animated.parallel([
+        Animated.timing(withoutHeight, {
+          toValue: WITHOUT_BAR_H,
+          duration: 600,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: false,
+        }),
+        Animated.timing(withHeight, {
+          toValue: BAR_MAX_H,
+          duration: 1000,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: false,
+        }),
+      ]),
+      Animated.timing(labelOpacity, {
+        toValue: 1,
+        duration: 350,
+        useNativeDriver: false,
+      }),
+    ]).start();
+  }, []);
+
+  return (
+    <View style={s.graphCard}>
+      <View style={s.barContainer}>
+        {/* "Without" bar */}
+        <View style={s.barColumn}>
+          <Animated.Text style={[s.barValue, s.barValueMuted, { opacity: labelOpacity }]}>
+            +{WITHOUT_INCHES}"
+          </Animated.Text>
+          <Animated.View style={[s.barWithout, { height: withoutHeight }]} />
+          <Text style={s.barLabel}>Without</Text>
+        </View>
+
+        {/* "With VertAI" bar */}
+        <View style={s.barColumn}>
+          <Animated.Text style={[s.barValue, s.barValueGain, { opacity: labelOpacity }]}>
+            +{WITH_INCHES}"
+          </Animated.Text>
+          <Animated.View style={[s.barWith, { height: withHeight }]} />
+          <Text style={[s.barLabel, { color: colors.ink }]}>With VertAI</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
 
 function InfoSlide({ slideId, onContinue }: { slideId: string; onContinue: () => void }) {
   const slide = INFO_SLIDES[slideId];
@@ -704,6 +1117,12 @@ function InfoSlide({ slideId, onContinue }: { slideId: string; onContinue: () =>
                 </View>
               </View>
             </View>
+          </View>
+        )}
+
+        {slideId === "athletes_like_you" && (
+          <View style={s.infoVisualArea}>
+            <ProgressGraph />
           </View>
         )}
 
@@ -1188,6 +1607,21 @@ export default function OnboardingScreen() {
   const [injuryNotes, setInjuryNotes] = useState("");
   const [sport, setSport] = useState("");
 
+  // New onboarding fields
+  const [motivation, setMotivation] = useState("");
+  const [trainingDuration, setTrainingDuration] = useState("");
+  const [position, setPosition] = useState("");
+  const [competitiveLevel, setCompetitiveLevel] = useState("");
+  const [goalTimeline, setGoalTimeline] = useState("");
+  const [barriers, setBarriers] = useState<string[]>([]);
+  const [trainingTime, setTrainingTime] = useState("");
+  const [trainingEnvironment, setTrainingEnvironment] = useState("");
+  const [focusPriority, setFocusPriority] = useState("");
+  const [triedOtherPrograms, setTriedOtherPrograms] = useState("");
+  const [commitmentLevel, setCommitmentLevel] = useState("");
+  const [referralSource, setReferralSource] = useState("");
+  const [firstName, setFirstName] = useState("");
+
   // Unit conversion helpers
   function toggleToMetric() {
     setHeightValue(Math.round(heightValue * 2.54));
@@ -1289,21 +1723,49 @@ export default function OnboardingScreen() {
       case 4:
         return weightValue > 0;
       case 5:
-        return experience !== "";
+        return motivation !== "";
       case 6:
-        return trainingDaysSelected.length >= 3 && trainingDaysSelected.length <= 6;
+        return experience !== "";
       case 7:
-        return sport !== "";
+        return trainingDuration !== "";
       case 8:
-        return vertUnknown || currentVert > 0;
+        return sport !== "";
       case 9:
-        return goalSkipped || goalVert > 0;
+        return position !== "";
       case 10:
-        return equipment.length > 0;
+        return competitiveLevel !== "";
       case 11:
-        return workoutDuration > 0;
+        return vertUnknown || currentVert > 0;
       case 12:
+        return goalSkipped || goalVert > 0;
+      case 13:
+        return goalTimeline !== "";
+      case 14:
+        return barriers.length > 0;
+      case 15:
+        return trainingDaysSelected.length >= 3 && trainingDaysSelected.length <= 6;
+      case 16:
+        return workoutDuration > 0;
+      case 17:
+        return trainingTime !== "";
+      case 18:
+        return equipment.length > 0;
+      case 19:
+        return trainingEnvironment !== "";
+      case 20:
+        return focusPriority !== "";
+      case 21:
         return true; // injuries are optional
+      case 22:
+        return triedOtherPrograms !== "";
+      case 23:
+        return commitmentLevel !== "";
+      case 24:
+        return referralSource !== "";
+      case 25:
+        return firstName.trim().length > 0;
+      case 26:
+        return true; // summary screen
       default:
         return false;
     }
@@ -1330,6 +1792,15 @@ export default function OnboardingScreen() {
       workout_duration_minutes: workoutDuration || undefined,
       injury_notes: injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes.trim() : ""),
       sport,
+      name: firstName.trim() || "Athlete",
+      motivation: motivation || undefined,
+      training_duration: trainingDuration || undefined,
+      position: position || undefined,
+      competitive_level: competitiveLevel || undefined,
+      goal_timeline: goalTimeline || undefined,
+      barriers: barriers.length > 0 ? barriers : undefined,
+      training_environment: trainingEnvironment || undefined,
+      focus_priority: focusPriority || undefined,
     };
   }
 
@@ -1479,12 +1950,25 @@ export default function OnboardingScreen() {
         setInterstitialId("every_detail");
         return;
       }
-      if (step === 7) {
+      if (step === 10) {
         setInterstitialId("no_two_programs");
         return;
       }
+      if (step === 12) {
+        setInterstitialId("athletes_like_you");
+        return;
+      }
+      if (step === 20) {
+        setInterstitialId("your_program_preview");
+        return;
+      }
+      // Auto-skip position step if sport has no positions
+      if (step === 8 && !POSITION_OPTIONS[sport]) {
+        setStep(10); // skip step 9 (position), go to step 10 (competitive level)
+        return;
+      }
       // When advancing to the goal step, ensure goalVert >= currentVert
-      if (step === 8 && !vertUnknown && goalVert < currentVert) {
+      if (step === 11 && !vertUnknown && goalVert < currentVert) {
         setGoalVert(currentVert + 4);
       }
       setStep((prev) => prev + 1);
@@ -1493,8 +1977,13 @@ export default function OnboardingScreen() {
 
   function handleBack() {
     // Reset skip flags when returning to vertical height steps
-    if (step === 9) setVertUnknown(false);
-    if (step === 10) setGoalSkipped(false);
+    if (step === 12) setVertUnknown(false);
+    if (step === 13) setGoalSkipped(false);
+    // Skip back over position step if sport has no positions
+    if (step === 10 && !POSITION_OPTIONS[sport]) {
+      setStep(8);
+      return;
+    }
     if (step > 1) setStep((prev) => prev - 1);
   }
 
@@ -1581,7 +2070,9 @@ export default function OnboardingScreen() {
   if (interstitialId) {
     const nextStepMap: Record<string, number> = {
       every_detail: 3,
-      no_two_programs: 8,
+      no_two_programs: 11,
+      athletes_like_you: 13,
+      your_program_preview: 21,
     };
     return (
       <InfoSlide
@@ -1661,34 +2152,46 @@ export default function OnboardingScreen() {
   }
 
   // ─── Steps 1-10 ───
+  function toggleBarrier(val: string) {
+    setBarriers((prev) =>
+      prev.includes(val) ? prev.filter((v) => v !== val) : [...prev, val]
+    );
+  }
+
+  function selectTriedOther(val: string) {
+    setTriedOtherPrograms(triedOtherPrograms === val ? "" : val);
+  }
+
+  function selectReferral(val: string) {
+    setReferralSource(referralSource === val ? "" : val);
+  }
+
   const stepContent = () => {
     switch (step) {
+      // ─── Phase 1: Getting to know you (1-4) ───
       case 1:
         return (
           <View style={s.selectGrid}>
             <SelectionCard
               label="Male"
-              description="Baseline metrics calibrated for male physiology."
               selected={gender === "male"}
               onPress={() => setGender("male")}
               icon={<MaleIcon color={gender === "male" ? colors.apex : colors.ink3} />}
-              iconSize="lg"
+              horizontal
             />
             <SelectionCard
               label="Female"
-              description="Baseline metrics calibrated for female physiology."
               selected={gender === "female"}
               onPress={() => setGender("female")}
               icon={<FemaleIcon color={gender === "female" ? colors.apex : colors.ink3} />}
-              iconSize="lg"
+              horizontal
             />
             <SelectionCard
               label="Skip"
-              description="Metrics will be determined from your performance data."
               selected={gender === "other"}
               onPress={() => setGender("other")}
               icon={<OtherIcon color={gender === "other" ? colors.apex : colors.ink3} />}
-              iconSize="lg"
+              horizontal
             />
           </View>
         );
@@ -1793,38 +2296,273 @@ export default function OnboardingScreen() {
               onChange={setWeightValue}
               formatValue={(v) => String(v)}
               unit={useMetric ? "Kilograms" : "Pounds"}
+              orientation="horizontal"
             />
           </>
         );
 
+      // ─── Phase 2: Building your profile (5-10) ───
       case 5:
         return (
           <View style={s.selectGrid}>
-            <SelectionCard
-              label="Beginner"
-              description="New to jump training or structured workouts. Less than 6 months of experience."
-              selected={experience === "beginner"}
-              onPress={() => setExperience("beginner")}
-              icon={<BeginnerIcon color={experience === "beginner" ? colors.apex : colors.ink3} />}
-            />
-            <SelectionCard
-              label="Intermediate"
-              description="Consistent training for 6+ months. Familiar with plyometrics and lifting."
-              selected={experience === "intermediate"}
-              onPress={() => setExperience("intermediate")}
-              icon={<IntermediateIcon color={experience === "intermediate" ? colors.apex : colors.ink3} />}
-            />
-            <SelectionCard
-              label="Advanced"
-              description="2+ years of structured jump and strength training. Competitive athlete."
-              selected={experience === "advanced"}
-              onPress={() => setExperience("advanced")}
-              icon={<AdvancedIcon color={experience === "advanced" ? colors.apex : colors.ink3} />}
-            />
+            {MOTIVATION_OPTIONS.map((opt) => {
+              const isSelected = motivation === opt.value;
+              const icons: Record<string, React.ReactNode> = {
+                dunk: <BasketballIcon color={isSelected ? colors.apex : colors.ink3} />,
+                game_performance: <GameIcon color={isSelected ? colors.apex : colors.ink3} />,
+                contest: <TrophyIcon color={isSelected ? colors.apex : colors.ink3} />,
+                athleticism: <IntermediateIcon color={isSelected ? colors.apex : colors.ink3} />,
+                comeback: <ComebackIcon color={isSelected ? colors.apex : colors.ink3} />,
+              };
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setMotivation(opt.value)}
+                  icon={icons[opt.value]}
+                  horizontal
+                />
+              );
+            })}
           </View>
         );
 
       case 6:
+        return (
+          <View style={s.selectGrid}>
+            <SelectionCard
+              label="Beginner"
+              selected={experience === "beginner"}
+              onPress={() => setExperience("beginner")}
+            />
+            <SelectionCard
+              label="Intermediate"
+              selected={experience === "intermediate"}
+              onPress={() => setExperience("intermediate")}
+            />
+            <SelectionCard
+              label="Advanced"
+              selected={experience === "advanced"}
+              onPress={() => setExperience("advanced")}
+            />
+          </View>
+        );
+
+      case 7:
+        return (
+          <View style={s.selectGrid}>
+            {TRAINING_DURATION_OPTIONS.map((opt) => {
+              const isSelected = trainingDuration === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setTrainingDuration(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      case 8:
+        return (
+          <View style={s.twoColGrid}>
+            {SPORT_OPTIONS.map((sp) => {
+              const IconComp = SPORT_ICONS[sp];
+              const isSelected = sport === sp;
+              return (
+                <View key={sp} style={s.twoColItem}>
+                  <SelectionCard
+                    label={sp}
+                    selected={isSelected}
+                    onPress={() => { setSport(sp); setPosition(""); }}
+                    icon={IconComp ? <IconComp color={isSelected ? colors.apex : colors.ink3} /> : undefined}
+                    iconSize="sm"
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 9: {
+        const positions = POSITION_OPTIONS[sport] || [];
+        return (
+          <View style={s.twoColGrid}>
+            {positions.map((pos) => {
+              const isSelected = position === pos.value;
+              return (
+                <View key={pos.value} style={s.twoColItem}>
+                  <SelectionCard
+                    label={pos.label}
+                    selected={isSelected}
+                    onPress={() => setPosition(pos.value)}
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+      }
+
+      case 10:
+        return (
+          <View style={s.selectGrid}>
+            {COMPETITIVE_LEVEL_OPTIONS.map((opt) => {
+              const isSelected = competitiveLevel === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setCompetitiveLevel(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      // ─── Phase 3: Setting your targets (11-14) ───
+      case 11:
+        return (
+          <>
+            <View style={s.unitToggle}>
+              <TouchableOpacity
+                onPress={toggleToMetric}
+                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
+                  CM
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={toggleToImperial}
+                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
+                  IN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {!vertUnknown && (
+              <RulerSlider
+                min={useMetric ? 20 : 8}
+                max={useMetric ? 120 : 48}
+                step={1}
+                value={currentVert}
+                onChange={setCurrentVert}
+                formatValue={(v) => String(v)}
+                unit={useMetric ? "cm" : "Current Vertical"}
+                unitLabel="Current Vertical"
+              />
+            )}
+          </>
+        );
+
+      case 12:
+        return (
+          <>
+            <View style={s.unitToggle}>
+              <TouchableOpacity
+                onPress={toggleToMetric}
+                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
+                  CM
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={toggleToImperial}
+                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
+              >
+                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
+                  IN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {!goalSkipped && (
+              <RulerSlider
+                min={vertUnknown ? (useMetric ? 40 : 16) : currentVert}
+                max={useMetric ? 150 : 60}
+                step={1}
+                value={goalVert}
+                onChange={setGoalVert}
+                formatValue={(v) => String(v)}
+                unit={useMetric ? "cm" : "Target Vertical"}
+                unitLabel="Target Vertical"
+              />
+            )}
+          </>
+        );
+
+      case 13:
+        return (
+          <View style={s.selectGrid}>
+            {GOAL_TIMELINE_OPTIONS.map((opt) => {
+              const isSelected = goalTimeline === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setGoalTimeline(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      case 14:
+        return (
+          <View style={s.barrierColumn}>
+            {BARRIER_OPTIONS.map((opt) => {
+              const selected = barriers.includes(opt.value);
+              const IconComponent = BARRIER_ICONS[opt.value];
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    toggleBarrier(opt.value);
+                  }}
+                  style={[s.barrierCard, selected && s.barrierCardActive]}
+                  activeOpacity={0.8}
+                >
+                  <View style={[s.barrierIcon, selected && s.barrierIconActive]}>
+                    {IconComponent && <IconComponent color={selected ? colors.apex : colors.ink3} />}
+                  </View>
+                  <Text style={[s.barrierLabel, selected && s.barrierLabelActive]}>
+                    {opt.label}
+                  </Text>
+                  <View style={[s.barrierCheck, selected && s.barrierCheckActive]}>
+                    {selected && (
+                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                        <Polyline
+                          points="4 12 10 18 20 6"
+                          stroke={colors.white}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+
+      // ─── Phase 4: Designing your program (15-20) ───
+      case 15:
         return (
           <View style={s.dayPickerColumn}>
             {DAY_LABELS_FULL.map((label, i) => {
@@ -1877,123 +2615,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 7:
-        return (
-          <View style={s.twoColGrid}>
-            {SPORT_OPTIONS.map((sp) => {
-              const IconComp = SPORT_ICONS[sp];
-              const isSelected = sport === sp;
-              return (
-                <View key={sp} style={s.twoColItem}>
-                  <SelectionCard
-                    label={sp}
-                    selected={isSelected}
-                    onPress={() => setSport(sp)}
-                    icon={IconComp ? <IconComp color={isSelected ? colors.apex : colors.ink3} /> : undefined}
-                    iconSize="sm"
-                    compact
-                  />
-                </View>
-              );
-            })}
-          </View>
-        );
-
-      case 8:
-        return (
-          <>
-            <View style={s.unitToggle}>
-              <TouchableOpacity
-                onPress={toggleToMetric}
-                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
-              >
-                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
-                  CM
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={toggleToImperial}
-                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
-              >
-                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
-                  IN
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {!vertUnknown && (
-              <RulerSlider
-                min={useMetric ? 20 : 8}
-                max={useMetric ? 120 : 48}
-                step={1}
-                value={currentVert}
-                onChange={setCurrentVert}
-                formatValue={(v) => String(v)}
-                unit={useMetric ? "cm" : "Current Vertical"}
-                unitLabel="Current Vertical"
-              />
-            )}
-          </>
-        );
-
-      case 9:
-        return (
-          <>
-            <View style={s.unitToggle}>
-              <TouchableOpacity
-                onPress={toggleToMetric}
-                style={[s.unitToggleBtn, useMetric && s.unitToggleBtnActive]}
-              >
-                <Text style={[s.unitToggleBtnText, useMetric && s.unitToggleBtnTextActive]}>
-                  CM
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={toggleToImperial}
-                style={[s.unitToggleBtn, !useMetric && s.unitToggleBtnActive]}
-              >
-                <Text style={[s.unitToggleBtnText, !useMetric && s.unitToggleBtnTextActive]}>
-                  IN
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {!goalSkipped && (
-              <RulerSlider
-                min={vertUnknown ? (useMetric ? 40 : 16) : currentVert}
-                max={useMetric ? 150 : 60}
-                step={1}
-                value={goalVert}
-                onChange={setGoalVert}
-                formatValue={(v) => String(v)}
-                unit={useMetric ? "cm" : "Target Vertical"}
-                unitLabel="Target Vertical"
-              />
-            )}
-          </>
-        );
-
-      case 10:
-        return (
-          <View style={s.twoColGrid}>
-            {EQUIPMENT_OPTIONS.map((eq) => {
-              const IconComp = EQUIPMENT_ICONS[eq.value];
-              const isSelected = equipment.includes(eq.value);
-              return (
-                <View key={eq.value} style={s.twoColItem}>
-                  <SelectionCard
-                    label={eq.label}
-                    description={EQUIPMENT_DESCS[eq.value]}
-                    selected={isSelected}
-                    onPress={() => toggleEquipment(eq.value)}
-                    icon={IconComp ? <IconComp color={isSelected ? colors.apex : colors.ink3} /> : undefined}
-                    compact
-                  />
-                </View>
-              );
-            })}
-          </View>
-        );
-
-      case 11:
+      case 16:
         return (
           <View style={s.durList}>
             {DURATION_OPTIONS.map((opt) => {
@@ -2060,7 +2682,106 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 12:
+      case 17:
+        return (
+          <View style={s.twoColGrid}>
+            {TRAINING_TIME_OPTIONS.map((opt) => {
+              const isSelected = trainingTime === opt.value;
+              const icons: Record<string, React.ReactNode> = {
+                morning: <SunIcon color={isSelected ? colors.apex : colors.ink3} />,
+                afternoon: <AfternoonIcon color={isSelected ? colors.apex : colors.ink3} />,
+                evening: <MoonIcon color={isSelected ? colors.apex : colors.ink3} />,
+                varies: <ClockIcon color={isSelected ? colors.apex : colors.ink3} />,
+              };
+              return (
+                <View key={opt.value} style={s.twoColItem}>
+                  <SelectionCard
+                    label={opt.label}
+                    selected={isSelected}
+                    onPress={() => setTrainingTime(opt.value)}
+                    icon={icons[opt.value]}
+                    iconSize="sm"
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 18:
+        return (
+          <View style={s.twoColGrid}>
+            {EQUIPMENT_OPTIONS.map((eq) => {
+              const IconComp = EQUIPMENT_ICONS[eq.value];
+              const isSelected = equipment.includes(eq.value);
+              return (
+                <View key={eq.value} style={s.twoColItem}>
+                  <SelectionCard
+                    label={eq.label}
+                    description={EQUIPMENT_DESCS[eq.value]}
+                    selected={isSelected}
+                    onPress={() => toggleEquipment(eq.value)}
+                    icon={IconComp ? <IconComp color={isSelected ? colors.apex : colors.ink3} /> : undefined}
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 19:
+        return (
+          <View style={s.twoColGrid}>
+            {ENVIRONMENT_OPTIONS.map((opt) => {
+              const isSelected = trainingEnvironment === opt.value;
+              const icons: Record<string, React.ReactNode> = {
+                full_gym: <GymIcon color={isSelected ? colors.apex : colors.ink3} />,
+                home_gym: <HomeGymIcon color={isSelected ? colors.apex : colors.ink3} />,
+                court_field: <FieldIcon color={isSelected ? colors.apex : colors.ink3} />,
+                varies: <MapPinIcon color={isSelected ? colors.apex : colors.ink3} />,
+              };
+              return (
+                <View key={opt.value} style={s.twoColItem}>
+                  <SelectionCard
+                    label={opt.label}
+                    selected={isSelected}
+                    onPress={() => setTrainingEnvironment(opt.value)}
+                    icon={icons[opt.value]}
+                    iconSize="sm"
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 20: {
+        return (
+          <View style={s.selectGrid}>
+            {FOCUS_OPTIONS.map((opt) => {
+              const isSelected = focusPriority === opt.value;
+              const IconComp = FOCUS_ICONS[opt.value] || TargetIcon;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setFocusPriority(opt.value)}
+                  icon={<IconComp color={isSelected ? colors.apex : colors.ink3} />}
+                  horizontal
+                />
+              );
+            })}
+          </View>
+        );
+      }
+
+      // ─── Phase 5: Almost done (21-26) ───
+      case 21:
         return (
           <>
             <Text style={s.sectionLabel}>COMMON ISSUES</Text>
@@ -2089,6 +2810,205 @@ export default function OnboardingScreen() {
           </>
         );
 
+      case 22: {
+        const yesColor = triedOtherPrograms === "yes" ? colors.apex : colors.ink3;
+        const noColor = triedOtherPrograms === "no" ? colors.apex : colors.ink3;
+        return (
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <SelectionCard
+                label="Yes"
+                selected={triedOtherPrograms === "yes"}
+                onPress={() => selectTriedOther("yes")}
+                compact
+                icon={
+                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+                    <Circle cx={12} cy={12} r={10} stroke={yesColor} strokeWidth={1.8} />
+                    <Path
+                      d="M8 12.5L10.5 15L16 9"
+                      stroke={yesColor}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </Svg>
+                }
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <SelectionCard
+                label="No"
+                selected={triedOtherPrograms === "no"}
+                onPress={() => selectTriedOther("no")}
+                compact
+                icon={
+                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+                    <Circle cx={12} cy={12} r={10} stroke={noColor} strokeWidth={1.8} />
+                    <Path
+                      d="M15 9L9 15M9 9L15 15"
+                      stroke={noColor}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </Svg>
+                }
+              />
+            </View>
+          </View>
+        );
+      }
+
+      case 23:
+        return (
+          <View style={s.selectGrid}>
+            {COMMITMENT_OPTIONS.map((opt) => {
+              const isSelected = commitmentLevel === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setCommitmentLevel(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      case 24: {
+        const referralIcons: Record<string, (color: string) => React.ReactNode> = {
+          instagram: (c: string) => (
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Rect x={2} y={2} width={20} height={20} rx={5} stroke={c} strokeWidth={1.8} />
+              <Circle cx={12} cy={12} r={5} stroke={c} strokeWidth={1.8} />
+              <Circle cx={17.5} cy={6.5} r={1.2} fill={c} />
+            </Svg>
+          ),
+          tiktok: (c: string) => (
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M16.6 5.82C15.9165 5.03962 15.5397 4.03743 15.54 3H12.45V15.4C12.4262 16.071 12.1429 16.7066 11.6598 17.1729C11.1767 17.6393 10.5315 17.8999 9.86 17.9C8.44 17.9 7.26 16.74 7.26 15.3C7.26 13.58 8.92 12.29 10.63 12.82V9.66C7.18 9.2 4.16 11.88 4.16 15.3C4.16 18.63 6.92 21 9.85 21C12.99 21 15.54 18.45 15.54 15.3V9.01C16.793 9.90985 18.2974 10.3926 19.84 10.39V7.3C19.84 7.3 17.96 7.39 16.6 5.82Z"
+                fill={c}
+              />
+            </Svg>
+          ),
+          youtube: (c: string) => (
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Rect x={2} y={4} width={20} height={16} rx={4} stroke={c} strokeWidth={1.8} />
+              <Path d="M10 9L15 12L10 15V9Z" fill={c} />
+            </Svg>
+          ),
+          friend: (c: string) => (
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Circle cx={9} cy={7} r={3.5} stroke={c} strokeWidth={1.8} />
+              <Path
+                d="M2 20C2 16.6863 4.68629 14 8 14H10C13.3137 14 16 16.6863 16 20"
+                stroke={c}
+                strokeWidth={1.8}
+                strokeLinecap="round"
+              />
+              <Circle cx={17} cy={8} r={2.5} stroke={c} strokeWidth={1.8} />
+              <Path
+                d="M18 14C20.2091 14 22 15.7909 22 18"
+                stroke={c}
+                strokeWidth={1.8}
+                strokeLinecap="round"
+              />
+            </Svg>
+          ),
+          google: (c: string) => (
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Circle cx={11} cy={11} r={7} stroke={c} strokeWidth={1.8} />
+              <Line x1={16} y1={16} x2={21} y2={21} stroke={c} strokeWidth={1.8} strokeLinecap="round" />
+            </Svg>
+          ),
+          other: (c: string) => (
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+              <Circle cx={6} cy={12} r={1.5} fill={c} />
+              <Circle cx={12} cy={12} r={1.5} fill={c} />
+              <Circle cx={18} cy={12} r={1.5} fill={c} />
+            </Svg>
+          ),
+        };
+        return (
+          <View style={s.selectGrid}>
+            {REFERRAL_OPTIONS.map((opt) => {
+              const isSelected = referralSource === opt.value;
+              const iconColor = isSelected ? colors.apex : colors.ink3;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  selected={isSelected}
+                  onPress={() => selectReferral(opt.value)}
+                  icon={referralIcons[opt.value]?.(iconColor)}
+                  iconSize="sm"
+                  horizontal
+                />
+              );
+            })}
+          </View>
+        );
+      }
+
+      case 25:
+        return (
+          <TextInput
+            style={[s.textArea, { height: 56, fontSize: 18, textAlignVertical: "center" }]}
+            value={firstName}
+            onChangeText={setFirstName}
+            placeholder="Your first name"
+            placeholderTextColor={colors.borderDark}
+            autoCapitalize="words"
+            autoFocus
+          />
+        );
+
+      case 26: {
+        const goalText = vertUnknown
+          ? "TBD"
+          : goalSkipped
+          ? `${currentVert}${useMetric ? " cm" : '"'} → TBD`
+          : `${currentVert}${useMetric ? " cm" : '"'} → ${goalVert}${useMetric ? " cm" : '"'}`;
+        const posLabel = POSITION_OPTIONS[sport]?.find((p) => p.value === position)?.label;
+        return (
+          <View style={s.selectGrid}>
+            <View style={[s.infoBanner, { marginBottom: 12 }]}>
+              <Text style={[s.infoBannerText, { color: colors.ink }]}>
+                {sport}{posLabel ? ` — ${posLabel}` : ""}
+              </Text>
+            </View>
+            <View style={[s.infoBanner, { marginBottom: 12 }]}>
+              <Text style={[s.infoBannerText, { color: colors.ink }]}>
+                Vertical: {goalText}
+              </Text>
+            </View>
+            <View style={[s.infoBanner, { marginBottom: 12 }]}>
+              <Text style={[s.infoBannerText, { color: colors.ink }]}>
+                {trainingDaysSelected.length} days/week · {workoutDuration} min sessions
+              </Text>
+            </View>
+            {focusPriority && (
+              <View style={[s.infoBanner, { marginBottom: 12 }]}>
+                <Text style={[s.infoBannerText, { color: colors.ink }]}>
+                  Focus: {FOCUS_OPTIONS.find((f) => f.value === focusPriority)?.label}
+                </Text>
+              </View>
+            )}
+            <View style={s.infoBanner}>
+              <View style={s.infoBannerIcon}>
+                <IntermediateIcon color={colors.signal} />
+              </View>
+              <Text style={s.infoBannerText}>
+                Your personalized 8-week program with {trainingDaysSelected.length * 8} workouts tailored to {firstName.trim() || "you"}.
+              </Text>
+            </View>
+          </View>
+        );
+      }
+
       default:
         return null;
     }
@@ -2112,36 +3032,92 @@ export default function OnboardingScreen() {
       subtitle: "The AI uses this to scale training loads and estimate force output.",
     },
     5: {
+      title: "What's driving you?",
+      subtitle: "The AI prioritizes your program around your #1 motivation.",
+    },
+    6: {
       title: "Training experience?",
       subtitle: "The AI sets intensity and exercise complexity based on where you are.",
     },
-    6: {
-      title: "Which days do you train?",
-      subtitle: "Tap the days you're available. The AI builds rest days around your schedule.",
-    },
     7: {
+      title: "How long have you been training?",
+      subtitle: "This helps the AI set the right starting intensity.",
+    },
+    8: {
       title: "What's your sport?",
       subtitle: "Your jump training program is built to complement your sport's demands.",
     },
-    8: {
+    9: {
+      title: "What position do you play?",
+      subtitle: "The AI tailors jumping patterns to your role.",
+    },
+    10: {
+      title: "What level do you compete at?",
+      subtitle: "The AI adjusts program intensity and periodization to match.",
+    },
+    11: {
       title: "Current jump height?",
       subtitle: "Not sure? Skip for now — the AI will measure it from your first recording.",
     },
-    9: {
+    12: {
       title: "Set your goal",
       subtitle: "The AI designs your program to close this gap as fast as safely possible.",
     },
-    10: {
-      title: "What do you have?",
-      subtitle: "The AI only programs exercises your equipment supports.",
+    13: {
+      title: "When do you want to reach your goal?",
+      subtitle: "The AI paces your progression to match your timeline.",
     },
-    11: {
+    14: {
+      title: "What's been stopping you?",
+      subtitle: "Be honest — the AI builds around your real challenges.",
+    },
+    15: {
+      title: "Which days do you train?",
+      subtitle: "Tap the days you're available. The AI builds rest days around your schedule.",
+    },
+    16: {
       title: "How long can you train?",
       subtitle: "The AI will build workouts that fit within your available time.",
     },
-    12: {
+    17: {
+      title: "When do you usually train?",
+      subtitle: "This helps optimize your program structure.",
+    },
+    18: {
+      title: "What do you have?",
+      subtitle: "The AI only programs exercises your equipment supports.",
+    },
+    19: {
+      title: "Where do you train most?",
+      subtitle: "The AI factors in your environment for exercise selection.",
+    },
+    20: {
+      title: "What should we prioritize?",
+      subtitle: "The AI will weight your program toward your top priority.",
+    },
+    21: {
       title: "Anything the AI should know?",
       subtitle: "The AI will avoid risky exercises and progress you safely.",
+    },
+    22: {
+      title: "Have you tried other programs?",
+      subtitle: "This helps us understand what you need differently.",
+    },
+    23: {
+      title: "How committed are you?",
+      subtitle: "There's no wrong answer — this calibrates your program intensity.",
+    },
+    24: {
+      title: "How did you hear about us?",
+      subtitle: "This helps us keep improving VertAI.",
+    },
+    25: {
+      title: "What should we call you?",
+      subtitle: "Your AI coach will address you by name.",
+    },
+    26: {
+      title: "Your personalized program",
+      subtitle: "Here's what the AI will build for you.",
     },
   };
 
@@ -2156,19 +3132,19 @@ export default function OnboardingScreen() {
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
         onBack={step > 1 ? handleBack : undefined}
-        onSkip={step === 8 ? handleSkip : undefined}
+        onSkip={step === 11 ? handleSkip : undefined}
         nextLabel={step === TOTAL_STEPS ? "Build My Program" : "Continue"}
         nextDisabled={!canProceed()}
-        fillContent={step === 3 || step === 4 || step === 8 || step === 9}
+        fillContent={step === 3 || step === 4 || step === 11 || step === 12}
         secondaryAction={
-          step === 8 ? (
+          step === 11 ? (
             <TouchableOpacity
               onPress={() => { setVertUnknown(true); handleNext(); }}
               style={s.notSureLink}
             >
               <Text style={s.notSureLinkText}>I'm not sure</Text>
             </TouchableOpacity>
-          ) : step === 9 ? (
+          ) : step === 12 ? (
             <TouchableOpacity
               onPress={() => { setGoalSkipped(true); handleNext(); }}
               style={s.notSureLink}
@@ -2528,6 +3504,60 @@ const s = StyleSheet.create({
     fontSize: 12,
     color: colors.ink2,
     lineHeight: 19,
+  },
+
+  // ─── Barriers ───
+  barrierColumn: {
+    gap: 10,
+    marginTop: 4,
+  },
+  barrierCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  barrierCardActive: {
+    borderColor: colors.apex,
+    backgroundColor: colors.apexLight,
+  },
+  barrierIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  barrierIconActive: {
+    backgroundColor: colors.apex + "20",
+  },
+  barrierLabel: {
+    flex: 1,
+    marginLeft: 14,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  barrierLabelActive: {
+    color: colors.apex,
+  },
+  barrierCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  barrierCheckActive: {
+    borderColor: colors.apex,
+    backgroundColor: colors.apex,
   },
 
   // ─── Form steps ───
@@ -3460,5 +4490,61 @@ const s = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     backgroundColor: colors.apex,
+  },
+
+  // ─── Bar graph (athletes_like_you interstitial) ───
+  graphCard: {
+    width: "100%",
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 20,
+    paddingTop: 28,
+    paddingBottom: 20,
+    paddingHorizontal: 24,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  barContainer: {
+    flexDirection: "row" as const,
+    justifyContent: "center" as const,
+    alignItems: "flex-end" as const,
+    gap: 40,
+  },
+  barColumn: {
+    alignItems: "center" as const,
+    width: 80,
+  },
+  barValue: {
+    fontFamily: fonts.displayBold,
+    fontSize: 22,
+    marginBottom: 8,
+  },
+  barValueMuted: {
+    color: colors.ink3,
+  },
+  barValueGain: {
+    color: colors.gain,
+  },
+  barWithout: {
+    width: 64,
+    backgroundColor: colors.surface2,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  barWith: {
+    width: 64,
+    backgroundColor: colors.gain,
+    borderRadius: 10,
+  },
+  barLabel: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.ink3,
+    marginTop: 10,
   },
 });

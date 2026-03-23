@@ -361,6 +361,32 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
     else:
         lines.append("No injuries or limitations reported.")
 
+    # Extended profile fields from onboarding
+    motivation = profile.get("motivation")
+    if motivation:
+        lines.append(f"Primary motivation: {motivation}")
+    training_dur = profile.get("training_duration")
+    if training_dur:
+        lines.append(f"Training history: {training_dur}")
+    position = profile.get("position")
+    if position:
+        lines.append(f"Position / role: {position}")
+    comp_level = profile.get("competitive_level")
+    if comp_level:
+        lines.append(f"Competitive level: {comp_level}")
+    timeline = profile.get("goal_timeline")
+    if timeline:
+        lines.append(f"Goal timeline: {timeline}")
+    barriers = profile.get("barriers")
+    if barriers:
+        lines.append(f"Training barriers: {', '.join(barriers)}")
+    env = profile.get("training_environment")
+    if env:
+        lines.append(f"Training environment: {env}")
+    focus = profile.get("focus_priority")
+    if focus:
+        lines.append(f"Program focus priority: {focus}")
+
     if previous_program:
         lines.append(_summarize_previous_program(previous_program))
 

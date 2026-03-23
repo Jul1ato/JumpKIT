@@ -45,18 +45,6 @@ export default function StepContainer({
 }: StepContainerProps) {
   const progress = Math.max(20, ((step) / totalSteps) * 100);
 
-  const bodyContent = (
-    <>
-      <Text style={styles.title}>{title}</Text>
-      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-      {fillContent ? (
-        <View style={styles.contentFill}>{children}</View>
-      ) : (
-        <View style={styles.content}>{children}</View>
-      )}
-    </>
-  );
-
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -90,7 +78,7 @@ export default function StepContainer({
           <View style={styles.spacer38} />
         )}
         <Text style={styles.stepNum}>
-          {step <= 3 ? "Getting to know you" : step <= 6 ? "Building your profile" : step <= 8 ? "Setting your targets" : "Almost done"}
+          {step <= 4 ? "Getting to know you" : step <= 10 ? "Building your profile" : step <= 14 ? "Setting your targets" : step <= 20 ? "Designing your program" : "Almost done"}
         </Text>
         {onSkip ? (
           <TouchableOpacity onPress={onSkip}>
@@ -101,15 +89,24 @@ export default function StepContainer({
         )}
       </View>
 
+      {/* Title pinned at top */}
+      <View style={styles.titleArea}>
+        <Text style={styles.title}>{title}</Text>
+        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+      </View>
+
+      {/* Content centered in remaining space */}
       {fillContent ? (
-        <View style={styles.bodyFill}>{bodyContent}</View>
+        <View style={styles.bodyFill}>
+          <View style={styles.contentFill}>{children}</View>
+        </View>
       ) : (
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {bodyContent}
+          <View style={styles.content}>{children}</View>
         </ScrollView>
       )}
 
@@ -183,14 +180,19 @@ const styles = StyleSheet.create({
   scroll: {
     flex: 1,
   },
-  scrollContent: {
-    padding: 24,
+  titleArea: {
+    paddingHorizontal: 24,
     paddingTop: 20,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingBottom: 24,
   },
   bodyFill: {
     flex: 1,
-    padding: 24,
-    paddingTop: 20,
+    paddingHorizontal: 24,
   },
   title: {
     fontFamily: fonts.displayBold,
@@ -205,14 +207,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.ink3,
     lineHeight: 21,
-    marginBottom: 20,
+    marginBottom: 0,
   },
-  content: {
-    marginTop: spacing.sm,
-  },
+  content: {},
   contentFill: {
     flex: 1,
-    marginTop: spacing.sm,
+    justifyContent: "center",
   },
   bottomArea: {
     paddingHorizontal: 24,

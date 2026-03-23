@@ -52,6 +52,14 @@ def onboard_user(
             "sport": req.sport,
             "equipment": req.equipment,
             "workout_duration_minutes": req.workout_duration_minutes,
+            "motivation": req.motivation,
+            "training_duration": req.training_duration,
+            "position": req.position,
+            "competitive_level": req.competitive_level,
+            "goal_timeline": req.goal_timeline,
+            "barriers": req.barriers,
+            "training_environment": req.training_environment,
+            "focus_priority": req.focus_priority,
         }
 
         if not existing:
@@ -122,6 +130,14 @@ def sync_guest_data(
             "sport": req.sport,
             "equipment": req.equipment,
             "workout_duration_minutes": req.workout_duration_minutes,
+            "motivation": req.motivation,
+            "training_duration": req.training_duration,
+            "position": req.position,
+            "competitive_level": req.competitive_level,
+            "goal_timeline": req.goal_timeline,
+            "barriers": req.barriers,
+            "training_environment": req.training_environment,
+            "focus_priority": req.focus_priority,
         }
 
         if not existing:
@@ -584,6 +600,14 @@ def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
         "equipment": user.get("equipment", []),
         "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
+        "motivation": user.get("motivation"),
+        "training_duration": user.get("training_duration"),
+        "position": user.get("position"),
+        "competitive_level": user.get("competitive_level"),
+        "goal_timeline": user.get("goal_timeline"),
+        "barriers": user.get("barriers"),
+        "training_environment": user.get("training_environment"),
+        "focus_priority": user.get("focus_priority"),
     }
 
     # Generate new program with previous program context for progression
@@ -628,6 +652,14 @@ def _upgrade_program_to_ai(user_id: str, user: dict, old_program: dict) -> dict:
         "equipment": user.get("equipment", []),
         "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
+        "motivation": user.get("motivation"),
+        "training_duration": user.get("training_duration"),
+        "position": user.get("position"),
+        "competitive_level": user.get("competitive_level"),
+        "goal_timeline": user.get("goal_timeline"),
+        "barriers": user.get("barriers"),
+        "training_environment": user.get("training_environment"),
+        "focus_priority": user.get("focus_priority"),
     }
 
     program_data = generate_program(profile)

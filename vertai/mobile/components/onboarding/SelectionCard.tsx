@@ -11,6 +11,7 @@ interface SelectionCardProps {
   icon?: React.ReactNode;
   iconSize?: "sm" | "md" | "lg";
   compact?: boolean;
+  horizontal?: boolean;
 }
 
 export default function SelectionCard({
@@ -21,6 +22,7 @@ export default function SelectionCard({
   icon,
   iconSize = "md",
   compact = false,
+  horizontal = false,
 }: SelectionCardProps) {
   const handlePress = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -41,42 +43,35 @@ export default function SelectionCard({
         styles.card,
         selected && styles.cardSelected,
         compact && styles.cardCompact,
+        horizontal && styles.cardHorizontal,
       ]}
       activeOpacity={0.7}
     >
-      {/* Radio indicator (not shown on compact) */}
-      {!compact && (
-        <View style={[styles.radio, selected && styles.radioSelected]}>
-          {selected && (
-            <View style={styles.radioCheck}>
-              <Text style={styles.radioCheckmark}>✓</Text>
-            </View>
-          )}
-        </View>
-      )}
-
       {icon && (
         <View
           style={[
             iconContainerStyle,
             selected && styles.iconSelected,
             compact && styles.iconCompactCenter,
+            horizontal && styles.iconHorizontal,
           ]}
         >
           {icon}
         </View>
       )}
-      <Text
-        style={[
-          styles.label,
-          compact && styles.labelCompact,
-        ]}
-      >
-        {label}
-      </Text>
-      {description && !compact && (
-        <Text style={styles.desc}>{description}</Text>
-      )}
+      <View style={horizontal ? styles.textColumn : undefined}>
+        <Text
+          style={[
+            styles.label,
+            compact && styles.labelCompact,
+          ]}
+        >
+          {label}
+        </Text>
+        {description && !compact && (
+          <Text style={styles.desc}>{description}</Text>
+        )}
+      </View>
     </TouchableOpacity>
   );
 }
@@ -105,33 +100,6 @@ const styles = StyleSheet.create({
     padding: 14,
     alignItems: "center",
     borderWidth: 1.5,
-  },
-  // Radio indicator
-  radio: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  radioSelected: {
-    borderWidth: 0,
-    backgroundColor: colors.apex,
-  },
-  radioCheck: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radioCheckmark: {
-    color: colors.white,
-    fontSize: 11,
-    fontWeight: "700",
-    lineHeight: 14,
   },
   // Icon containers
   iconLg: {
@@ -183,5 +151,18 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: colors.ink3,
     lineHeight: 18,
+  },
+  // Horizontal layout
+  cardHorizontal: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+  },
+  iconHorizontal: {
+    marginBottom: 0,
+    marginRight: 14,
+  },
+  textColumn: {
+    flex: 1,
   },
 });
