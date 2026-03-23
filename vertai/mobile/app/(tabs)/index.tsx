@@ -8,9 +8,10 @@ import { colors, fonts } from '@/constants/theme';
 import { fetchDashboard, logWorkout } from '@/services/api';
 import type { DashboardData } from '@/services/api';
 import { getProfile, getProgramData, getWorkoutLogs, getUnsyncedWorkoutLogs, markWorkoutLogsSynced, isGuestMode } from '@/services/storage';
-import { ChatContext } from './_layout';
+import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 
 function VertLogo() {
   return (
@@ -201,6 +202,8 @@ function ActivityIcon({ type }: { type: string }) {
 export default function HomeScreen() {
   const router = useRouter();
   const { session } = useAuth();
+  const { formatInches } = useUnits();
+  const { session: analysisSession, coaching: analysisCoaching } = useCoachAnalysis();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -364,43 +367,116 @@ export default function HomeScreen() {
         <HeroGrid data={dashboard} />
         <AiNudge text={dashboard.nudge_text} />
 
-        <Text style={styles.sectionLabel}>Your Biomechanics</Text>
-        <View style={styles.logCard}>
-          <View style={styles.logCardContent}>
-            <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
-              Record a jump analysis with AI Coach to see your biomechanics data here.
-            </Text>
-          </View>
-        </View>
-
-        {dashboard.recent_activity.length > 0 ? (
-          <>
-            <Text style={styles.sectionLabel}>Recent Activity</Text>
-            {dashboard.recent_activity.map((item, i) => (
-              <LogCard
-                key={i}
-                icon={<ActivityIcon type={item.type} />}
-                iconBg={item.type === 'analysis' ? colors.signalLight : colors.gainLight}
-                title={item.title}
-                time={item.time}
-                stat={item.subtitle}
-                tags={[]}
-                onPress={item.type === 'workout' ? () => router.push(`/workout-detail?logIndex=${i}`) : undefined}
-              />
-            ))}
-          </>
-        ) : (
-          <>
-            <Text style={styles.sectionLabel}>Recent Activity</Text>
-            <View style={styles.logCard}>
-              <View style={styles.logCardContent}>
-                <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
-                  Complete your first workout to see activity here.
+        <Text style={[styles.sectionLabel, { marginBottom: 12, marginTop: 6 }]}>Your Biomechanics</Text>
+        {analysisSession?.measurements ? (
+          <View style={styles.biomechanicsCard}>
+            <View style={styles.biomechanicsRow}>
+              <View style={styles.biomechanicsStat}>
+                <Text style={[styles.biomechanicsVal, { color: colors.ink }]}>
+                  {analysisSession.measurements.vertical_inches != null ? formatInches(Math.round(analysisSession.measurements.vertical_inches)) : '--'}
                 </Text>
+                <Text style={styles.biomechanicsLabel}>Vertical</Text>
+              </View>
+              <View style={styles.biomechanicsStat}>
+                <Text style={[styles.biomechanicsVal, { color: colors.apex }]}>
+                  {analysisSession.measurements.knee_angle != null ? `${Math.round(analysisSession.measurements.knee_angle)}°` : '--'}
+                </Text>
+                <Text style={styles.biomechanicsLabel}>Knee</Text>
+              </View>
+              <View style={styles.biomechanicsStat}>
+                <Text style={[styles.biomechanicsVal, { color: colors.signal }]}>
+                  {analysisSession.measurements.trunk_lean != null ? `${Math.round(analysisSession.measurements.trunk_lean)}°` : '--'}
+                </Text>
+                <Text style={styles.biomechanicsLabel}>Trunk</Text>
+              </View>
+              <View style={styles.biomechanicsStat}>
+                <Text style={[styles.biomechanicsVal, { color: colors.gain }]}>
+                  {analysisSession.measurements.force_multiplier != null ? `${analysisSession.measurements.force_multiplier.toFixed(1)}x` : '--'}
+                </Text>
+                <Text style={styles.biomechanicsLabel}>Force</Text>
               </View>
             </View>
-          </>
+            {analysisCoaching?.form_grade && (
+              <View style={styles.biomechanicsGrade}>
+                <Text style={styles.biomechanicsGradeLabel}>Form Grade</Text>
+                <Text style={[styles.biomechanicsGradeVal, { color: (analysisCoaching.form_score ?? 0) >= 80 ? colors.gain : (analysisCoaching.form_score ?? 0) >= 60 ? colors.signal : colors.apex }]}>
+                  {analysisCoaching.form_grade}
+                </Text>
+              </View>
+            )}
+          </View>
+        ) : (
+          <View style={styles.logCard}>
+            <View style={styles.logCardContent}>
+              <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
+                Tap the Coach button to analyze a jump and see your biomechanics.
+              </Text>
+            </View>
+          </View>
         )}
+
+        {(() => {
+          // Merge analysis session into recent activity
+          const allActivity = [...dashboard.recent_activity];
+          if (analysisSession?.measurements && analysisSession.recorded_at) {
+            const m = analysisSession.measurements;
+            const daysAgo = Math.round((Date.now() - new Date(analysisSession.recorded_at).getTime()) / 86400000);
+            const timeStr = daysAgo <= 0 ? 'Today' : daysAgo === 1 ? 'Yesterday' : `${daysAgo} days ago`;
+            const vertStr = m.vertical_inches != null ? formatInches(Math.round(m.vertical_inches)) : '';
+            const kneeStr = m.knee_angle != null ? `Knee ${Math.round(m.knee_angle)}°` : '';
+            const stat = [vertStr, kneeStr].filter(Boolean).join(' · ');
+            allActivity.unshift({
+              type: 'analysis',
+              title: 'Jump analysis completed',
+              subtitle: stat,
+              time: timeStr,
+            });
+          }
+          return allActivity.length > 0 ? (
+            <>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionLabel}>Recent Activity</Text>
+                <Pressable style={styles.seeAllBtn} onPress={() => router.push('/activity')}>
+                  <Text style={styles.seeAllText}>See all</Text>
+                  <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points="9 18 15 12 9 6" />
+                  </Svg>
+                </Pressable>
+              </View>
+              {allActivity.map((item, i) => (
+                <LogCard
+                  key={i}
+                  icon={<ActivityIcon type={item.type} />}
+                  iconBg={item.type === 'analysis' ? colors.signalLight : colors.gainLight}
+                  title={item.title}
+                  time={item.time}
+                  stat={item.subtitle}
+                  tags={[]}
+                  onPress={
+                    item.type === 'analysis'
+                      ? () => router.push('/(tabs)/coach')
+                      : item.type === 'workout'
+                      ? () => router.push(`/workout-detail?logIndex=${i}`)
+                      : undefined
+                  }
+                />
+              ))}
+            </>
+          ) : (
+            <>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionLabel}>Recent Activity</Text>
+              </View>
+              <View style={styles.logCard}>
+                <View style={styles.logCardContent}>
+                  <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', paddingVertical: 12 }}>
+                    Complete your first workout to see activity here.
+                  </Text>
+                </View>
+              </View>
+            </>
+          );
+        })()}
       </ScrollView>
     </SafeAreaView>
   );
@@ -479,7 +555,10 @@ const styles = StyleSheet.create({
   bioHint: { fontFamily: fonts.body, fontSize: 11, color: colors.borderDark, marginTop: 1 },
 
   // Section Label
-  sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3, marginBottom: 12, marginTop: 6 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: 6 },
+  sectionLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 4, textTransform: 'uppercase', color: colors.ink3 },
+  seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  seeAllText: { fontFamily: fonts.dataSemiBold, fontSize: 11, color: colors.ink3 },
 
   // Log Cards
   logCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16, marginBottom: 10, flexDirection: 'row', gap: 14, alignItems: 'center' },
@@ -492,4 +571,14 @@ const styles = StyleSheet.create({
   logCardStat: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.ink, marginBottom: 8 },
   logCardTags: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   logTag: { fontFamily: fonts.body, fontSize: 11, color: colors.ink3 },
+
+  // Biomechanics Card
+  biomechanicsCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16, marginBottom: 10 },
+  biomechanicsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  biomechanicsStat: { alignItems: 'center', flex: 1 },
+  biomechanicsVal: { fontFamily: fonts.data, fontSize: 20, lineHeight: 22, marginBottom: 4 },
+  biomechanicsLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.ink3, opacity: 0.75 },
+  biomechanicsGrade: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
+  biomechanicsGradeLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3 },
+  biomechanicsGradeVal: { fontFamily: fonts.displayBold, fontSize: 20, lineHeight: 22 },
 });

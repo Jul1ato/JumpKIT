@@ -38,6 +38,12 @@
       "expo-secure-store",
       "expo-apple-authentication",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "VertAI needs access to your photo library to select jump videos for analysis."
+        }
+      ],
+      [
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.936912216410-gl9prbhlgr8sbff8s2bp4r35jt62o5pl"

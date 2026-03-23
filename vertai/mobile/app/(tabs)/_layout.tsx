@@ -5,7 +5,9 @@ import Svg, { Path, Polyline, Line, Circle, Rect } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import ChatModal from '@/components/ChatModal';
+import RecordInstructionsModal from '@/components/RecordInstructionsModal';
 import { useSubscription } from '@/contexts/SubscriptionContext';
+import { CoachAnalysisProvider, useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 
 // Context so child screens can open the chat modal
 export const ChatContext = createContext<{ openChat: () => void }>({ openChat: () => {} });
@@ -70,6 +72,7 @@ const TAB_ICONS: Record<string, React.FC<{ color: string }>> = {
 function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps & { isPro?: boolean }) {
   const router = useRouter();
   const { isPro, presentPaywall } = useSubscription();
+  const { startAnalysis } = useCoachAnalysis();
   // Split tabs: left pair, center FAB, right pair
   const leftTabs = state.routes.filter((r) => r.name === 'index' || r.name === 'train');
   const rightTabs = state.routes.filter((r) => r.name === 'progress' || r.name === 'settings');
@@ -115,10 +118,7 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps & { 
             <Pressable
               style={[styles.fab, isCoachFocused && styles.fabActive]}
               onPress={() => {
-                const event = navigation.emit({ type: 'tabPress', target: coachRoute.key, canPreventDefault: true });
-                if (!event.defaultPrevented) {
-                  navigation.navigate(coachRoute.name);
-                }
+                startAnalysis();
               }}
             >
               <CoachIcon color="#FFFFFF" size={22} />
@@ -145,11 +145,11 @@ function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps & { 
 
 // ---------- Tab Layout ----------
 
-export default function TabLayout() {
-  const [chatVisible, setChatVisible] = useState(false);
+function TabLayoutInner() {
+  const { showInstructions, handleInstructionsDone } = useCoachAnalysis();
 
   return (
-    <ChatContext.Provider value={{ openChat: () => setChatVisible(true) }}>
+    <>
       <Tabs
         tabBar={(props) => <CustomTabBar {...props} />}
         screenOptions={{ headerShown: false }}
@@ -160,6 +160,19 @@ export default function TabLayout() {
         <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
         <Tabs.Screen name="coach" options={{ title: 'AI Coach' }} />
       </Tabs>
+      <RecordInstructionsModal visible={showInstructions} onDone={handleInstructionsDone} />
+    </>
+  );
+}
+
+export default function TabLayout() {
+  const [chatVisible, setChatVisible] = useState(false);
+
+  return (
+    <ChatContext.Provider value={{ openChat: () => setChatVisible(true) }}>
+      <CoachAnalysisProvider>
+        <TabLayoutInner />
+      </CoachAnalysisProvider>
       <ChatModal visible={chatVisible} onClose={() => setChatVisible(false)} />
     </ChatContext.Provider>
   );

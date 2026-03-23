@@ -1,15 +1,33 @@
-import { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Modal, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect, Line, Polyline, Path, Circle } from 'react-native-svg';
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
+import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
 import type { ProgressData, ProgressMilestone, TrainingStats } from '@/services/api';
-import { getProfile, getWorkoutLogs, isGuestMode } from '@/services/storage';
+import { getProfile, getWorkoutLogs, isGuestMode, getProgressSections, saveProgressSections } from '@/services/storage';
+import type { BenchmarkSection } from '@/services/storage';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { useAuth } from '@/contexts/AuthContext';
 import ProTeaser from '@/components/ProTeaser';
+
+/* ── Default benchmark sections ── */
+const DEFAULT_SECTIONS: BenchmarkSection[] = [
+  { id: 'consistency',    label: 'Weekly Goal',      visible: true, order: 0 },
+  { id: 'training_stats', label: 'Training Stats',   visible: true, order: 1 },
+  { id: 'summary_stats',  label: 'Summary Stats',    visible: true, order: 2 },
+  { id: 'training_chart', label: 'Workout Chart',    visible: true, order: 3 },
+  { id: 'strength_chart', label: 'Strength Trend',   visible: true, order: 4 },
+  { id: 'volume_chart',   label: 'Volume Chart',     visible: true, order: 5 },
+  { id: 'heatmap',        label: 'Training Heatmap', visible: true, order: 6 },
+  { id: 'jump_analysis',  label: 'Jump Analysis',    visible: true, order: 7, proOnly: true },
+  { id: 'milestones',     label: 'Milestones',       visible: true, order: 8, proOnly: true },
+];
 
 /* ── Mock data for free users (blurred jump preview) ── */
 const MOCK_JUMP_HISTORY = [
@@ -603,6 +621,90 @@ function renderMilestones(milestones: ProgressMilestone[]) {
   });
 }
 
+/* ── Section icon mapping for gallery ── */
+const SECTION_ICONS: Record<string, string> = {
+  consistency: 'flame-outline',
+  training_stats: 'stats-chart-outline',
+  summary_stats: 'grid-outline',
+  training_chart: 'bar-chart-outline',
+  strength_chart: 'trending-up-outline',
+  volume_chart: 'analytics-outline',
+  heatmap: 'calendar-outline',
+  jump_analysis: 'rocket-outline',
+  milestones: 'trophy-outline',
+};
+
+/* ── Edit-mode widget card (shows actual widget content) ── */
+
+function EditableWidgetCard({ section, onRemove, drag, isActive, children }: {
+  section: BenchmarkSection;
+  onRemove: () => void;
+  drag: () => void;
+  isActive: boolean;
+  children: React.ReactNode;
+}) {
+  const rotation = useSharedValue(0);
+
+  useEffect(() => {
+    rotation.value = withRepeat(
+      withSequence(
+        withTiming(1.5, { duration: 100 }),
+        withTiming(-1.5, { duration: 100 }),
+      ),
+      -1,
+      true,
+    );
+    return () => { rotation.value = 0; };
+  }, []);
+
+  const jiggleStyle = useAnimatedStyle(() => ({
+    transform: [{ rotateZ: `${rotation.value}deg` }, { scale: 0.97 }],
+  }));
+
+  return (
+    <ScaleDecorator>
+      <Animated.View style={[editStyles.widgetCard, jiggleStyle, isActive && editStyles.widgetCardDragging]}>
+        {/* Red minus badge */}
+        <Pressable onPress={onRemove} style={editStyles.removeBadge} hitSlop={8}>
+          <View style={editStyles.removeBadgeInner}>
+            <Svg width={10} height={2} viewBox="0 0 10 2">
+              <Rect x={0} y={0} width={10} height={2} rx={1} fill="#fff" />
+            </Svg>
+          </View>
+        </Pressable>
+
+        {/* Section label header */}
+        <View style={editStyles.widgetHeader}>
+          <Text style={editStyles.widgetLabel}>{section.label}</Text>
+          {section.proOnly && (
+            <View style={editStyles.proBadge}>
+              <Text style={editStyles.proBadgeText}>PRO</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Actual widget content — non-interactive during edit */}
+        <Pressable
+          onLongPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            drag();
+          }}
+          delayLongPress={150}
+        >
+          <View pointerEvents="none" style={editStyles.widgetContent}>
+            {children}
+          </View>
+        </Pressable>
+
+        {/* Drag handle affordance */}
+        <View style={editStyles.dragAffordance}>
+          <View style={editStyles.dragPill} />
+        </View>
+      </Animated.View>
+    </ScaleDecorator>
+  );
+}
+
 /* ── Main Screen ── */
 
 export default function ProgressScreen() {
@@ -613,10 +715,63 @@ export default function ProgressScreen() {
   const [goal, setGoal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [dayCounts, setDayCounts] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
+  const [sections, setSections] = useState<BenchmarkSection[]>(DEFAULT_SECTIONS);
+  const [editMode, setEditMode] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
 
   useEffect(() => {
     loadProgress();
+    loadSections();
   }, []);
+
+  async function loadSections() {
+    const saved = await getProgressSections();
+    if (saved) {
+      // Merge: keep saved prefs but add any new default sections that don't exist yet
+      const savedIds = new Set(saved.map(s => s.id));
+      const merged = [
+        ...saved,
+        ...DEFAULT_SECTIONS.filter(d => !savedIds.has(d.id)).map((d, i) => ({ ...d, order: saved.length + i })),
+      ];
+      setSections(merged.sort((a, b) => a.order - b.order));
+    }
+  }
+
+  const isSectionVisible = useCallback((id: string) => {
+    return sections.find(s => s.id === id)?.visible ?? true;
+  }, [sections]);
+
+  function toggleSection(id: string) {
+    setSections(prev => {
+      const updated = prev.map(s => s.id === id ? { ...s, visible: !s.visible } : s);
+      saveProgressSections(updated);
+      return updated;
+    });
+  }
+
+  function resetSections() {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setSections(DEFAULT_SECTIONS);
+    saveProgressSections(DEFAULT_SECTIONS);
+  }
+
+  function reorderSections(reordered: BenchmarkSection[]) {
+    const updated = reordered.map((s, i) => ({ ...s, order: i }));
+    const hidden = sections.filter(s => !s.visible).map((s, i) => ({ ...s, order: updated.length + i }));
+    const all = [...updated, ...hidden];
+    setSections(all);
+    saveProgressSections(all);
+  }
+
+  function handleRemoveSection(id: string) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    toggleSection(id);
+  }
+
+  function handleAddSection(id: string) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    toggleSection(id);
+  }
 
   async function loadProgress() {
     try {
@@ -730,6 +885,17 @@ export default function ProgressScreen() {
     };
   }
 
+  const renderEditableItem = useCallback(({ item, drag, isActive }: { item: BenchmarkSection; drag: () => void; isActive: boolean }) => (
+    <EditableWidgetCard
+      section={item}
+      onRemove={() => handleRemoveSection(item.id)}
+      drag={drag}
+      isActive={isActive}
+    >
+      {renderSectionContent(item.id)}
+    </EditableWidgetCard>
+  ), [sections, data, dayCounts, goal]);
+
   if (loading) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -760,103 +926,229 @@ export default function ProgressScreen() {
   const jumpData = isPro ? progress : { personal_best: 29, starting_measurement: 24, total_gain: 5, jump_history: MOCK_JUMP_HISTORY };
   const milestoneData = isPro ? progress.milestones : MOCK_MILESTONES;
 
+  const visibleSections = sections.filter(s => s.visible).sort((a, b) => a.order - b.order);
+  const hiddenSections = sections.filter(s => !s.visible).sort((a, b) => a.order - b.order);
+
+  function renderSectionContent(sectionId: string): React.ReactNode {
+    switch (sectionId) {
+      case 'consistency':
+        return (
+          <ConsistencyRing
+            current={training.current_week_workouts}
+            goal={training.weekly_goal}
+            streak={training.current_streak_weeks}
+            totalWorkouts={training.total_workouts}
+          />
+        );
+      case 'training_stats':
+        return <TrainingStatCards stats={training} />;
+      case 'summary_stats':
+        return <SummaryStatCards stats={training} />;
+      case 'training_chart':
+        return <TrainingChart history={training.weekly_history} />;
+      case 'strength_chart':
+        return <StrengthChart history={training.weekly_history} />;
+      case 'volume_chart':
+        return <VolumeChart history={training.weekly_history} />;
+      case 'heatmap':
+        return <TrainingHeatmap dayCounts={dayCounts} />;
+      case 'jump_analysis':
+        return (
+          <>
+            <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Jump Analysis</Text>
+            <ProTeaser title="Jump Analysis" subtitle="Track your vertical jump progress with AI-powered video analysis">
+              <HeroStat personalBest={jumpData.personal_best} formatInches={formatInches} />
+              <StatCards starting={jumpData.starting_measurement} gain={jumpData.total_gain} goal={goal || 30} formatInches={formatInches} />
+              <JumpChart history={jumpData.jump_history} formatInches={formatInches} />
+            </ProTeaser>
+          </>
+        );
+      case 'milestones':
+        return (
+          <ProTeaser title="Milestones" subtitle="Unlock achievements as you train and improve your vertical">
+            {isPro ? (
+              <>
+                <Text style={styles.sectionLabel}>Recent Milestones</Text>
+                {progress.milestones.length > 0 ? (
+                  renderMilestones(progress.milestones)
+                ) : (
+                  <View style={styles.emptyMilestones}>
+                    <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
+                    <Text style={styles.emptyMilestonesText}>
+                      Complete workouts and record jumps to unlock milestones like personal records and form improvements.
+                    </Text>
+                  </View>
+                )}
+              </>
+            ) : (
+              <View style={styles.mockMilestonesGrid}>
+                <View style={styles.mockMilestoneCard}>
+                  <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.gainLight }]}>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                      <Path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                      <Path d="M4 22h16" />
+                      <Path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22" />
+                      <Path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22" />
+                      <Path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                    </Svg>
+                  </View>
+                  <Text style={styles.mockMilestoneLabel}>Personal Record</Text>
+                  <View style={styles.mockMilestoneLine} />
+                </View>
+                <View style={styles.mockMilestoneCard}>
+                  <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.signalLight }]}>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.signal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                      <Polyline points="16 7 22 7 22 13" />
+                    </Svg>
+                  </View>
+                  <Text style={styles.mockMilestoneLabel}>10 Workouts</Text>
+                  <View style={styles.mockMilestoneLine} />
+                </View>
+                <View style={styles.mockMilestoneCard}>
+                  <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.apexLight }]}>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <Circle cx={12} cy={12} r={10} />
+                      <Circle cx={12} cy={12} r={6} />
+                      <Circle cx={12} cy={12} r={2} />
+                    </Svg>
+                  </View>
+                  <Text style={styles.mockMilestoneLabel}>Form Grade A</Text>
+                  <View style={styles.mockMilestoneLine} />
+                </View>
+              </View>
+            )}
+          </ProTeaser>
+        );
+      default:
+        return null;
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+        {/* ── Title Row ── */}
         <View style={styles.titleRow}>
-          <Text style={styles.screenTitle}>Progress</Text>
-          <Pressable style={styles.shareBtn}>
-            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-              <Polyline points="16 6 12 2 8 6" />
-              <Line x1={12} y1={2} x2={12} y2={15} />
-            </Svg>
-            <Text style={styles.shareBtnText}>Share</Text>
-          </Pressable>
-        </View>
-
-        {/* ── Training Progress (all users) ── */}
-        <ConsistencyRing
-          current={training.current_week_workouts}
-          goal={training.weekly_goal}
-          streak={training.current_streak_weeks}
-          totalWorkouts={training.total_workouts}
-        />
-        <TrainingStatCards stats={training} />
-        <SummaryStatCards stats={training} />
-        <TrainingChart history={training.weekly_history} />
-        <StrengthChart history={training.weekly_history} />
-        <VolumeChart history={training.weekly_history} />
-        <TrainingHeatmap dayCounts={dayCounts} />
-
-        {/* ── Jump Analysis (Pro-gated) ── */}
-        <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Jump Analysis</Text>
-
-        <ProTeaser title="Jump Analysis" subtitle="Track your vertical jump progress with AI-powered video analysis">
-          <HeroStat personalBest={jumpData.personal_best} formatInches={formatInches} />
-          <StatCards starting={jumpData.starting_measurement} gain={jumpData.total_gain} goal={goal || 30} formatInches={formatInches} />
-          <JumpChart history={jumpData.jump_history} formatInches={formatInches} />
-        </ProTeaser>
-
-        {/* ── Milestones (Pro-gated) ── */}
-        <ProTeaser title="Milestones" subtitle="Unlock achievements as you train and improve your vertical">
-          {isPro ? (
-            <>
-              <Text style={styles.sectionLabel}>Recent Milestones</Text>
-              {progress.milestones.length > 0 ? (
-                renderMilestones(progress.milestones)
-              ) : (
-                <View style={styles.emptyMilestones}>
-                  <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
-                  <Text style={styles.emptyMilestonesText}>
-                    Complete workouts and record jumps to unlock milestones like personal records and form improvements.
-                  </Text>
-                </View>
-              )}
-            </>
+          <Text style={styles.screenTitle}>{editMode ? 'Customize' : 'Progress'}</Text>
+          {editMode ? (
+            <Pressable
+              style={editStyles.doneBtn}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setEditMode(false);
+                setShowGallery(false);
+              }}
+            >
+              <Text style={editStyles.doneBtnText}>Done</Text>
+            </Pressable>
           ) : (
-            <View style={styles.mockMilestonesGrid}>
-              {/* Trophy – Personal Record */}
-              <View style={styles.mockMilestoneCard}>
-                <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.gainLight }]}>
-                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                    <Path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                    <Path d="M4 22h16" />
-                    <Path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22" />
-                    <Path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22" />
-                    <Path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-                  </Svg>
-                </View>
-                <Text style={styles.mockMilestoneLabel}>Personal Record</Text>
-                <View style={styles.mockMilestoneLine} />
-              </View>
-              {/* Trending Up – Workout Streak */}
-              <View style={styles.mockMilestoneCard}>
-                <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.signalLight }]}>
-                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.signal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-                    <Polyline points="16 7 22 7 22 13" />
-                  </Svg>
-                </View>
-                <Text style={styles.mockMilestoneLabel}>10 Workouts</Text>
-                <View style={styles.mockMilestoneLine} />
-              </View>
-              {/* Target – Form Grade */}
-              <View style={styles.mockMilestoneCard}>
-                <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.apexLight }]}>
-                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <Circle cx={12} cy={12} r={10} />
-                    <Circle cx={12} cy={12} r={6} />
-                    <Circle cx={12} cy={12} r={2} />
-                  </Svg>
-                </View>
-                <Text style={styles.mockMilestoneLabel}>Form Grade A</Text>
-                <View style={styles.mockMilestoneLine} />
-              </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                style={styles.shareBtn}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setEditMode(true);
+                }}
+              >
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                  <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                </Svg>
+                <Text style={styles.shareBtnText}>Edit</Text>
+              </Pressable>
+              <Pressable style={styles.shareBtn}>
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                  <Polyline points="16 6 12 2 8 6" />
+                  <Line x1={12} y1={2} x2={12} y2={15} />
+                </Svg>
+                <Text style={styles.shareBtnText}>Share</Text>
+              </Pressable>
             </View>
           )}
-        </ProTeaser>
+        </View>
+
+        {editMode ? (
+          <>
+            {/* ── Edit Mode: Draggable widget cards ── */}
+            <DraggableFlatList
+              data={visibleSections}
+              keyExtractor={(item) => item.id}
+              renderItem={renderEditableItem}
+              onDragEnd={({ data }) => reorderSections(data)}
+              scrollEnabled={false}
+              containerStyle={{ overflow: 'visible' }}
+            />
+
+            {/* ── Add Widget button ── */}
+            {hiddenSections.length > 0 && (
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowGallery(true);
+                }}
+                style={editStyles.addWidgetBtn}
+              >
+                <Ionicons name="add-circle" size={20} color="#fff" />
+                <Text style={editStyles.addWidgetBtnText}>Add Widget</Text>
+              </Pressable>
+            )}
+
+            {/* ── Reset ── */}
+            <Pressable onPress={resetSections} style={editStyles.resetBtn}>
+              <Text style={editStyles.resetBtnText}>Reset to Default</Text>
+            </Pressable>
+
+            {/* ── Add Widget Gallery Modal ── */}
+            <Modal visible={showGallery} animationType="slide" transparent>
+              <Pressable style={editStyles.galleryBackdrop} onPress={() => setShowGallery(false)}>
+                <Pressable style={editStyles.gallerySheet} onPress={(e) => e.stopPropagation()}>
+                  <View style={editStyles.galleryHandle} />
+                  <Text style={editStyles.galleryTitle}>Add Widgets</Text>
+                  <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
+                    {hiddenSections.map(s => (
+                      <Pressable
+                        key={s.id}
+                        style={editStyles.galleryCard}
+                        onPress={() => {
+                          handleAddSection(s.id);
+                          // Auto-close if this was the last hidden section
+                          if (hiddenSections.length <= 1) setShowGallery(false);
+                        }}
+                      >
+                        <View style={editStyles.galleryCardIcon}>
+                          <Ionicons
+                            name={(SECTION_ICONS[s.id] || 'apps-outline') as any}
+                            size={22}
+                            color={colors.ink2}
+                          />
+                        </View>
+                        <Text style={editStyles.galleryCardLabel}>{s.label}</Text>
+                        {s.proOnly && (
+                          <View style={editStyles.proBadge}>
+                            <Text style={editStyles.proBadgeText}>PRO</Text>
+                          </View>
+                        )}
+                        <View style={editStyles.galleryAddBadge}>
+                          <Ionicons name="add" size={18} color="#fff" />
+                        </View>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </Pressable>
+              </Pressable>
+            </Modal>
+          </>
+        ) : (
+          <>
+            {/* ── Normal Mode: Render visible sections ── */}
+            {visibleSections.map(s => (
+              <View key={s.id}>{renderSectionContent(s.id)}</View>
+            ))}
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -941,4 +1233,216 @@ const styles = StyleSheet.create({
   mockMilestoneIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   mockMilestoneLabel: { fontFamily: fonts.data, fontSize: 9, letterSpacing: 1.5, textTransform: 'uppercase', color: colors.ink3, textAlign: 'center', marginBottom: 10 },
   mockMilestoneLine: { width: '60%', height: 6, borderRadius: 3, backgroundColor: colors.surface2 },
+
+});
+
+/* ── Edit-mode styles ── */
+const editStyles = StyleSheet.create({
+  // Done button (blue pill)
+  doneBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    backgroundColor: colors.signal,
+    borderRadius: 20,
+  },
+  doneBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: '#fff',
+    letterSpacing: 0.5,
+  },
+
+  // Widget card (shows actual widget content in edit mode)
+  widgetCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    marginBottom: 12,
+    marginHorizontal: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 3,
+    overflow: 'visible',
+  },
+  widgetCardDragging: {
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    borderColor: colors.apex,
+    elevation: 10,
+  },
+  widgetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 4,
+  },
+  widgetLabel: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 3,
+    textTransform: 'uppercase',
+    color: colors.ink3,
+  },
+  widgetContent: {
+    overflow: 'hidden',
+    borderRadius: 12,
+  },
+  dragAffordance: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  dragPill: {
+    width: 36,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+  },
+
+  // Remove badge (red minus, top-left)
+  removeBadge: {
+    position: 'absolute',
+    top: -8,
+    left: -8,
+    zIndex: 10,
+  },
+  removeBadgeInner: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FF3B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#FF3B30',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+
+  // Pro badge
+  proBadge: {
+    backgroundColor: colors.apexLight,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  proBadgeText: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    letterSpacing: 2,
+    color: colors.apex,
+    textTransform: 'uppercase',
+  },
+
+  // Add Widget button
+  addWidgetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.gain,
+    borderRadius: 20,
+    paddingVertical: 14,
+    marginTop: 8,
+    marginHorizontal: 4,
+    shadowColor: colors.gain,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  addWidgetBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: '#fff',
+    letterSpacing: 0.5,
+  },
+
+  // Gallery modal
+  galleryBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-end',
+  },
+  gallerySheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 40,
+    maxHeight: Dimensions.get('window').height * 0.6,
+  },
+  galleryHandle: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  galleryTitle: {
+    fontFamily: fonts.display,
+    fontSize: 22,
+    color: colors.ink,
+    paddingHorizontal: 20,
+    marginBottom: 16,
+  },
+  galleryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 14,
+    marginHorizontal: 20,
+    marginBottom: 10,
+  },
+  galleryCardIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  galleryCardLabel: {
+    flex: 1,
+    fontFamily: fonts.display700,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  galleryAddBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.gain,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+    shadowColor: colors.gain,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+
+  // Reset
+  resetBtn: {
+    alignItems: 'center',
+    marginTop: 24,
+    paddingVertical: 12,
+  },
+  resetBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: colors.ink3,
+  },
 });

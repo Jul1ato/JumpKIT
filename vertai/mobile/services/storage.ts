@@ -181,3 +181,24 @@ export async function getGuestSessions(): Promise<GuestJumpSession[]> {
 export async function clearGuestSessions(): Promise<void> {
   await AsyncStorage.removeItem(GUEST_SESSIONS_KEY);
 }
+
+// ── Progress Section Preferences ──────────────────────────────────────
+
+const PROGRESS_SECTIONS_KEY = "@vertai/progress_sections";
+
+export type BenchmarkSection = {
+  id: string;
+  label: string;
+  visible: boolean;
+  order: number;
+  proOnly?: boolean;
+};
+
+export async function saveProgressSections(sections: BenchmarkSection[]): Promise<void> {
+  await AsyncStorage.setItem(PROGRESS_SECTIONS_KEY, JSON.stringify(sections));
+}
+
+export async function getProgressSections(): Promise<BenchmarkSection[] | null> {
+  const raw = await AsyncStorage.getItem(PROGRESS_SECTIONS_KEY);
+  return raw ? JSON.parse(raw) : null;
+}
