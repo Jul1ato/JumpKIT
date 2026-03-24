@@ -27,6 +27,8 @@ interface StepContainerProps {
   fillContent?: boolean;
   /** Optional secondary action rendered beneath the Continue button in the footer */
   secondaryAction?: React.ReactNode;
+  /** When true, the bottom CTA button is hidden (step handles its own actions) */
+  hideNext?: boolean;
 }
 
 export default function StepContainer({
@@ -42,6 +44,7 @@ export default function StepContainer({
   totalSteps,
   fillContent = false,
   secondaryAction,
+  hideNext = false,
 }: StepContainerProps) {
   const progress = Math.max(20, ((step) / totalSteps) * 100);
 
@@ -111,19 +114,21 @@ export default function StepContainer({
       )}
 
       {/* Bottom CTA */}
-      <View style={styles.bottomArea}>
-        {secondaryAction && (
-          <View style={styles.secondaryActionWrap}>{secondaryAction}</View>
-        )}
-        <TouchableOpacity
-          onPress={onNext}
-          disabled={nextDisabled}
-          style={[styles.ctaBtn, nextDisabled && styles.ctaDisabled]}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.ctaText}>{nextLabel}</Text>
-        </TouchableOpacity>
-      </View>
+      {!hideNext && (
+        <View style={styles.bottomArea}>
+          {secondaryAction && (
+            <View style={styles.secondaryActionWrap}>{secondaryAction}</View>
+          )}
+          <TouchableOpacity
+            onPress={onNext}
+            disabled={nextDisabled}
+            style={[styles.ctaBtn, nextDisabled && styles.ctaDisabled]}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.ctaText}>{nextLabel}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
