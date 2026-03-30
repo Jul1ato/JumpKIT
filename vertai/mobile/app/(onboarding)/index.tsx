@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,7 +10,8 @@ import {
   Animated,
   Easing,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
+import { consumeEditResult } from "./_editBridge";
 import * as Haptics from "expo-haptics";
 import { colors, fonts, spacing, radii } from "../../constants/theme";
 import StepContainer from "../../components/onboarding/StepContainer";
@@ -57,6 +58,8 @@ import Svg, {
   Ellipse,
 } from "react-native-svg";
 import type { AthleteProfile } from "../../services/types";
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const TOTAL_STEPS = 25;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -671,9 +674,15 @@ function InjuryIcon({ color = colors.ink3 }: { color?: string }) {
 function KneeIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 2v6" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Circle cx={12} cy={12} r={4} stroke={color} strokeWidth={2} />
-      <Path d="M12 16v6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Upper leg */}
+      <Path d="M10 2c.5 3 1 5 2 7" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Kneecap */}
+      <Path d="M9.5 9.5a3.5 3.5 0 0 0 5 0" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={12} cy={11} r={2.5} stroke={color} strokeWidth={1.8} />
+      {/* Lower leg */}
+      <Path d="M12 13.5c-.5 2-1.5 5-2 8.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Pain indicator */}
+      <Path d="M17 9l1.5-1.5M18 12h2" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -681,9 +690,16 @@ function KneeIcon({ color = colors.ink3 }: { color?: string }) {
 function AnkleIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 2v8" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Circle cx={12} cy={14} r={3} stroke={color} strokeWidth={2} />
-      <Path d="M9 17l-3 5M15 17l3 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Lower leg/shin */}
+      <Path d="M11 2c0 3-.5 6-1 9" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Ankle bone bump */}
+      <Circle cx={10} cy={13} r={2} stroke={color} strokeWidth={1.8} />
+      {/* Heel */}
+      <Path d="M8 15c-1 1.5-1.5 3-1 4.5c.5 1.5 2 2.5 3.5 2.5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Foot */}
+      <Path d="M10.5 22h7c1.5 0 2.5-1 2.5-2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Pain indicator */}
+      <Path d="M5 11l-1.5-1M4 14h-2" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -691,10 +707,16 @@ function AnkleIcon({ color = colors.ink3 }: { color?: string }) {
 function BackIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 2c0 0-4 4-4 10s4 10 4 10" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M12 2c0 0 4 4 4 10s-4 10-4 10" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Line x1={8} y1={8} x2={16} y2={8} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-      <Line x1={8} y1={16} x2={16} y2={16} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      {/* Spine curve */}
+      <Path d="M12 2c-1 3-2 5-2 8s1 5 2 8c.3 1 .5 2.5 0 4" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Vertebrae markers */}
+      <Line x1={10} y1={5} x2={14} y2={5} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      <Line x1={9.5} y1={8} x2={13.5} y2={8} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      <Line x1={10} y1={11} x2={14} y2={11} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      <Line x1={10.5} y1={14} x2={14.5} y2={14} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      <Line x1={11} y1={17} x2={15} y2={17} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      {/* Pain zone (lower back) */}
+      <Path d="M17 13l1.5-.5M17.5 16l1.5.5" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -702,8 +724,12 @@ function BackIcon({ color = colors.ink3 }: { color?: string }) {
 function ShinIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M10 3h4v18h-4z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M7 10l3-2M7 14l3-2" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      {/* Tibia bone (front of shin) */}
+      <Path d="M10 3c-.3 3-.8 6-1 9c-.2 3 0 6 .5 9" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Fibula (back of shin) */}
+      <Path d="M14 4c.2 2.5.3 5 .2 7.5c-.1 2.5-.5 5-1 7.5" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      {/* Pain zigzag on shin front */}
+      <Path d="M5 8l2 1.5L5 11l2 1.5L5 14" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -711,8 +737,14 @@ function ShinIcon({ color = colors.ink3 }: { color?: string }) {
 function AchillesIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 3v10" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M9 13c0 4 3 8 3 8s3-4 3-8" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Calf muscle */}
+      <Path d="M8 2c-.5 2 0 4 1 6s1.5 4 1.5 6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M16 2c.5 2 0 4-1 6s-1.5 4-1.5 6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Achilles tendon */}
+      <Path d="M10.5 14c.3 2 .8 4 1 6c.1 1 0 2-.5 2.5" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+      <Path d="M13.5 14c-.3 2-.8 4-1 6" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      {/* Pain indicator at tendon */}
+      <Path d="M17 16l2-.5M17 19l2 .5" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -720,8 +752,17 @@ function AchillesIcon({ color = colors.ink3 }: { color?: string }) {
 function HipIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Ellipse cx={12} cy={10} rx={7} ry={5} stroke={color} strokeWidth={2} />
-      <Path d="M8 14l-2 8M16 14l2 8" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Pelvis outline */}
+      <Path d="M4 6c1-2 4-3 8-3s7 1 8 3" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M4 6c-.5 3 0 5 1.5 7" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M20 6c.5 3 0 5-1.5 7" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Hip sockets */}
+      <Circle cx={8} cy={13} r={2.5} stroke={color} strokeWidth={1.8} />
+      <Circle cx={16} cy={13} r={2.5} stroke={color} strokeWidth={1.8} />
+      {/* Sacrum center */}
+      <Path d="M12 4v6" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+      {/* Upper legs */}
+      <Path d="M8 15.5l-1 6.5M16 15.5l1 6.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -729,8 +770,18 @@ function HipIcon({ color = colors.ink3 }: { color?: string }) {
 function ShoulderIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={7} r={3} stroke={color} strokeWidth={2} />
-      <Path d="M5 20c0-4 3-7 7-7s7 3 7 7" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Neck */}
+      <Path d="M11 3v3h2V3" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Shoulder line / trapezius */}
+      <Path d="M3 11c1-3 4-5 8-5s7 2 8 5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Deltoid / shoulder cap */}
+      <Path d="M3 11c0 2 .5 4 2 5.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M21 11c0 2-.5 4-2 5.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      {/* Shoulder joint */}
+      <Circle cx={5.5} cy={12} r={1.8} stroke={color} strokeWidth={1.6} />
+      <Circle cx={18.5} cy={12} r={1.8} stroke={color} strokeWidth={1.6} />
+      {/* Upper arm lines */}
+      <Path d="M5 16.5L4 22M19 16.5l1 5.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -738,7 +789,10 @@ function ShoulderIcon({ color = colors.ink3 }: { color?: string }) {
 function NoneIcon({ color = colors.ink3 }: { color?: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Polyline points="20 6 9 17 4 12" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Circle */}
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={2} />
+      {/* Checkmark */}
+      <Polyline points="8 12 11 15 16 9" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -1212,6 +1266,37 @@ const SPORT_RESULTS_DATA: Record<string, {
   },
 };
 
+/* ─── Social proof testimonials data ─── */
+const TESTIMONIALS = [
+  {
+    initials: "MJ",
+    name: "Marcus J.",
+    sport: "Basketball",
+    avatarColor: colors.apex,
+    quote: "I actually dunked for the first time last week.",
+    metric: '+6"',
+    timeframe: "10 weeks",
+  },
+  {
+    initials: "SK",
+    name: "Sofia K.",
+    sport: "Volleyball",
+    avatarColor: "#1A4FFF",
+    quote: "My coach noticed the difference before I did.",
+    metric: '+4"',
+    timeframe: "8 weeks",
+  },
+  {
+    initials: "DT",
+    name: "Devon T.",
+    sport: "Track & Field",
+    avatarColor: colors.gain,
+    quote: "The video analysis changed how I train completely.",
+    metric: '+5"',
+    timeframe: "12 weeks",
+  },
+];
+
 /* ─── Animated upward-trending line chart for results preview ─── */
 const CHART_W = 280;
 const CHART_H = 160;
@@ -1382,6 +1467,139 @@ function ResultsPreviewGraph({ sport }: { sport: string }) {
   );
 }
 
+/* ─── Social proof visual for interstitial ─── */
+function SocialProofVisual() {
+  const TARGET_COUNT = 2847;
+  const counterAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0.4)).current;
+
+  const cardAnims = useRef(
+    TESTIMONIALS.map(() => ({
+      opacity: new Animated.Value(0),
+      translateY: new Animated.Value(24),
+    }))
+  ).current;
+
+  useEffect(() => {
+    // Counter count-up
+    Animated.timing(counterAnim, {
+      toValue: TARGET_COUNT,
+      duration: 1800,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+
+    // Pulsing green dot
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 1200,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 0.4,
+          duration: 1200,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    // Staggered card entrance
+    Animated.stagger(
+      280,
+      cardAnims.map((anim) =>
+        Animated.parallel([
+          Animated.spring(anim.translateY, {
+            toValue: 0,
+            friction: 8,
+            tension: 120,
+            useNativeDriver: true,
+          }),
+          Animated.timing(anim.opacity, {
+            toValue: 1,
+            duration: 350,
+            useNativeDriver: true,
+          }),
+        ])
+      )
+    ).start();
+
+    // Haptic on mount
+    const timer = setTimeout(() => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const [displayCount, setDisplayCount] = useState(0);
+  useEffect(() => {
+    const id = counterAnim.addListener(({ value }) => {
+      setDisplayCount(Math.round(value));
+    });
+    return () => counterAnim.removeListener(id);
+  }, []);
+
+  return (
+    <View style={{ width: "100%", paddingHorizontal: 4 }}>
+      {/* Live counter */}
+      <View style={s.spCounterRow}>
+        <Animated.View style={[s.spDot, { opacity: pulseAnim }]} />
+        <Text style={s.spCounterText}>
+          {displayCount.toLocaleString()} ATHLETES TRAINING THIS WEEK
+        </Text>
+      </View>
+
+      {/* Testimonial cards */}
+      {TESTIMONIALS.map((t, i) => (
+        <Animated.View
+          key={t.initials}
+          style={[
+            s.spCard,
+            {
+              opacity: cardAnims[i].opacity,
+              transform: [{ translateY: cardAnims[i].translateY }],
+            },
+          ]}
+        >
+          <View style={s.spCardRow}>
+            <View style={[s.spAvatar, { backgroundColor: t.avatarColor }]}>
+              <Text style={s.spAvatarText}>{t.initials}</Text>
+            </View>
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <View style={s.spNameRow}>
+                <Text style={s.spName}>{t.name}</Text>
+                <View style={s.spVerifiedPill}>
+                  <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
+                    <Circle cx={12} cy={12} r={10} fill={colors.gain} />
+                    <Polyline
+                      points="8 12 11 15 16 9"
+                      stroke="#fff"
+                      strokeWidth={2.5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                  </Svg>
+                  <Text style={s.spVerifiedText}>Verified</Text>
+                </View>
+              </View>
+              <Text style={s.spQuote}>{t.quote}</Text>
+              <View style={s.spMetricPill}>
+                <Text style={s.spMetricText}>
+                  {t.metric} in {t.timeframe}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 interface InfoSlideProps {
   slideId: string;
   sport: string;
@@ -1437,6 +1655,9 @@ function InfoSlide(props: InfoSlideProps) {
       titleParts = [`${sportLabel} athletes\n`, "see results in weeks."];
     }
     if (!subtitle) subtitle = "";
+  } else if (slideId === "social_proof") {
+    titleParts = ["You're in good\n", "company."];
+    subtitle = "Join thousands of athletes already training with VertAI.";
   } else {
     titleParts = ["", ""];
     subtitle = "";
@@ -1485,6 +1706,12 @@ function InfoSlide(props: InfoSlideProps) {
                 unit={'"'}
               />
             )}
+          </View>
+        )}
+
+        {slideId === "social_proof" && (
+          <View style={s.infoVisualArea}>
+            <SocialProofVisual />
           </View>
         )}
 
@@ -1980,7 +2207,7 @@ export default function OnboardingScreen() {
   const [focusPriority, setFocusPriority] = useState("");
   const [commitmentLevel, setCommitmentLevel] = useState("");
   const [referralSource, setReferralSource] = useState("");
-  const [firstName, setFirstName] = useState("");
+  const [editingCard, setEditingCard] = useState<string | null>(null);
 
   // Unit conversion helpers
   function toggleToMetric() {
@@ -2006,6 +2233,266 @@ export default function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null);
   // showAccountChoice removed — account choice is now step 24
   const [interstitialId, setInterstitialId] = useState<string | null>(null);
+  const [blueprintReady, setBlueprintReady] = useState(false);
+
+  // ─── Step 24 "Thank You" — Checkmark Seal animation ───
+  const SEAL_CIRCUMFERENCE = 2 * Math.PI * 44; // circle radius = 44
+  const ty_circleDraw = useRef(new Animated.Value(SEAL_CIRCUMFERENCE)).current;
+  const ty_circleOpacity = useRef(new Animated.Value(0)).current;
+  const ty_checkScale = useRef(new Animated.Value(0)).current;
+  const ty_checkOpacity = useRef(new Animated.Value(0)).current;
+  const ty_sealGlow = useRef(new Animated.Value(0)).current;
+  const ty_titleOpacity = useRef(new Animated.Value(0)).current;
+  const ty_titleY = useRef(new Animated.Value(16)).current;
+  const ty_subtitleOpacity = useRef(new Animated.Value(0)).current;
+  const ty_subtitleY = useRef(new Animated.Value(12)).current;
+  const ty_bannerOpacity = useRef(new Animated.Value(0)).current;
+  const ty_bannerY = useRef(new Animated.Value(20)).current;
+  const ty_pulseScale = useRef(new Animated.Value(1)).current;
+  const ty_pulseOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (step === 24) {
+      // Reset all
+      ty_circleDraw.setValue(SEAL_CIRCUMFERENCE);
+      ty_circleOpacity.setValue(0);
+      ty_checkScale.setValue(0);
+      ty_checkOpacity.setValue(0);
+      ty_sealGlow.setValue(0);
+      // Text is visible immediately so users can read while seal animates
+      ty_titleOpacity.setValue(1);
+      ty_titleY.setValue(0);
+      ty_subtitleOpacity.setValue(1);
+      ty_subtitleY.setValue(0);
+      ty_bannerOpacity.setValue(1);
+      ty_bannerY.setValue(0);
+
+      Animated.sequence([
+        // Brief pause before starting
+        Animated.delay(200),
+        // 1. Circle draws itself clockwise
+        Animated.parallel([
+          Animated.timing(ty_circleOpacity, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: false,
+          }),
+          Animated.timing(ty_circleDraw, {
+            toValue: 0,
+            duration: 900,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: false,
+          }),
+        ]),
+        // 2. Checkmark springs in + glow flash
+        Animated.parallel([
+          Animated.timing(ty_checkOpacity, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: true,
+          }),
+          Animated.spring(ty_checkScale, {
+            toValue: 1,
+            friction: 5,
+            tension: 100,
+            useNativeDriver: true,
+          }),
+          Animated.sequence([
+            Animated.timing(ty_sealGlow, {
+              toValue: 1,
+              duration: 300,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.timing(ty_sealGlow, {
+              toValue: 0,
+              duration: 600,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            }),
+          ]),
+        ]),
+      ]).start();
+
+      // Gentle breathing pulse after seal completes
+      let pulseAnim: Animated.CompositeAnimation | null = null;
+      const pulseTimer = setTimeout(() => {
+        pulseAnim = Animated.loop(
+          Animated.sequence([
+            Animated.parallel([
+              Animated.timing(ty_pulseScale, {
+                toValue: 1.12,
+                duration: 2200,
+                easing: Easing.inOut(Easing.ease),
+                useNativeDriver: true,
+              }),
+              Animated.timing(ty_pulseOpacity, {
+                toValue: 0.2,
+                duration: 2200,
+                easing: Easing.inOut(Easing.ease),
+                useNativeDriver: true,
+              }),
+            ]),
+            Animated.parallel([
+              Animated.timing(ty_pulseScale, {
+                toValue: 1,
+                duration: 2200,
+                easing: Easing.inOut(Easing.ease),
+                useNativeDriver: true,
+              }),
+              Animated.timing(ty_pulseOpacity, {
+                toValue: 0,
+                duration: 2200,
+                easing: Easing.inOut(Easing.ease),
+                useNativeDriver: true,
+              }),
+            ]),
+          ])
+        );
+        pulseAnim.start();
+      }, 1600);
+
+      return () => {
+        clearTimeout(pulseTimer);
+        if (pulseAnim) pulseAnim.stop();
+      };
+    }
+  }, [step]);
+
+  // ─── Step 25 "Setting up" processing screen ───
+  const BP_STEPS = [
+    { label: "Analyzing your profile...", checkItem: "Profile Analysis" },
+    { label: "Calculating vertical potential...", checkItem: "Vertical Potential" },
+    { label: "Assessing training readiness...", checkItem: "Training Readiness" },
+    { label: "Projecting your timeline...", checkItem: "Projected Timeline" },
+    { label: "Determining focus areas...", checkItem: "Focus Areas" },
+  ];
+  const [bpPercent, setBpPercent] = useState(0);
+  const [bpStepIdx, setBpStepIdx] = useState(0);
+  const [bpChecked, setBpChecked] = useState<number[]>([]);
+  const bp_progress = useRef(new Animated.Value(0)).current;
+
+  // Processing screen animations
+  const bp_pulseOpacity = useRef(new Animated.Value(0.15)).current;
+  const bp_statusOpacity = useRef(new Animated.Value(1)).current;
+  const bp_checkRowOpacity = useRef(BP_STEPS.map(() => new Animated.Value(0))).current;
+  const bp_checkRowTranslateY = useRef(BP_STEPS.map(() => new Animated.Value(12))).current;
+
+  // Results screen entrance animations
+  const bp_resultsOpacity = useRef(new Animated.Value(0)).current;
+  const bp_resultsTranslateY = useRef(new Animated.Value(30)).current;
+  const bp_heroScale = useRef(new Animated.Value(0.8)).current;
+  const bp_cardOpacities = useRef([0, 1, 2, 3].map(() => new Animated.Value(0))).current;
+  const bp_cardTranslateY = useRef([0, 1, 2, 3].map(() => new Animated.Value(20))).current;
+
+  useEffect(() => {
+    if (step === 25) {
+      setBpPercent(0);
+      setBpStepIdx(0);
+      setBpChecked([]);
+      bp_progress.setValue(0);
+      bp_pulseOpacity.setValue(0.15);
+      bp_statusOpacity.setValue(1);
+      bp_checkRowOpacity.forEach(v => v.setValue(0));
+      bp_checkRowTranslateY.forEach(v => v.setValue(12));
+      // Reset results animations
+      bp_resultsOpacity.setValue(0);
+      bp_resultsTranslateY.setValue(30);
+      bp_heroScale.setValue(0.8);
+      bp_cardOpacities.forEach(v => v.setValue(0));
+      bp_cardTranslateY.forEach(v => v.setValue(20));
+      setBlueprintReady(false);
+
+      const TOTAL_DURATION = 5000;
+      const checkpoints = [0.20, 0.40, 0.60, 0.80, 1.0];
+
+      // Smooth continuous progress ring 0→100%
+      Animated.timing(bp_progress, {
+        toValue: 1,
+        duration: TOTAL_DURATION,
+        easing: Easing.linear,
+        useNativeDriver: false,
+      }).start();
+
+      // Pulsing glow behind progress ring
+      const pulseLoop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(bp_pulseOpacity, { toValue: 0.5, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+          Animated.timing(bp_pulseOpacity, { toValue: 0.15, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+        ])
+      );
+      pulseLoop.start();
+
+      // Percentage counter via listener
+      const listenerId = bp_progress.addListener(({ value }) => {
+        setBpPercent(Math.round(value * 100));
+      });
+
+      // Staggered checklist + status text animations
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      checkpoints.forEach((cp, i) => {
+        // Fade status text transition
+        timers.push(setTimeout(() => {
+          Animated.timing(bp_statusOpacity, { toValue: 0, duration: 100, useNativeDriver: false }).start(() => {
+            setBpStepIdx(i);
+            Animated.timing(bp_statusOpacity, { toValue: 1, duration: 200, useNativeDriver: false }).start();
+          });
+        }, cp * TOTAL_DURATION - (TOTAL_DURATION * 0.18)));
+
+        // Check off item + animate row entrance
+        timers.push(setTimeout(() => {
+          setBpChecked(prev => [...prev, i]);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          Animated.parallel([
+            Animated.timing(bp_checkRowOpacity[i], { toValue: 1, duration: 300, useNativeDriver: false }),
+            Animated.spring(bp_checkRowTranslateY[i], { toValue: 0, friction: 8, tension: 100, useNativeDriver: false }),
+          ]).start();
+        }, cp * TOTAL_DURATION));
+      });
+
+      // Done — trigger results entrance
+      timers.push(setTimeout(() => {
+        setBlueprintReady(true);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+        // Results entrance animations
+        Animated.parallel([
+          Animated.timing(bp_resultsOpacity, { toValue: 1, duration: 400, useNativeDriver: false }),
+          Animated.spring(bp_resultsTranslateY, { toValue: 0, friction: 8, tension: 80, useNativeDriver: false }),
+          Animated.spring(bp_heroScale, { toValue: 1, friction: 6, tension: 80, useNativeDriver: false }),
+        ]).start();
+
+        // Staggered card entrance
+        bp_cardOpacities.forEach((anim, idx) => {
+          setTimeout(() => {
+            Animated.parallel([
+              Animated.timing(anim, { toValue: 1, duration: 300, useNativeDriver: false }),
+              Animated.spring(bp_cardTranslateY[idx], { toValue: 0, friction: 8, tension: 100, useNativeDriver: false }),
+            ]).start();
+          }, idx * 150);
+        });
+      }, TOTAL_DURATION + 200));
+
+      return () => {
+        pulseLoop.stop();
+        bp_progress.removeListener(listenerId);
+        timers.forEach(t => clearTimeout(t));
+      };
+    }
+  }, [step]);
+
+  // Consume edit results when returning from edit-blueprint screen
+  useFocusEffect(
+    useCallback(() => {
+      const result = consumeEditResult();
+      if (!result) return;
+      if (result.card === "readiness" && result.trainingDays) setTrainingDaysSelected(result.trainingDays);
+      if (result.card === "potential" && result.goalVert != null) setGoalVert(result.goalVert);
+      if (result.card === "focus" && result.focusPriority) setFocusPriority(result.focusPriority);
+      if (result.card === "timeline" && result.commitmentLevel) setCommitmentLevel(result.commitmentLevel);
+    }, [])
+  );
 
   // Auto-resume build after sign-up provides a session
   useEffect(() => {
@@ -2126,12 +2613,100 @@ export default function OnboardingScreen() {
       case 23:
         return commitmentLevel !== "";
       case 24:
-        return firstName.trim().length > 0;
+        return true; // thank you screen, always can proceed
       case 25:
-        return true; // account choice — buttons handle their own flow
+        return blueprintReady; // blueprint, enabled after animations
       default:
         return false;
     }
+  }
+
+  // ─── Blueprint calculation helpers (step 25) ───
+  function calcVerticalPotential(): number {
+    const age = computeAge();
+    const heightIn = useMetric ? heightValue / 2.54 : heightValue;
+    const weightLbs = useMetric ? weightValue * 2.20462 : weightValue;
+
+    let base = experience === "beginner" ? 8 : experience === "intermediate" ? 5 : 3;
+
+    let ageMod = age < 16 ? 0.85 : age <= 25 ? 1.1 : age <= 35 ? 1.0 : age <= 45 ? 0.8 : 0.6;
+
+    const bmi = (weightLbs * 703) / (heightIn * heightIn);
+    let bmiMod = bmi < 22 ? 1.15 : bmi < 25 ? 1.0 : bmi < 28 ? 0.9 : 0.75;
+
+    let durationMod = 1.0;
+    if (trainingDuration === "less_3mo") durationMod = 1.2;
+    else if (trainingDuration === "3_6mo") durationMod = 1.1;
+    else if (trainingDuration === "1_2yr") durationMod = 0.95;
+    else if (trainingDuration === "3yr_plus") durationMod = 0.8;
+
+    return Math.max(2, Math.min(12, Math.round(base * ageMod * bmiMod * durationMod)));
+  }
+
+  function calcReadinessScore(): { score: number; label: string } {
+    let score = 0;
+    const equipCount = equipment.length;
+    score += Math.min(25, equipCount * 5 + (equipment.includes("barbell_rack") ? 5 : 0) + (equipment.includes("plyo_box") ? 3 : 0));
+    score += Math.min(25, trainingDaysSelected.length * 5);
+    if (commitmentLevel === "all_in") score += 25;
+    else if (commitmentLevel === "serious") score += 18;
+    else if (commitmentLevel === "exploring") score += 10;
+
+    let envScore = trainingEnvironment === "full_gym" ? 15 : trainingEnvironment === "home_gym" ? 12 : trainingEnvironment === "varies" ? 10 : 8;
+    const dur = workoutDuration || 45;
+    envScore += dur >= 60 ? 10 : dur >= 45 ? 8 : 5;
+    score += Math.min(25, envScore);
+
+    score = Math.min(100, Math.max(20, score));
+    const label = score >= 85 ? "Elite setup" : score >= 70 ? "Strong foundation" : score >= 50 ? "Good starting point" : "Room to optimize";
+    return { score, label };
+  }
+
+  function calcTimeline(): string {
+    const currentV = vertUnknown ? 20 : currentVert;
+    const goalV = goalSkipped ? currentV + 6 : goalVert;
+    const gapInches = Math.max(1, goalV - currentV);
+
+    const ratePerWeek = experience === "beginner" ? 0.20 : experience === "intermediate" ? 0.12 : 0.07;
+    const days = trainingDaysSelected.length;
+    const freqMod = days >= 5 ? 1.2 : days >= 4 ? 1.1 : days >= 3 ? 1.0 : 0.8;
+    const commitMod = commitmentLevel === "all_in" ? 1.15 : commitmentLevel === "serious" ? 1.0 : 0.8;
+
+    const adjustedRate = ratePerWeek * freqMod * commitMod;
+    const weeks = Math.max(4, Math.min(52, Math.round(gapInches / adjustedRate)));
+    return weeks <= 8 ? `~${weeks} weeks` : `~${Math.round(weeks / 4)} months`;
+  }
+
+  function calcFocusArea(): { area: string; reason: string } {
+    const signals: Record<string, number> = { power: 0, technique: 0, strength: 0, conditioning: 0 };
+
+    if (experience === "beginner") { signals.technique += 3; signals.strength += 2; }
+    else if (experience === "intermediate") { signals.power += 2; signals.strength += 2; }
+    else { signals.power += 3; signals.technique += 1; }
+
+    if (equipment.includes("barbell_rack")) signals.strength += 2;
+    if (equipment.includes("plyo_box")) signals.power += 2;
+    if (equipment.includes("bands")) signals.conditioning += 1;
+    if (!equipment.includes("barbell_rack") && !equipment.includes("dumbbells")) signals.technique += 2;
+
+    if (focusPriority === "max_vertical") signals.power += 3;
+    else if (focusPriority === "explosiveness") { signals.power += 2; signals.conditioning += 1; }
+    else if (focusPriority === "strength") signals.strength += 3;
+    else { signals.power += 1; signals.strength += 1; signals.technique += 1; }
+
+    if (barriers.includes("injury_concerns")) { signals.technique += 2; signals.conditioning += 1; }
+    if (barriers.includes("plateaued")) signals.power += 2;
+
+    const sorted = Object.entries(signals).sort((a, b) => b[1] - a[1]);
+    const top = sorted[0][0];
+
+    const map: Record<string, { area: string; reason: string }> = {
+      power: { area: "Power Development", reason: "Your profile suggests max force production is your biggest lever." },
+      technique: { area: "Technique Refinement", reason: "Optimizing movement patterns will unlock your next level." },
+      strength: { area: "Strength Foundation", reason: "Building raw strength will create a platform for explosive gains." },
+      conditioning: { area: "Athletic Conditioning", reason: "Improving work capacity will let you sustain higher training loads." },
+    };
+    return map[top];
   }
 
   function buildProfile(): AthleteProfile {
@@ -2155,7 +2730,7 @@ export default function OnboardingScreen() {
       workout_duration_minutes: workoutDuration || undefined,
       injury_notes: injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes.trim() : ""),
       sport,
-      name: firstName.trim() || "Athlete",
+      name: "Athlete",
       motivation: motivation || undefined,
       training_duration: trainingDuration || undefined,
       position: position || undefined,
@@ -2302,10 +2877,11 @@ export default function OnboardingScreen() {
 
   function handleNext() {
     if (step === TOTAL_STEPS) {
-      handleSubmit();
-    } else if (step === 24 && session) {
-      // Already signed in — skip account choice step, go straight to build
-      handleSubmit();
+      if (session) {
+        handleSubmit();
+      } else {
+        handleCreateAccount();
+      }
     } else {
       // Auto-skip notes step if no real injuries selected
       if (step === 21) {
@@ -2322,6 +2898,10 @@ export default function OnboardingScreen() {
       }
       if (step === 8) {
         setInterstitialId("athletes_like_you");
+        return;
+      }
+      if (step === 13) {
+        setInterstitialId("social_proof");
         return;
       }
       // Auto-skip position step if sport has no positions
@@ -2341,6 +2921,7 @@ export default function OnboardingScreen() {
     // Return to interstitial screens when going back
     if (step === 5) { setInterstitialId("results_preview"); return; }
     if (step === 9) { setInterstitialId("athletes_like_you"); return; }
+    if (step === 14) { setInterstitialId("social_proof"); return; }
     // Reset skip flags when returning to vertical height steps
     if (step === 6) setVertUnknown(false);
     if (step === 7) setGoalSkipped(false);
@@ -2358,10 +2939,6 @@ export default function OnboardingScreen() {
       }
     }
     if (step > 1) setStep((prev) => prev - 1);
-  }
-
-  function handleSkip() {
-    handleNext();
   }
 
   function toggleEquipment(val: string) {
@@ -2414,6 +2991,7 @@ export default function OnboardingScreen() {
     const nextStepMap: Record<string, number> = {
       results_preview: 5,
       athletes_like_you: 9,
+      social_proof: 14,
     };
     return (
       <InfoSlide
@@ -2445,6 +3023,7 @@ export default function OnboardingScreen() {
           const prevStepMap: Record<string, number> = {
             results_preview: 4,
             athletes_like_you: 8,
+            social_proof: 13,
           };
           setInterstitialId(null);
           setStep(prevStepMap[interstitialId] ?? step);
@@ -2703,6 +3282,7 @@ export default function OnboardingScreen() {
             options={GOAL_TIMELINE_OPTIONS}
             selectedValue={goalTimeline}
             onChange={setGoalTimeline}
+            useMetric={useMetric}
           />
         );
 
@@ -3254,29 +3834,352 @@ export default function OnboardingScreen() {
 
       case 24:
         return (
-          <TextInput
-            style={[s.textArea, { height: 56, fontSize: 18, textAlignVertical: "center" }]}
-            value={firstName}
-            onChangeText={setFirstName}
-            placeholder="Your first name"
-            placeholderTextColor={colors.borderDark}
-            autoCapitalize="words"
-            autoFocus
-          />
-        );
+          <View style={s.thankYouContainer}>
+            {/* Checkmark Seal */}
+            <View style={s.thankYouIconArea}>
+              {/* Breathing pulse ring (starts after seal completes) */}
+              <Animated.View
+                style={[
+                  s.thankYouPulseRing,
+                  {
+                    transform: [{ scale: ty_pulseScale }],
+                    opacity: ty_pulseOpacity,
+                  },
+                ]}
+              />
+              {/* Glow flash on checkmark land */}
+              <Animated.View
+                style={[
+                  s.thankYouGlow,
+                  { opacity: ty_sealGlow },
+                ]}
+              />
+              {/* Circle that draws itself */}
+              <Svg width={108} height={108} viewBox="0 0 108 108" style={s.thankYouSealSvg}>
+                <AnimatedCircle
+                  cx={54}
+                  cy={54}
+                  r={44}
+                  stroke={colors.ink}
+                  strokeWidth={2.5}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeDasharray={`${SEAL_CIRCUMFERENCE}`}
+                  strokeDashoffset={ty_circleDraw}
+                  opacity={ty_circleOpacity}
+                  // Start from top (rotate -90°)
+                  transform="rotate(-90, 54, 54)"
+                />
+              </Svg>
+              {/* Checkmark springs in on top */}
+              <Animated.View
+                style={[
+                  s.thankYouCheckWrap,
+                  {
+                    transform: [{ scale: ty_checkScale }],
+                    opacity: ty_checkOpacity,
+                  },
+                ]}
+              >
+                <Svg width={40} height={40} viewBox="0 0 24 24" fill="none">
+                  <Path
+                    d="M5 13l4 4L19 7"
+                    stroke={colors.apex}
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              </Animated.View>
+            </View>
 
-      case 25:
-        return (
-          <View style={s.accountStepContainer}>
-            <TouchableOpacity
-              onPress={handleCreateAccount}
-              style={s.accountChoicePrimaryBtn}
-              activeOpacity={0.85}
+            {/* Title */}
+            <Animated.Text
+              style={[
+                s.thankYouTitle,
+                {
+                  opacity: ty_titleOpacity,
+                  transform: [{ translateY: ty_titleY }],
+                },
+              ]}
             >
-              <Text style={s.accountChoicePrimaryBtnText}>Create Free Account</Text>
-            </TouchableOpacity>
+              Thank you for{"\n"}trusting us
+            </Animated.Text>
+
+            {/* Subtitle */}
+            <Animated.Text
+              style={[
+                s.thankYouSubtitle,
+                {
+                  opacity: ty_subtitleOpacity,
+                  transform: [{ translateY: ty_subtitleY }],
+                },
+              ]}
+            >
+              Now let's personalize your program...
+            </Animated.Text>
+
+            {/* Privacy banner */}
+            <Animated.View
+              style={[
+                s.thankYouBanner,
+                {
+                  opacity: ty_bannerOpacity,
+                  transform: [{ translateY: ty_bannerY }],
+                },
+              ]}
+            >
+              <View style={s.thankYouBannerIcon}>
+                <ShieldIcon color={colors.signal} />
+              </View>
+              <View style={s.thankYouBannerTextWrap}>
+                <Text style={s.thankYouBannerTitle}>Your privacy and security matter to us.</Text>
+                <Text style={s.thankYouBannerBody}>
+                  We promise to always keep your personal information private and secure.
+                </Text>
+              </View>
+            </Animated.View>
           </View>
         );
+
+      case 25: {
+        if (blueprintReady) {
+          // ── Results screen ──
+          const vertGain = calcVerticalPotential();
+          const readiness = calcReadinessScore();
+          const timelineStr = calcTimeline();
+          const focus = calcFocusArea();
+
+          // Circular gauge constants
+          const GAUGE_R = 36;
+          const GAUGE_CIRC = 2 * Math.PI * GAUGE_R;
+          const gaugeDot = (pct: number) => {
+            const angle = -Math.PI / 2 + 2 * Math.PI * Math.max(0.01, Math.min(0.99, pct));
+            return { x: 45 + GAUGE_R * Math.cos(angle), y: 45 + GAUGE_R * Math.sin(angle) };
+          };
+
+          const openEdit = (card: string) => {
+            router.push({
+              pathname: "/(onboarding)/edit-blueprint",
+              params: {
+                card,
+                trainingDays: JSON.stringify(trainingDaysSelected),
+                goalVert: String(goalVert),
+                currentVert: String(currentVert),
+                useMetric: String(useMetric),
+                focusPriority,
+                commitmentLevel,
+              },
+            });
+          };
+
+          const weeksNum = (() => {
+            const m = timelineStr.match(/~?(\d+)\s*(week|month)/i);
+            if (!m) return 12;
+            return m[2].toLowerCase().startsWith("month") ? parseInt(m[1]) * 4 : parseInt(m[1]);
+          })();
+
+          const targetDate = (() => {
+            const d = new Date();
+            d.setDate(d.getDate() + weeksNum * 7);
+            return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+          })();
+
+          // Focus area — directly from focusPriority so edits always reflect immediately
+          const focusDisplay: { label: string; short: string; pct: number } =
+            focusPriority === "max_vertical"   ? { label: "Power Development",     short: "Power",     pct: 0.88 }
+            : focusPriority === "explosiveness"  ? { label: "Explosiveness",          short: "Explosive", pct: 0.82 }
+            : focusPriority === "strength"       ? { label: "Strength Foundation",    short: "Strength",  pct: 0.78 }
+            : focusPriority === "balanced"       ? { label: "Balanced Program",       short: "Balanced",  pct: 0.70 }
+            : { label: focus.area, short: focus.area.split(" ")[0], pct: focus.area === "Power Development" ? 0.85 : focus.area === "Strength Foundation" ? 0.80 : focus.area === "Technique Refinement" ? 0.70 : 0.65 };
+
+          const readinessOutOf10 = Math.round(readiness.score / 10);
+
+          const PencilIcon = () => (
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+              <Path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              <Path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          );
+
+          const CircGauge = ({ pct, color }: { pct: number; color: string }) => {
+            const dot = gaugeDot(pct);
+            return (
+              <Svg width={90} height={90} viewBox="0 0 90 90">
+                <Circle cx={45} cy={45} r={GAUGE_R} fill="none" stroke={colors.surface2} strokeWidth={6} />
+                <Circle cx={45} cy={45} r={GAUGE_R} fill="none" stroke={color} strokeWidth={6}
+                  strokeDasharray={`${GAUGE_CIRC}`}
+                  strokeDashoffset={`${GAUGE_CIRC * (1 - pct)}`}
+                  strokeLinecap="round"
+                  transform="rotate(-90 45 45)" />
+                <Circle cx={dot.x} cy={dot.y} r={4} fill={color} />
+              </Svg>
+            );
+          };
+
+          return (
+            <Animated.View style={[s.bpContainer, { opacity: bp_resultsOpacity, transform: [{ translateY: bp_resultsTranslateY }] }]}>
+              {/* Hero section — clean, flat */}
+              <View style={s.bpHeroSection}>
+                <Animated.View style={[s.bpCheckCircle, { transform: [{ scale: bp_heroScale }] }]}>
+                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+                    <Path d="M5 13l4 4L19 7" stroke={colors.white} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
+                </Animated.View>
+                <Text style={s.bpCongratsText}>{"Congratulations\nyour custom plan is ready!"}</Text>
+                <Text style={s.bpSummaryLine}>You should gain:</Text>
+                <View style={s.bpSummaryBadge}>
+                  <Text style={s.bpSummaryBadgeText}>
+                    <Text style={s.bpSummaryBadgeGain}>+{vertGain} inches</Text>{" · "}by {targetDate}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Section header */}
+              <View style={s.bpRecHeader}>
+                <Text style={s.bpRecTitle}>Your recommendation</Text>
+                <Text style={s.bpRecSubtitle}>You can edit this anytime</Text>
+              </View>
+
+              {/* 2x2 metric grid with staggered entrance */}
+              <View style={s.bpGrid}>
+                {/* Readiness */}
+                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[0], transform: [{ translateY: bp_cardTranslateY[0] }] }}>
+                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("readiness")}>
+                    <View style={s.bpEditHint}><PencilIcon /></View>
+                    <View style={s.bpGaugeWrap}>
+                      <CircGauge pct={readiness.score / 100} color={colors.apex} />
+                      <Text style={[s.bpGaugeValue, { color: colors.apex }]}>{readiness.score}</Text>
+                    </View>
+                    <Text style={s.bpMetricLabel}>Readiness</Text>
+                  </TouchableOpacity>
+                </Animated.View>
+
+                {/* Potential */}
+                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[1], transform: [{ translateY: bp_cardTranslateY[1] }] }}>
+                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("potential")}>
+                    <View style={s.bpEditHint}><PencilIcon /></View>
+                    <View style={s.bpGaugeWrap}>
+                      <CircGauge pct={Math.min(vertGain / 12, 0.99)} color={colors.gain} />
+                      <Text style={[s.bpGaugeValue, { color: colors.gain }]}>+{vertGain}"</Text>
+                    </View>
+                    <Text style={s.bpMetricLabel}>Potential</Text>
+                  </TouchableOpacity>
+                </Animated.View>
+
+                {/* Focus Area */}
+                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[2], transform: [{ translateY: bp_cardTranslateY[2] }] }}>
+                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("focus")}>
+                    <View style={s.bpEditHint}><PencilIcon /></View>
+                    <View style={s.bpGaugeWrap}>
+                      <CircGauge pct={focusDisplay.pct} color={colors.signal} />
+                      <Text style={[s.bpGaugeValue, { color: colors.signal, fontSize: 13 }]}>{focusDisplay.short}</Text>
+                    </View>
+                    <Text style={s.bpMetricLabel}>{focusDisplay.label}</Text>
+                  </TouchableOpacity>
+                </Animated.View>
+
+                {/* Timeline */}
+                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[3], transform: [{ translateY: bp_cardTranslateY[3] }] }}>
+                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("timeline")}>
+                    <View style={s.bpEditHint}><PencilIcon /></View>
+                    <View style={s.bpGaugeWrap}>
+                      <CircGauge pct={Math.min(weeksNum / 24, 0.99)} color={colors.ink2} />
+                      <Text style={s.bpGaugeValue}>{weeksNum}</Text>
+                    </View>
+                    <Text style={s.bpMetricLabel}>{timelineStr}</Text>
+                  </TouchableOpacity>
+                </Animated.View>
+              </View>
+
+              {/* Readiness Score bottom bar */}
+              <View style={s.bpScoreBar}>
+                <Text style={s.bpScoreLabel}>Readiness Score</Text>
+                <View style={s.bpScoreTrack}>
+                  <View style={[s.bpScoreFill, { width: `${readiness.score}%` as const }]} />
+                </View>
+                <Text style={s.bpScoreValue}>{readinessOutOf10}/10</Text>
+              </View>
+
+            </Animated.View>
+          );
+        }
+
+        // ── Processing screen ──
+        const RING_R = 72;
+        const RING_CIRC = 2 * Math.PI * RING_R;
+        return (
+          <View style={s.bpContainer}>
+            {/* Circular progress ring */}
+            <View style={s.bpCircleWrap}>
+              {/* Pulsing glow */}
+              <Animated.View style={[s.bpPulseRing, { opacity: bp_pulseOpacity }]} />
+
+              {/* SVG ring */}
+              <Svg width={160} height={160} viewBox="0 0 160 160" style={{ position: "absolute" as const }}>
+                <Circle cx={80} cy={80} r={RING_R} stroke={colors.surface2} strokeWidth={5} fill="none" />
+                <AnimatedCircle
+                  cx={80} cy={80} r={RING_R} fill="none"
+                  stroke={colors.apex}
+                  strokeWidth={5}
+                  strokeLinecap="round"
+                  strokeDasharray={`${RING_CIRC}`}
+                  strokeDashoffset={bp_progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [RING_CIRC, 0],
+                  })}
+                  transform="rotate(-90 80 80)"
+                />
+              </Svg>
+
+              {/* Percentage in center */}
+              <Text style={s.bpPercentCenter}>{bpPercent}%</Text>
+            </View>
+
+            {/* Title */}
+            <Text style={s.bpTitle}>We're setting everything{"\n"}up for you</Text>
+
+            {/* Status text with fade */}
+            <Animated.Text style={[s.bpStatusNew, { opacity: bp_statusOpacity }]}>
+              {bpStepIdx < BP_STEPS.length ? BP_STEPS[bpStepIdx].label : "Done!"}
+            </Animated.Text>
+
+            {/* Animated checklist */}
+            <View style={s.bpChecklist}>
+              <Text style={s.bpChecklistTitle}>Personalized analysis for</Text>
+              {BP_STEPS.map((item, i) => {
+                const checked = bpChecked.includes(i);
+                return (
+                  <Animated.View
+                    key={i}
+                    style={[
+                      s.bpCheckRow,
+                      checked && s.bpCheckRowDone,
+                      {
+                        opacity: checked ? bp_checkRowOpacity[i] : 0.5,
+                        transform: [{ translateY: checked ? bp_checkRowTranslateY[i] : 0 }],
+                      },
+                    ]}
+                  >
+                    <Svg width={10} height={10} viewBox="0 0 10 10">
+                      <Circle cx={5} cy={5} r={4} fill={checked ? colors.gain : colors.border} />
+                    </Svg>
+                    <Text style={[s.bpCheckLabel, checked && s.bpCheckLabelDone]}>
+                      {item.checkItem}
+                    </Text>
+                    {checked && (
+                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" style={s.bpCheckIcon}>
+                        <Circle cx={12} cy={12} r={11} fill={colors.gain} />
+                        <Path d="M7 12.5l3 3 7-7" stroke={colors.white} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                      </Svg>
+                    )}
+                  </Animated.View>
+                );
+              })}
+            </View>
+          </View>
+        );
+      }
 
       default:
         return null;
@@ -3287,109 +4190,101 @@ export default function OnboardingScreen() {
     // Phase 1: Hook & Identity
     1: {
       title: "What's driving you?",
-      subtitle: "The AI prioritizes your program around your #1 motivation.",
+      subtitle: "Used to shape your program's focus.",
     },
     2: {
       title: "What's your sport?",
-      subtitle: "Your jump training program is built to complement your sport's demands.",
     },
     3: {
       title: "What position do you play?",
-      subtitle: "The AI tailors jumping patterns to your role.",
     },
     4: sport === "General Fitness" ? {
       title: "What's your fitness level?",
-      subtitle: "The AI sets the right starting point and progression speed for you.",
+      subtitle: "Used to set your starting point.",
     } : {
       title: "What level do you compete at?",
-      subtitle: "The AI adjusts program intensity and periodization to match.",
+      subtitle: "Used to set intensity and periodization.",
     },
     // Phase 2: Goal Setting
     5: {
       title: "Current jump height?",
-      subtitle: "Not sure? Skip for now — the AI will measure it from your first recording.",
+      subtitle: "Not sure? Skip — we'll measure from your first video.",
     },
     6: {
       title: "Set your goal",
-      subtitle: "The AI designs your program to close this gap as fast as safely possible.",
+      subtitle: "Your program is built to close this gap safely.",
     },
     7: {
       title: "When do you want to reach your goal?",
     },
     8: {
       title: "What's been stopping you?",
-      subtitle: "Be honest — the AI builds around your real challenges.",
+      subtitle: "Be honest — your program is built around these.",
     },
     // Phase 3: Demographics
     9: {
       title: "What is your gender?",
-      subtitle: "The AI adjusts baseline strength metrics and training benchmarks accordingly.",
+      subtitle: "Used to calibrate strength benchmarks.",
     },
     10: {
       title: "Date of birth",
-      subtitle: "The AI adjusts exercise selection, intensity, and recovery based on your age.",
+      subtitle: "Used to adjust intensity and recovery.",
     },
     11: {
       title: "How tall are you?",
-      subtitle: "The AI uses your height to calibrate jump measurement from video.",
+      subtitle: "Used to calibrate jump measurement from video.",
     },
     12: {
       title: "What's your weight?",
-      subtitle: "The AI uses this to scale training loads and estimate force output.",
+      subtitle: "Used to scale loads and estimate force output.",
     },
     13: {
       title: "Training experience?",
-      subtitle: "The AI sets intensity and exercise complexity based on where you are.",
+      subtitle: "Used to set exercise complexity.",
     },
     // Phase 4: Program Design
     14: {
       title: "How long have you been training?",
-      subtitle: "This helps the AI set the right starting intensity.",
+      subtitle: "Helps set the right starting intensity.",
     },
     15: {
       title: "Which days do you train?",
-      subtitle: "Tap the days you're available. The AI builds rest days around your schedule.",
     },
     16: {
       title: "How long can you train?",
-      subtitle: "The AI will build workouts that fit within your available time.",
+      subtitle: "Workouts are built to fit your time.",
     },
     17: {
       title: "What do you have?",
-      subtitle: "The AI only programs exercises your equipment supports.",
     },
     18: {
       title: "Where do you train most?",
-      subtitle: "The AI factors in your environment for exercise selection.",
     },
     19: {
       title: "What should we prioritize?",
-      subtitle: "The AI will weight your program toward your top priority.",
+      subtitle: "Your program is weighted toward this.",
     },
     20: {
       title: "How did you hear about us?",
-      subtitle: "This helps us keep improving VertAI.",
     },
     // Phase 5: Final Stretch
     21: {
       title: "Anything the AI should know?",
-      subtitle: "The AI will avoid risky exercises and progress you safely.",
     },
     22: {
       title: "Add a note",
-      subtitle: "Give the AI more context about your issue — this is optional.",
+      subtitle: "Optional — helps us work around your issue.",
     },
     23: {
       title: "How committed are you?",
-      subtitle: "There's no wrong answer — this calibrates your program intensity.",
+      subtitle: "No wrong answer — this sets your intensity.",
     },
     24: {
-      title: "What should we call you?",
-      subtitle: "Your AI coach will address you by name.",
+      title: "",
     },
     25: {
-      title: "Create your account",
-      subtitle: "Sign up to save your program and track your progress.",
+      title: "Your Athletic Blueprint",
+      subtitle: "Based on the data you shared.",
     },
   };
 
@@ -3404,10 +4299,9 @@ export default function OnboardingScreen() {
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
         onBack={step > 1 ? handleBack : undefined}
-        onSkip={step === 5 ? handleSkip : undefined}
-        nextLabel={step === 24 ? "Build My Program" : "Continue"}
-        hideNext={step === 25}
+        nextLabel={step === 25 && blueprintReady ? "Let's get started!" : "Continue"}
         nextDisabled={!canProceed()}
+        hideNext={step === 25 && !blueprintReady}
         fillContent={step === 5 || step === 6 || step === 11 || step === 12}
         secondaryAction={
           step === 5 ? (
@@ -3947,6 +4841,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
     alignSelf: "center",
+    marginTop: 12,
     marginBottom: 20,
   },
   unitToggleBtn: {
@@ -4475,6 +5370,98 @@ const s = StyleSheet.create({
     paddingTop: 16,
   },
 
+  // Social proof interstitial
+  spCounterRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 20,
+    gap: 8,
+  },
+  spDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.gain,
+  },
+  spCounterText: {
+    fontFamily: fonts.data,
+    fontSize: 13,
+    letterSpacing: 2,
+    color: colors.ink2,
+  },
+  spCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  spCardRow: {
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+  },
+  spAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  spAvatarText: {
+    fontFamily: fonts.display,
+    fontSize: 14,
+    fontWeight: "800" as const,
+    color: "#fff",
+  },
+  spNameRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    marginBottom: 4,
+  },
+  spName: {
+    fontFamily: fonts.display700,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  spVerifiedPill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 3,
+  },
+  spVerifiedText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 10,
+    color: colors.gain,
+  },
+  spQuote: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink2,
+    lineHeight: 19,
+    marginBottom: 6,
+  },
+  spMetricPill: {
+    alignSelf: "flex-start" as const,
+    backgroundColor: colors.gainLight,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  spMetricText: {
+    fontFamily: fonts.data,
+    fontSize: 13,
+    color: colors.gain,
+    letterSpacing: 0.5,
+  },
+
   // Screen 1: Profile card
   infoProfileCard: {
     width: "100%",
@@ -4921,5 +5908,559 @@ const s = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
     color: colors.ink2,
+  },
+
+  // ─── Thank You screen (step 24) ───
+  thankYouContainer: {
+    alignItems: "center" as const,
+    paddingTop: 40,
+  },
+  thankYouTitle: {
+    fontFamily: fonts.displayBold,
+    fontSize: 26,
+    letterSpacing: -0.5,
+    color: colors.ink,
+    textAlign: "center" as const,
+    lineHeight: 32,
+    marginBottom: 6,
+  },
+  thankYouIconArea: {
+    width: 140,
+    height: 140,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 28,
+  },
+  thankYouPulseRing: {
+    position: "absolute" as const,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  thankYouGlow: {
+    position: "absolute" as const,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: colors.apexLight,
+  },
+  thankYouSealSvg: {
+    position: "absolute" as const,
+  },
+  thankYouCheckWrap: {
+    position: "absolute" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  thankYouSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink3,
+    textAlign: "center" as const,
+    marginBottom: 36,
+    lineHeight: 22,
+  },
+  thankYouBanner: {
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 16,
+    gap: 14,
+    width: "100%" as const,
+  },
+  thankYouBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.signalLight,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    flexShrink: 0,
+  },
+  thankYouBannerTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  thankYouBannerTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.ink,
+    lineHeight: 18,
+  },
+  thankYouBannerBody: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink3,
+    lineHeight: 18,
+  },
+
+  // ─── Blueprint / processing screen (step 25) ───
+  // ─── Blueprint processing screen ───
+  bpContainer: {
+    alignItems: "center" as const,
+    paddingTop: 16,
+  },
+  bpCircleWrap: {
+    width: 180,
+    height: 180,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 24,
+  },
+  bpPulseRing: {
+    position: "absolute" as const,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: colors.apexLight,
+  },
+  bpPercentCenter: {
+    fontFamily: fonts.displayBold,
+    fontSize: 44,
+    letterSpacing: -2,
+    color: colors.ink,
+  },
+  bpTitle: {
+    fontFamily: fonts.displayBold,
+    fontSize: 22,
+    letterSpacing: -0.5,
+    color: colors.ink,
+    textAlign: "center" as const,
+    lineHeight: 28,
+    marginBottom: 16,
+  },
+  bpStatusNew: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.ink2,
+    textAlign: "center" as const,
+    marginBottom: 32,
+  },
+  bpChecklist: {
+    width: "100%" as const,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 24,
+  },
+  bpChecklistTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.ink,
+    marginBottom: 14,
+  },
+  bpCheckRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    marginBottom: 6,
+    gap: 10,
+  },
+  bpCheckRowDone: {
+    backgroundColor: colors.gainLight,
+  },
+  bpCheckLabel: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink3,
+    flex: 1,
+  },
+  bpCheckLabelDone: {
+    color: colors.ink,
+  },
+  bpCheckIcon: {
+    marginLeft: 8,
+  },
+
+  // ─── Blueprint results (after 100%) ───
+  bpHeroSection: {
+    width: "100%" as const,
+    alignItems: "center" as const,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+    marginBottom: 24,
+  },
+  bpCheckCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.gain,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 20,
+  },
+  bpCongratsText: {
+    fontFamily: fonts.display700,
+    fontSize: 24,
+    color: colors.ink,
+    textAlign: "center" as const,
+    lineHeight: 32,
+    marginBottom: 16,
+  },
+  bpSummaryLine: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.ink3,
+    textAlign: "center" as const,
+    marginBottom: 8,
+  },
+  bpSummaryBadge: {
+    backgroundColor: colors.gainLight,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginTop: 4,
+  },
+  bpSummaryBadgeText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.ink2,
+    textAlign: "center" as const,
+    lineHeight: 20,
+  },
+  bpSummaryBadgeGain: {
+    fontFamily: fonts.bodySemiBold,
+    color: colors.gain,
+  },
+
+  // ─── Premium results grid ───
+  bpRecHeader: {
+    width: "100%" as const,
+    marginBottom: 16,
+    marginTop: 8,
+  },
+  bpRecTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 17,
+    color: colors.ink,
+    marginBottom: 2,
+  },
+  bpRecSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink3,
+  },
+  bpGrid: {
+    width: "100%" as const,
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    justifyContent: "space-between" as const,
+  },
+  bpMetricCard: {
+    width: "100%" as const,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    paddingVertical: 20,
+    paddingHorizontal: 12,
+    alignItems: "center" as const,
+    position: "relative" as const,
+    marginBottom: 12,
+    shadowColor: "#000" as const,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  bpEditHint: {
+    position: "absolute" as const,
+    top: 10,
+    right: 10,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.surface2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  bpMetricCardActive: {
+    borderWidth: 2,
+    borderColor: colors.apex,
+    shadowColor: "rgba(255,75,0,0.3)" as const,
+    shadowOpacity: 0.3,
+  },
+  bpGaugeWrap: {
+    width: 90,
+    height: 90,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 8,
+  },
+  bpGaugeValue: {
+    position: "absolute" as const,
+    fontFamily: fonts.data,
+    fontSize: 22,
+    fontWeight: "700" as const,
+    color: colors.ink,
+    letterSpacing: -0.5,
+    textAlign: "center" as const,
+  },
+  bpMetricLabel: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink3,
+    marginTop: 2,
+    textAlign: "center" as const,
+  },
+  bpScoreBar: {
+    width: "100%" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginTop: 8,
+    shadowColor: "#000" as const,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  bpScoreLabel: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  bpScoreTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.surface2,
+    marginHorizontal: 12,
+    overflow: "hidden" as const,
+  },
+  bpScoreFill: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.gain,
+  },
+  bpScoreValue: {
+    fontFamily: fonts.data,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  bpEditorPanel: {
+    width: "100%" as const,
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 8,
+    overflow: "hidden" as const,
+    shadowColor: "#000" as const,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  bpEditorAccent: {
+    position: "absolute" as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  bpEditorTitle: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: colors.ink,
+    marginBottom: 12,
+    marginTop: 4,
+  },
+  bpEditorHint: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.ink3,
+    marginTop: 8,
+  },
+  bpChipRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+  },
+  bpChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: colors.surface2,
+  },
+  bpChipWide: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: colors.surface2,
+    marginBottom: 4,
+  },
+  bpChipActive: {
+    backgroundColor: colors.ink,
+  },
+  bpChipText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.ink2,
+  },
+  bpChipTextActive: {
+    color: colors.white,
+  },
+  bpStepperRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 20,
+  },
+  bpStepperBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surface2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  bpStepperBtnText: {
+    fontFamily: fonts.data,
+    fontSize: 24,
+    color: colors.ink,
+    lineHeight: 28,
+  },
+  bpStepperValue: {
+    fontFamily: fonts.data,
+    fontSize: 32,
+    fontWeight: "700" as const,
+    color: colors.ink,
+    letterSpacing: -0.5,
+    minWidth: 80,
+    textAlign: "center" as const,
+  },
+
+  // ─── Notifications screen (step 26) ───
+  notifContainer: {
+    alignItems: "center" as const,
+    paddingTop: 32,
+  },
+  notifIconArea: {
+    marginBottom: 24,
+  },
+  notifIconCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  notifBody: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink3,
+    textAlign: "center" as const,
+    lineHeight: 22,
+    marginBottom: 32,
+    paddingHorizontal: 8,
+  },
+  notifEnableBtn: {
+    width: "100%" as const,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: colors.apex,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  notifEnableBtnText: {
+    fontFamily: fonts.display,
+    fontSize: 16,
+    fontWeight: "800" as const,
+    letterSpacing: 0.5,
+    color: colors.white,
+  },
+  notifSkip: {
+    paddingVertical: 14,
+    alignItems: "center" as const,
+  },
+  notifSkipText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: colors.ink3,
+  },
+
+  // ─── Save / Sign-up screen (step 26) ───
+  saveContainer: {
+    alignItems: "center" as const,
+    paddingTop: 40,
+  },
+  saveIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 24,
+  },
+  saveTitle: {
+    fontFamily: fonts.displayBold,
+    fontSize: 24,
+    letterSpacing: -0.5,
+    color: colors.ink,
+    textAlign: "center" as const,
+    marginBottom: 8,
+  },
+  saveSub: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink3,
+    textAlign: "center" as const,
+    lineHeight: 22,
+    marginBottom: 28,
+    paddingHorizontal: 8,
+  },
+  saveBenefits: {
+    width: "100%" as const,
+    marginBottom: 32,
+  },
+  saveBenefitRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingVertical: 10,
+    gap: 12,
+  },
+  saveBenefitText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.ink,
+    flex: 1,
+  },
+  saveCta: {
+    width: "100%" as const,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: colors.ink,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  saveCtaText: {
+    fontFamily: fonts.display,
+    fontSize: 16,
+    fontWeight: "800" as const,
+    letterSpacing: 0.5,
+    color: colors.white,
+  },
+  saveSkip: {
+    paddingVertical: 14,
+    alignItems: "center" as const,
+  },
+  saveSkipText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: colors.ink3,
   },
 });

@@ -58,6 +58,7 @@ interface TimelineSliderProps {
   options: TimelineOption[];
   selectedValue: string;
   onChange: (value: string) => void;
+  useMetric?: boolean;
 }
 
 const THUMB_SIZE = 32;
@@ -67,6 +68,7 @@ export default function TimelineSlider({
   options,
   selectedValue,
   onChange,
+  useMetric = false,
 }: TimelineSliderProps) {
   const trackWidth = useRef(280);
   const trackX = useRef(0);
@@ -221,7 +223,7 @@ export default function TimelineSlider({
       {/* Prominent metric display */}
       <View style={styles.metricDisplay}>
         <Text style={styles.metricLabel}>Vertical gain per week</Text>
-        <Text style={styles.metricValue}>{selected.verticalGain} cm</Text>
+        <Text style={styles.metricValue}>{useMetric ? (parseFloat(selected.verticalGain) * 2.54).toFixed(1) : selected.verticalGain}{useMetric ? " cm" : '"'}</Text>
       </View>
 
       {/* Slider track */}

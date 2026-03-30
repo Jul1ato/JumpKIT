@@ -116,9 +116,6 @@ export default function StepContainer({
       {/* Bottom CTA */}
       {!hideNext && (
         <View style={styles.bottomArea}>
-          {secondaryAction && (
-            <View style={styles.secondaryActionWrap}>{secondaryAction}</View>
-          )}
           <TouchableOpacity
             onPress={onNext}
             disabled={nextDisabled}
@@ -127,6 +124,9 @@ export default function StepContainer({
           >
             <Text style={styles.ctaText}>{nextLabel}</Text>
           </TouchableOpacity>
+          {secondaryAction && (
+            <View style={styles.secondaryActionWrap}>{secondaryAction}</View>
+          )}
         </View>
       )}
     </KeyboardAvoidingView>
