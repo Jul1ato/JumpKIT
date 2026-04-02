@@ -7,9 +7,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgram } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock, ProgramExercise, ProgramReasoning } from '@/services/api';
-import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay, isGuestMode } from '@/services/storage';
+import { getProgramData, saveProgramData, getProfile, getWorkoutLogs, saveSelectedWeek, getSelectedWeek, saveSelectedDay, getSelectedDay } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
-import { useSubscription } from '@/contexts/SubscriptionContext';
+
 
 function formatSets(ex: ProgramExercise): string {
   if (ex.sets && ex.reps != null) {
@@ -28,15 +28,6 @@ function BoltIcon() {
   );
 }
 
-function SmallLockIcon() {
-  return (
-    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.ink3} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z" />
-      <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </Svg>
-  );
-}
-
 type ProgramCardCarouselProps = {
   name: string;
   currentWeek: number;
@@ -44,34 +35,12 @@ type ProgramCardCarouselProps = {
   dayName?: string;
   estimatedMinutes?: number;
   reasoning?: ProgramReasoning | null;
-  isPro: boolean;
-  onUpgrade: () => void;
 };
 
-function ProgramCardCarousel({ name, currentWeek, totalWeeks, dayName, estimatedMinutes, reasoning, isPro, onUpgrade }: ProgramCardCarouselProps) {
+function ProgramCardCarousel({ name, currentWeek, totalWeeks, dayName, estimatedMinutes, reasoning }: ProgramCardCarouselProps) {
   const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-
-  // Free users: single card, no carousel
-  if (!isPro) {
-    return (
-      <View style={styles.carouselWrap}>
-        <View style={styles.programHeader}>
-          <Text style={styles.programWeek}>Week {currentWeek} of {totalWeeks}{dayName ? ` · ${dayName}` : ''}{estimatedMinutes ? ` · Est. ${estimatedMinutes} min` : ''}</Text>
-          <Text style={styles.basicBadge}>BASIC</Text>
-          <Text style={styles.programName}>{name}</Text>
-          <View style={styles.progressRow}>
-            <Text style={styles.eyebrow}>Overall Progress</Text>
-            <Text style={styles.progressPct}>{Math.round((currentWeek / totalWeeks) * 100)}%</Text>
-          </View>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${Math.round((currentWeek / totalWeeks) * 100)}%` }]} />
-          </View>
-        </View>
-      </View>
-    );
-  }
 
   return (
     <View style={styles.carouselWrap}>
@@ -299,8 +268,6 @@ function CompletedBanner({ durationMin, exerciseCount }: { durationMin: number; 
 
 export default function TrainScreen() {
   const router = useRouter();
-  const { isPro, presentPaywall } = useSubscription();
-  const prevIsPro = useRef(isPro);
   const [calOpen, setCalOpen] = useState(false);
   const [program, setProgram] = useState<Program | null>(null);
   const [loading, setLoading] = useState(true);
@@ -327,22 +294,6 @@ export default function TrainScreen() {
     loadProgram();
     loadCompletedLogs();
   }, []);
-
-  // When user upgrades to Pro, fetch the AI-generated program from backend
-  useEffect(() => {
-    if (isPro && !prevIsPro.current) {
-      (async () => {
-        try {
-          const fresh = await fetchProgram();
-          setProgram(fresh);
-          await saveProgramData(fresh);
-        } catch {
-          // Backend down — keep current program
-        }
-      })();
-    }
-    prevIsPro.current = isPro;
-  }, [isPro]);
 
   const loadCompletedLogs = useCallback(async () => {
     try {
@@ -389,9 +340,7 @@ export default function TrainScreen() {
         setLoading(false);
       }
 
-      // Then try to fetch fresh from backend (skip in guest mode)
-      const guest = await isGuestMode();
-      if (guest) { setLoading(false); return; }
+      // Then try to fetch fresh from backend
       try {
         const fresh = await fetchProgram();
 
@@ -486,22 +435,7 @@ export default function TrainScreen() {
           dayName={dayData?.name}
           estimatedMinutes={dayData && !isRestDay(dayData.name, dayData.blocks) ? estimateDayDuration(dayData.warmup ?? [], dayData.blocks ?? []) : undefined}
           reasoning={program.reasoning}
-          isPro={isPro}
-          onUpgrade={() => presentPaywall()}
         />
-
-        {!isPro && (
-          <Pressable style={styles.upgradeBanner} onPress={() => presentPaywall()}>
-            <View style={styles.upgradeBannerLeft}>
-              <Text style={styles.upgradeBannerLabel}>BASIC PROGRAM</Text>
-              <Text style={styles.upgradeBannerTitle}>Upgrade for a personalized plan</Text>
-            </View>
-            <View style={styles.upgradeBannerBtn}>
-              <BoltIcon />
-              <Text style={styles.upgradeBannerBtnText}>Go Pro</Text>
-            </View>
-          </Pressable>
-        )}
 
         <WeekNav
           currentWeek={selectedWeek}

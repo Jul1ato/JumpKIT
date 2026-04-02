@@ -7,7 +7,7 @@ import Svg, { Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { colors, fonts } from '@/constants/theme';
 import { fetchDashboard, logWorkout } from '@/services/api';
 import type { DashboardData } from '@/services/api';
-import { getProfile, getProgramData, getWorkoutLogs, getUnsyncedWorkoutLogs, markWorkoutLogsSynced, isGuestMode } from '@/services/storage';
+import { getProfile, getProgramData, getWorkoutLogs, getUnsyncedWorkoutLogs, markWorkoutLogsSynced } from '@/services/storage';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -293,17 +293,11 @@ export default function HomeScreen() {
 
   async function loadDashboard() {
     try {
-      const guest = await isGuestMode();
-
       // Show local data immediately so the screen isn't blank
       const program = await getProgramData();
-      const nudge = guest
-        ? (program
-            ? "You're making progress! Create an account in Settings to sync across devices."
-            : "Head to the Train tab to start your program.")
-        : (program
-            ? "Keep pushing — consistency is everything."
-            : "Head to the Train tab to start your program.");
+      const nudge = program
+        ? "Keep pushing — consistency is everything."
+        : "Head to the Train tab to start your program.";
       await buildLocalDashboard(nudge);
       setLoading(false);
 

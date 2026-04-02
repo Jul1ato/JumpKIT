@@ -19,16 +19,12 @@ import { colors, fonts, radii } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
-import { isGuestMode, setGuestMode, getProfile, getProgramData, saveUserId, saveProgramId } from '@/services/storage';
-import { syncGuestData } from '@/services/api';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, session, signOut, requestDeletionCode, deleteAccount } = useAuth();
   const { units, toggleUnits, weightUnits, toggleWeightUnits } = useUnits();
-  const { isPro, presentPaywall, presentCustomerCenter } = useSubscription();
-  const [guest, setGuest] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const { presentCustomerCenter } = useSubscription();
   const [deleting, setDeleting] = useState(false);
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
@@ -38,36 +34,6 @@ export default function SettingsScreen() {
   const [canResend, setCanResend] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => {
-    const loadPreferences = async () => {
-      setGuest(await isGuestMode());
-    };
-    loadPreferences();
-  }, []);
-
-  // After guest signs up from settings, sync local data to backend
-  useEffect(() => {
-    if (!session || !guest || syncing) return;
-    (async () => {
-      setSyncing(true);
-      try {
-        const profile = await getProfile();
-        const program = await getProgramData();
-        if (profile && program) {
-          const { user_id, program_id } = await syncGuestData(profile, program);
-          await saveUserId(user_id);
-          await saveProgramId(program_id);
-        }
-        await setGuestMode(false);
-        setGuest(false);
-      } catch (err) {
-        console.error('Guest sync failed:', err);
-        Alert.alert('Sync Error', 'Could not sync your data. Please try again later.');
-      } finally {
-        setSyncing(false);
-      }
-    })();
-  }, [session, guest]);
 
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
@@ -171,68 +137,29 @@ export default function SettingsScreen() {
         <Text style={styles.title}>Settings</Text>
 
         {/* Account */}
-        {user && !guest ? (
+        {user && (
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Signed in as</Text>
             <Text style={styles.cardValue}>{user.email || 'Apple ID'}</Text>
           </View>
-        ) : guest ? (
-          <>
-            <Text style={styles.sectionHeader}>ACCOUNT</Text>
-            <Pressable
-              style={styles.card}
-              onPress={() => router.push('/(auth)/sign-up')}
-            >
-              <View style={styles.row}>
-                <View style={styles.rowLeft}>
-                  <Ionicons name="person-add-outline" size={20} color={colors.apex} />
-                  <View>
-                    <Text style={[styles.rowLabel, { color: colors.apex }]}>
-                      {syncing ? 'Syncing your data...' : 'Create Account / Sign In'}
-                    </Text>
-                    <Text style={styles.guestHint}>
-                      Back up your program and access it on any device
-                    </Text>
-                  </View>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.apex} />
-              </View>
-            </Pressable>
-          </>
-        ) : null}
+        )}
 
         {/* Subscription */}
         <Text style={styles.sectionHeader}>SUBSCRIPTION</Text>
         <View style={styles.card}>
-          {isPro ? (
-            <Pressable
-              style={styles.row}
-              onPress={() => presentCustomerCenter()}
-            >
-              <View style={styles.rowLeft}>
-                <Ionicons name="diamond-outline" size={20} color={colors.signal} />
-                <View>
-                  <Text style={[styles.rowLabel, { color: colors.signal }]}>Pro Plan</Text>
-                  <Text style={styles.guestHint}>Manage your subscription</Text>
-                </View>
+          <Pressable
+            style={styles.row}
+            onPress={() => presentCustomerCenter()}
+          >
+            <View style={styles.rowLeft}>
+              <Ionicons name="diamond-outline" size={20} color={colors.signal} />
+              <View>
+                <Text style={[styles.rowLabel, { color: colors.signal }]}>Pro Plan</Text>
+                <Text style={styles.guestHint}>Manage your subscription</Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
-            </Pressable>
-          ) : (
-            <Pressable
-              style={styles.row}
-              onPress={() => presentPaywall()}
-            >
-              <View style={styles.rowLeft}>
-                <Ionicons name="flash-outline" size={20} color={colors.apex} />
-                <View>
-                  <Text style={[styles.rowLabel, { color: colors.apex }]}>Upgrade to Pro</Text>
-                  <Text style={styles.guestHint}>Unlock AI coaching, video analysis & more</Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.apex} />
-            </Pressable>
-          )}
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+          </Pressable>
         </View>
 
         {/* Preferences */}
@@ -308,26 +235,22 @@ export default function SettingsScreen() {
         </View>
 
         {/* Sign Out */}
-        {!guest && (
-          <Pressable style={styles.signOutButton} onPress={handleSignOut}>
-            <Text style={styles.signOutText}>Sign Out</Text>
-          </Pressable>
-        )}
+        <Pressable style={styles.signOutButton} onPress={handleSignOut}>
+          <Text style={styles.signOutText}>Sign Out</Text>
+        </Pressable>
 
         {/* Delete Account */}
-        {!guest && (
-          <Pressable
-            style={styles.deleteAccountButton}
-            onPress={handleDeleteAccount}
-            disabled={deleting}
-          >
-            {deleting ? (
-              <ActivityIndicator color="#D32F2F" />
-            ) : (
-              <Text style={styles.deleteAccountText}>Delete Account</Text>
-            )}
-          </Pressable>
-        )}
+        <Pressable
+          style={styles.deleteAccountButton}
+          onPress={handleDeleteAccount}
+          disabled={deleting}
+        >
+          {deleting ? (
+            <ActivityIndicator color="#D32F2F" />
+          ) : (
+            <Text style={styles.deleteAccountText}>Delete Account</Text>
+          )}
+        </Pressable>
 
         {/* Dev: Reset Onboarding */}
         {__DEV__ && (

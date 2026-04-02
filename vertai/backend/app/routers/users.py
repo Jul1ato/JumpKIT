@@ -5,13 +5,13 @@ from datetime import datetime, timedelta, date, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from pydantic import BaseModel
-from app.models import DashboardData, ProgressData, TrainingStats, OnboardingRequest, OnboardingResponse, GuestSyncRequest
+from app.models import DashboardData, ProgressData, TrainingStats, OnboardingRequest, OnboardingResponse
 from app.program_gen import generate_program, ProgramGenError, _ensure_rest_days
 from app.chat import generate_nudge
 from app.auth import get_current_user, get_current_user_email
 from app.email import send_email
 from app import repository as repo
-from app.subscription import is_user_pro
+
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -96,77 +96,6 @@ def onboard_user(
         raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
 
 
-@router.post("/sync-guest", response_model=OnboardingResponse)
-def sync_guest_data(
-    req: GuestSyncRequest,
-    user_id: str = Depends(get_current_user),
-    email: str = Depends(get_current_user_email),
-):
-    """Sync locally-stored guest data after the user creates an account.
-    Stores the profile and program without re-generating."""
-    import traceback
-
-    try:
-        # If user already exists, return existing program
-        existing = repo.get_user(user_id)
-        if existing:
-            program = repo.get_active_program(user_id)
-            if program:
-                return OnboardingResponse(user_id=user_id, program_id=program["id"])
-
-        user_data = {
-            "email": email,
-            "name": req.name,
-            "gender": req.gender,
-            "height_inches": req.height_inches,
-            "weight_lbs": req.weight_lbs,
-            "age": req.age,
-            "experience_level": req.experience_level,
-            "injury_notes": req.injury_notes or "",
-            "vertical_goal_inches": req.vertical_goal_inches,
-            "current_vertical_inches": req.current_vertical_inches,
-            "training_days_per_week": req.training_days_per_week,
-            "training_days": req.training_days or list(range(1, req.training_days_per_week + 1)),
-            "sport": req.sport,
-            "equipment": req.equipment,
-            "workout_duration_minutes": req.workout_duration_minutes,
-            "motivation": req.motivation,
-            "training_duration": req.training_duration,
-            "position": req.position,
-            "competitive_level": req.competitive_level,
-            "goal_timeline": req.goal_timeline,
-            "barriers": req.barriers,
-            "training_environment": req.training_environment,
-            "focus_priority": req.focus_priority,
-        }
-
-        if not existing:
-            repo.create_user(user_id, user_data)
-
-        # Store the program from local storage with the real user_id
-        program_id = str(uuid.uuid4())
-        program = {
-            "id": program_id,
-            "user_id": user_id,
-            "name": req.program.get("name", "Vertical Jump Program"),
-            "total_weeks": req.program.get("total_weeks", 8),
-            "current_week": req.program.get("current_week", 1),
-            "exercises_json": req.program.get("exercises_json", {}),
-            "reasoning": req.program.get("reasoning"),
-            "created_by": "ai",
-            "active": True,
-        }
-        repo.create_program(program)
-
-        return OnboardingResponse(user_id=user_id, program_id=program_id)
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        tb = traceback.format_exc()
-        print(f"GUEST SYNC ERROR for user {user_id}: {tb}")
-        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
-
 
 @router.get("/me/check")
 def check_user_exists(user_id: str = Depends(get_current_user)):
@@ -180,6 +109,20 @@ def check_user_exists(user_id: str = Depends(get_current_user)):
             "program_id": program["id"] if program else None,
         }
     return {"exists": False, "user_id": user_id, "program_id": None}
+
+
+class PushTokenRequest(BaseModel):
+    token: str | None = None
+
+
+@router.patch("/me/push-token")
+def save_push_token(
+    req: PushTokenRequest,
+    user_id: str = Depends(get_current_user),
+):
+    """Save or clear the user's Expo push notification token."""
+    repo.update_push_token(user_id, req.token)
+    return {"status": "ok"}
 
 
 @router.post("/me/request-deletion-code")
@@ -481,8 +424,8 @@ def get_program(user_id: str = Depends(get_current_user)):
     if not program:
         raise HTTPException(status_code=404, detail="No program found")
 
-    # If Pro user still has a premade/guest program, upgrade to AI-generated
-    if program.get("created_by") != "ai" and is_user_pro(user_id):
+    # If user still has a premade/guest program, upgrade to AI-generated
+    if program.get("created_by") != "ai":
         try:
             program = _upgrade_program_to_ai(user_id, user, program)
         except Exception:
@@ -598,6 +541,7 @@ def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
         "training_days_per_week": user.get("training_days_per_week", 4),
         "training_days": user.get("training_days"),
         "equipment": user.get("equipment", []),
+        "workout_duration_minutes": user.get("workout_duration_minutes"),
         "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
         "motivation": user.get("motivation"),
@@ -650,6 +594,7 @@ def _upgrade_program_to_ai(user_id: str, user: dict, old_program: dict) -> dict:
         "training_days_per_week": user.get("training_days_per_week", 4),
         "training_days": user.get("training_days"),
         "equipment": user.get("equipment", []),
+        "workout_duration_minutes": user.get("workout_duration_minutes"),
         "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
         "motivation": user.get("motivation"),

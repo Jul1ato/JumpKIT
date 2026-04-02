@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AthleteProfile } from "./types";
-import type { Program, MeasurementSet, CoachingOutput } from "./api";
+import type { Program } from "./api";
 
 const ONBOARDING_KEY = "@vertai/onboarding_complete";
 const PROFILE_KEY = "@vertai/user_profile";
@@ -12,7 +12,6 @@ const CHAT_HISTORY_KEY = "@vertai/chat_history";
 const SELECTED_WEEK_KEY = "@vertai/selected_week";
 const SELECTED_DAY_KEY = "@vertai/selected_day";
 const EXERCISE_HISTORY_KEY = "@vertai/exercise_history";
-const GUEST_MODE_KEY = "@vertai/guest_mode";
 const PENDING_JOB_KEY = "@vertai/pending_job_id";
 
 export async function isOnboardingComplete(): Promise<boolean> {
@@ -131,18 +130,6 @@ export async function getExerciseHistory(): Promise<
   return raw ? JSON.parse(raw) : {};
 }
 
-export async function setGuestMode(isGuest: boolean): Promise<void> {
-  if (isGuest) {
-    await AsyncStorage.setItem(GUEST_MODE_KEY, "true");
-  } else {
-    await AsyncStorage.removeItem(GUEST_MODE_KEY);
-  }
-}
-
-export async function isGuestMode(): Promise<boolean> {
-  const value = await AsyncStorage.getItem(GUEST_MODE_KEY);
-  return value === "true";
-}
 
 export async function savePendingJobId(jobId: string): Promise<void> {
   await AsyncStorage.setItem(PENDING_JOB_KEY, jobId);
@@ -156,31 +143,24 @@ export async function clearPendingJobId(): Promise<void> {
   await AsyncStorage.removeItem(PENDING_JOB_KEY);
 }
 
-// ── Guest Jump Sessions ──────────────────────────────────────────────
 
-const GUEST_SESSIONS_KEY = "@vertai/guest_sessions";
+// ── Onboarding Draft (resume on reopen) ───────────────────────────────
 
-export interface GuestJumpSession {
-  id: string;
-  recorded_at: string;
-  measurements: MeasurementSet;
-  coaching: CoachingOutput;
+const ONBOARDING_DRAFT_KEY = "@vertai/onboarding_draft";
+
+export async function saveOnboardingDraft(draft: Record<string, unknown>): Promise<void> {
+  await AsyncStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
 }
 
-export async function saveGuestSession(session: GuestJumpSession): Promise<void> {
-  const existing = await getGuestSessions();
-  existing.unshift(session); // most recent first
-  await AsyncStorage.setItem(GUEST_SESSIONS_KEY, JSON.stringify(existing.slice(0, 20)));
+export async function getOnboardingDraft(): Promise<Record<string, unknown> | null> {
+  const raw = await AsyncStorage.getItem(ONBOARDING_DRAFT_KEY);
+  return raw ? JSON.parse(raw) : null;
 }
 
-export async function getGuestSessions(): Promise<GuestJumpSession[]> {
-  const raw = await AsyncStorage.getItem(GUEST_SESSIONS_KEY);
-  return raw ? JSON.parse(raw) : [];
+export async function clearOnboardingDraft(): Promise<void> {
+  await AsyncStorage.removeItem(ONBOARDING_DRAFT_KEY);
 }
 
-export async function clearGuestSessions(): Promise<void> {
-  await AsyncStorage.removeItem(GUEST_SESSIONS_KEY);
-}
 
 // ── Progress Section Preferences ──────────────────────────────────────
 
@@ -201,4 +181,21 @@ export async function saveProgressSections(sections: BenchmarkSection[]): Promis
 export async function getProgressSections(): Promise<BenchmarkSection[] | null> {
   const raw = await AsyncStorage.getItem(PROGRESS_SECTIONS_KEY);
   return raw ? JSON.parse(raw) : null;
+}
+
+
+// ── Push Notification Token ────────────────────────────────────────────
+
+const PUSH_TOKEN_KEY = "@vertai/push_token";
+
+export async function savePushToken(token: string): Promise<void> {
+  await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
+}
+
+export async function getPushToken(): Promise<string | null> {
+  return AsyncStorage.getItem(PUSH_TOKEN_KEY);
+}
+
+export async function clearPushToken(): Promise<void> {
+  await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
 }

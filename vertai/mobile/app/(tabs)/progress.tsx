@@ -9,12 +9,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts } from '@/constants/theme';
 import { fetchProgress } from '@/services/api';
 import type { ProgressData, ProgressMilestone, TrainingStats } from '@/services/api';
-import { getProfile, getWorkoutLogs, isGuestMode, getProgressSections, saveProgressSections } from '@/services/storage';
+import { getProfile, getWorkoutLogs, getProgressSections, saveProgressSections } from '@/services/storage';
 import type { BenchmarkSection } from '@/services/storage';
 import { useUnits } from '@/contexts/UnitsContext';
-import { useSubscription } from '@/contexts/SubscriptionContext';
 import { useAuth } from '@/contexts/AuthContext';
-import ProTeaser from '@/components/ProTeaser';
 
 /* ── Default benchmark sections ── */
 const DEFAULT_SECTIONS: BenchmarkSection[] = [
@@ -25,26 +23,8 @@ const DEFAULT_SECTIONS: BenchmarkSection[] = [
   { id: 'strength_chart', label: 'Strength Trend',   visible: true, order: 4 },
   { id: 'volume_chart',   label: 'Volume Chart',     visible: true, order: 5 },
   { id: 'heatmap',        label: 'Training Heatmap', visible: true, order: 6 },
-  { id: 'jump_analysis',  label: 'Jump Analysis',    visible: true, order: 7, proOnly: true },
-  { id: 'milestones',     label: 'Milestones',       visible: true, order: 8, proOnly: true },
-];
-
-/* ── Mock data for free users (blurred jump preview) ── */
-const MOCK_JUMP_HISTORY = [
-  { week: 1, vertical_inches: 24, form_grade: 'C+', date: '' },
-  { week: 2, vertical_inches: 24.5, form_grade: 'B-', date: '' },
-  { week: 3, vertical_inches: 25, form_grade: 'B', date: '' },
-  { week: 4, vertical_inches: 25.5, form_grade: 'B', date: '' },
-  { week: 5, vertical_inches: 26.5, form_grade: 'B+', date: '' },
-  { week: 6, vertical_inches: 27, form_grade: 'A-', date: '' },
-  { week: 7, vertical_inches: 28, form_grade: 'A-', date: '' },
-  { week: 8, vertical_inches: 29, form_grade: 'A', date: '' },
-];
-
-const MOCK_MILESTONES: ProgressMilestone[] = [
-  { id: 'm1', user_id: '', type: 'pr', value: '29"', description: 'New Personal Record', achieved_at: '2025-03-20' },
-  { id: 'm2', user_id: '', type: 'form_grade', value: 'A', description: 'Form Grade: A', achieved_at: '2025-03-15' },
-  { id: 'm3', user_id: '', type: 'pr', value: '+5"', description: 'Total Gain Milestone', achieved_at: '2025-03-01' },
+  { id: 'jump_analysis',  label: 'Jump Analysis',    visible: true, order: 7 },
+  { id: 'milestones',     label: 'Milestones',       visible: true, order: 8 },
 ];
 
 /* ── Helper ── */
@@ -709,7 +689,7 @@ function EditableWidgetCard({ section, onRemove, drag, isActive, children }: {
 
 export default function ProgressScreen() {
   const { formatInches } = useUnits();
-  const { isPro } = useSubscription();
+
   const { session } = useAuth();
   const [data, setData] = useState<ProgressData | null>(null);
   const [goal, setGoal] = useState(0);
@@ -775,7 +755,7 @@ export default function ProgressScreen() {
 
   async function loadProgress() {
     try {
-      const [profile, guest] = await Promise.all([getProfile(), isGuestMode()]);
+      const profile = await getProfile();
       if (profile?.vertical_goal_inches) setGoal(profile.vertical_goal_inches);
 
       // Show local data immediately so the screen isn't blank
@@ -923,8 +903,8 @@ export default function ProgressScreen() {
   const training = { ...rawTraining, weekly_history: relabeled };
 
   // For free users: show mock data behind blur
-  const jumpData = isPro ? progress : { personal_best: 29, starting_measurement: 24, total_gain: 5, jump_history: MOCK_JUMP_HISTORY };
-  const milestoneData = isPro ? progress.milestones : MOCK_MILESTONES;
+  const jumpData = progress;
+  const milestoneData = progress.milestones;
 
   const visibleSections = sections.filter(s => s.visible).sort((a, b) => a.order - b.order);
   const hiddenSections = sections.filter(s => !s.visible).sort((a, b) => a.order - b.order);
@@ -956,70 +936,26 @@ export default function ProgressScreen() {
         return (
           <>
             <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Jump Analysis</Text>
-            <ProTeaser title="Jump Analysis" subtitle="Track your vertical jump progress with AI-powered video analysis">
-              <HeroStat personalBest={jumpData.personal_best} formatInches={formatInches} />
-              <StatCards starting={jumpData.starting_measurement} gain={jumpData.total_gain} goal={goal || 30} formatInches={formatInches} />
-              <JumpChart history={jumpData.jump_history} formatInches={formatInches} />
-            </ProTeaser>
+            <HeroStat personalBest={jumpData.personal_best} formatInches={formatInches} />
+            <StatCards starting={jumpData.starting_measurement} gain={jumpData.total_gain} goal={goal || 30} formatInches={formatInches} />
+            <JumpChart history={jumpData.jump_history} formatInches={formatInches} />
           </>
         );
       case 'milestones':
         return (
-          <ProTeaser title="Milestones" subtitle="Unlock achievements as you train and improve your vertical">
-            {isPro ? (
-              <>
-                <Text style={styles.sectionLabel}>Recent Milestones</Text>
-                {progress.milestones.length > 0 ? (
-                  renderMilestones(progress.milestones)
-                ) : (
-                  <View style={styles.emptyMilestones}>
-                    <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
-                    <Text style={styles.emptyMilestonesText}>
-                      Complete workouts and record jumps to unlock milestones like personal records and form improvements.
-                    </Text>
-                  </View>
-                )}
-              </>
+          <>
+            <Text style={styles.sectionLabel}>Recent Milestones</Text>
+            {progress.milestones.length > 0 ? (
+              renderMilestones(progress.milestones)
             ) : (
-              <View style={styles.mockMilestonesGrid}>
-                <View style={styles.mockMilestoneCard}>
-                  <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.gainLight }]}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.gain} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                      <Path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                      <Path d="M4 22h16" />
-                      <Path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22" />
-                      <Path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22" />
-                      <Path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.mockMilestoneLabel}>Personal Record</Text>
-                  <View style={styles.mockMilestoneLine} />
-                </View>
-                <View style={styles.mockMilestoneCard}>
-                  <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.signalLight }]}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.signal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-                      <Polyline points="16 7 22 7 22 13" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.mockMilestoneLabel}>10 Workouts</Text>
-                  <View style={styles.mockMilestoneLine} />
-                </View>
-                <View style={styles.mockMilestoneCard}>
-                  <View style={[styles.mockMilestoneIcon, { backgroundColor: colors.apexLight }]}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Circle cx={12} cy={12} r={10} />
-                      <Circle cx={12} cy={12} r={6} />
-                      <Circle cx={12} cy={12} r={2} />
-                    </Svg>
-                  </View>
-                  <Text style={styles.mockMilestoneLabel}>Form Grade A</Text>
-                  <View style={styles.mockMilestoneLine} />
-                </View>
+              <View style={styles.emptyMilestones}>
+                <Text style={styles.emptyMilestonesTitle}>No milestones yet</Text>
+                <Text style={styles.emptyMilestonesText}>
+                  Complete workouts and record jumps to unlock milestones like personal records and form improvements.
+                </Text>
               </View>
             )}
-          </ProTeaser>
+          </>
         );
       default:
         return null;

@@ -23,6 +23,7 @@ CREATE TABLE users (
     training_days INTEGER[] DEFAULT '{1,2,3,4,5}',
     sport TEXT,
     equipment JSONB DEFAULT '[]',
+    workout_duration_minutes INTEGER,
     motivation TEXT,
     training_duration TEXT,
     position TEXT,
@@ -31,6 +32,7 @@ CREATE TABLE users (
     barriers JSONB,
     training_environment TEXT,
     focus_priority TEXT,
+    push_token TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -150,6 +152,33 @@ CREATE TABLE support_requests (
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Program Generation Jobs (async polling)
+CREATE TABLE program_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    profile_json JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    current_phase INTEGER NOT NULL DEFAULT 0,
+    total_phases INTEGER NOT NULL DEFAULT 4,
+    phase_message TEXT,
+    program_id UUID REFERENCES programs(id) ON DELETE SET NULL,
+    result_json JSONB,
+    error_message TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Deletion Verification Codes
+CREATE TABLE deletion_codes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    code TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
 -- Indexes
 CREATE INDEX idx_jump_sessions_user ON jump_sessions(user_id);
 CREATE INDEX idx_programs_user_active ON programs(user_id, active);
@@ -158,6 +187,8 @@ CREATE INDEX idx_workout_logs_date ON workout_logs(user_id, date);
 CREATE INDEX idx_milestones_user ON milestones(user_id);
 CREATE INDEX idx_chat_messages_user ON chat_messages(user_id);
 CREATE INDEX idx_support_requests_user ON support_requests(user_id);
+CREATE INDEX idx_program_jobs_user ON program_jobs(user_id);
+CREATE INDEX idx_deletion_codes_user ON deletion_codes(user_id);
 
 -- Row Level Security (enabled but bypassed by service role key from backend)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;

@@ -20,6 +20,10 @@ export default function SignUpScreen() {
   const router = useRouter();
   const { signUp, signInWithApple, signInWithGoogle } = useAuth();
 
+  // If the user already has a session when this screen mounts (e.g. a persisted
+  // Supabase session from a previous app use), navigate back immediately so the
+  // onboarding useFocusEffect can start the paywall + generation flow.
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

@@ -30,6 +30,14 @@ def create_user(user_id: str, data: dict) -> dict:
         "sport": data.get("sport"),
         "equipment": data.get("equipment", []),
         "workout_duration_minutes": data.get("workout_duration_minutes"),
+        "motivation": data.get("motivation"),
+        "training_duration": data.get("training_duration"),
+        "position": data.get("position"),
+        "competitive_level": data.get("competitive_level"),
+        "goal_timeline": data.get("goal_timeline"),
+        "barriers": data.get("barriers"),
+        "training_environment": data.get("training_environment"),
+        "focus_priority": data.get("focus_priority"),
     }
     result = get_client().table("users").insert(row).execute()
     return result.data[0]
@@ -45,6 +53,18 @@ def update_user(user_id: str, data: dict) -> dict | None:
     """Update user fields."""
     result = get_client().table("users").update(data).eq("id", user_id).execute()
     return result.data[0] if result.data else None
+
+
+def update_push_token(user_id: str, token: str | None) -> dict | None:
+    """Save or clear a user's Expo push token."""
+    result = get_client().table("users").update({"push_token": token}).eq("id", user_id).execute()
+    return result.data[0] if result.data else None
+
+
+def get_users_with_push_tokens() -> list[dict]:
+    """Fetch all users who have a push token set."""
+    result = get_client().table("users").select("id, push_token, training_days").not_.is_("push_token", "null").execute()
+    return result.data or []
 
 
 def delete_user(user_id: str) -> bool:
@@ -367,6 +387,21 @@ def get_chat_history(user_id: str, limit: int = 50) -> list[dict]:
     return result.data
 
 
+def count_chat_messages_today(user_id: str) -> int:
+    """Count user-sent chat messages for today (UTC)."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00+00:00")
+    result = (
+        get_client()
+        .table("chat_messages")
+        .select("id", count="exact")
+        .eq("user_id", user_id)
+        .eq("role", "user")
+        .gte("created_at", today)
+        .execute()
+    )
+    return result.count or 0
+
+
 # ── Nudges ─────────────────────────────────────────────────────────────
 
 def upsert_nudge(user_id: str, text: str) -> dict:
@@ -523,7 +558,6 @@ def create_program_job(data: dict) -> dict:
     row = {
         "id": data.get("id", str(uuid.uuid4())),
         "user_id": data.get("user_id"),
-        "guest_key": data.get("guest_key"),
         "profile_json": data["profile_json"],
         "status": "pending",
         "current_phase": 0,
@@ -561,17 +595,3 @@ def get_active_job_for_user(user_id: str) -> dict | None:
     return result.data[0] if result.data else None
 
 
-def get_active_job_for_guest(guest_key: str) -> dict | None:
-    """Find a pending/generating job for this guest key."""
-    result = (
-        get_client()
-        .table("program_jobs")
-        .select("*")
-        .is_("user_id", "null")
-        .eq("guest_key", guest_key)
-        .in_("status", ["pending", "generating"])
-        .order("created_at", desc=True)
-        .limit(1)
-        .execute()
-    )
-    return result.data[0] if result.data else None

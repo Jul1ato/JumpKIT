@@ -204,20 +204,10 @@ class OnboardingResponse(BaseModel):
     program_id: str
 
 
-class GuestSyncRequest(OnboardingRequest):
-    """Profile data + locally-stored program to sync after guest signs up."""
-    program: dict  # The full program JSON from local storage
-
-
 # --- Upload response ---
 class UploadResponse(BaseModel):
     session_id: str
     status: str
-
-
-class GuestUploadResponse(BaseModel):
-    measurements: dict
-    coaching: dict
 
 
 # --- Chat ---

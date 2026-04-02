@@ -1,18 +1,23 @@
-"""Background job runner for program generation."""
+"""Background job runner for program generation and scheduled notifications."""
 
 import logging
 import threading
 import uuid
+from datetime import datetime, timezone
+
+import httpx
 
 from app import repository as repo
 from app.program_gen import generate_program
+
+EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
 logger = logging.getLogger(__name__)
 
 
 def run_program_job(
     job_id: str,
-    user_id: str | None,
+    user_id: str,
     profile: dict,
     previous_program: dict | None = None,
 ):
@@ -38,7 +43,7 @@ def run_program_job(
             program_id = str(uuid.uuid4())
             program = {
                 "id": program_id,
-                "user_id": user_id or "guest",
+                "user_id": user_id,
                 "name": program_data.get("program_name", "Vertical Jump Program"),
                 "total_weeks": 8,
                 "current_week": 1,
@@ -48,23 +53,14 @@ def run_program_job(
                 "active": True,
             }
 
-            # Persist to DB for authenticated users
-            if user_id:
-                repo.create_program(program)
+            repo.create_program(program)
 
-            job_update = {
+            repo.update_program_job(job_id, {
                 "status": "complete",
                 "current_phase": 4,
                 "phase_message": "Complete",
-            }
-
-            if user_id:
-                job_update["program_id"] = program_id
-            else:
-                # Guest: store full program inline for retrieval
-                job_update["result_json"] = program
-
-            repo.update_program_job(job_id, job_update)
+                "program_id": program_id,
+            })
 
         except Exception as e:
             logger.exception("Program job %s failed", job_id)
@@ -76,3 +72,51 @@ def run_program_job(
 
     thread = threading.Thread(target=_worker, daemon=True)
     thread.start()
+
+
+def send_workout_reminders() -> dict:
+    """Send push notifications to users who have a training day today.
+
+    Day mapping: Monday=1, Tuesday=2, ..., Sunday=7 (ISO weekday).
+    Call this daily (e.g. via a cron job or scheduled HTTP trigger).
+    Returns a summary dict with sent/skipped counts.
+    """
+    today_iso = datetime.now(timezone.utc).isoweekday()  # 1=Mon, 7=Sun
+    users = repo.get_users_with_push_tokens()
+
+    messages = []
+    for user in users:
+        training_days = user.get("training_days") or []
+        if today_iso not in training_days:
+            continue
+        messages.append({
+            "to": user["push_token"],
+            "sound": "default",
+            "title": "Time to train 🏋️",
+            "body": "Your workout is scheduled for today. Stay consistent — gains compound.",
+            "data": {"screen": "train"},
+        })
+
+    if not messages:
+        return {"sent": 0, "skipped": len(users)}
+
+    sent = 0
+    errors = 0
+    # Expo accepts up to 100 messages per request
+    chunk_size = 100
+    for i in range(0, len(messages), chunk_size):
+        chunk = messages[i : i + chunk_size]
+        try:
+            resp = httpx.post(
+                EXPO_PUSH_URL,
+                json=chunk,
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                timeout=10,
+            )
+            resp.raise_for_status()
+            sent += len(chunk)
+        except Exception as exc:
+            logger.error("Expo push batch failed: %s", exc)
+            errors += len(chunk)
+
+    return {"sent": sent, "errors": errors, "skipped": len(users) - len(messages)}

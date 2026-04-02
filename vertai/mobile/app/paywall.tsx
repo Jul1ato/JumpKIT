@@ -1,43 +1,47 @@
 /**
- * Paywall screen — presents RevenueCat's built-in Paywall UI.
- *
- * After the paywall is dismissed (purchased or cancelled), we mark
- * the paywall as seen and navigate to the main tabs.
+ * Paywall screen — renders RevenueCat's built-in paywall UI full-screen.
  */
 
-import { useEffect, useRef } from "react";
-import { View, StyleSheet, ActivityIndicator } from "react-native";
+import { useEffect } from "react";
+import { View, StyleSheet, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import RevenueCatUI from "react-native-purchases-ui";
 import { colors } from "@/constants/theme";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 
 export default function PaywallScreen() {
   const router = useRouter();
-  const { presentPaywall, setPaywallSeen, isPro } = useSubscription();
-  const presented = useRef(false);
+  const { isPro, setPaywallSeen } = useSubscription();
 
-  useEffect(() => {
-    if (presented.current) return;
-    presented.current = true;
+  const goBack = () => {
+    // Go back to onboarding so it can detect isPro and trigger AI generation
+    router.dismissAll();
+  };
 
-    (async () => {
-      await presentPaywall();
-      await setPaywallSeen();
-      router.replace("/(tabs)");
-    })();
-  }, []);
-
-  // If already pro (e.g. restored), skip straight to tabs
-  useEffect(() => {
-    if (isPro) {
-      setPaywallSeen();
-      router.replace("/(tabs)");
-    }
-  }, [isPro]);
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="large" color={colors.apex} />
+      <RevenueCatUI.Paywall
+        options={{
+          displayCloseButton: false,
+        }}
+        onDismiss={goBack}
+        onPurchaseCompleted={goBack}
+        onRestoreCompleted={async ({ customerInfo }) => {
+          const active = typeof customerInfo.entitlements.active["VertAI Pro"] !== "undefined";
+          if (active) goBack();
+        }}
+      />
+      <TouchableOpacity
+        style={[styles.backButton, { top: insets.top + 8 }]}
+        onPress={() => router.back()}
+        hitSlop={12}
+      >
+        <Ionicons name="arrow-back" size={24} color={colors.ink} />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -45,7 +49,16 @@ export default function PaywallScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.white,
+  },
+  backButton: {
+    position: "absolute",
+    left: 16,
+    zIndex: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.85)",
     alignItems: "center",
     justifyContent: "center",
   },

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import DraggableFlatList, { RenderItemParams, ScaleDecorator } from 'react-native-draggable-flatlist';
 import * as Haptics from 'expo-haptics';
 import { colors, fonts, radii } from '@/constants/theme';
-import { getProgramData, saveProgramData, isGuestMode } from '@/services/storage';
+import { getProgramData, saveProgramData } from '@/services/storage';
 import { customizeProgram } from '@/services/api';
 import type { Program, TrainingDay, TrainingBlock } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -50,12 +50,10 @@ export default function CustomizePlanScreen() {
   const [saving, setSaving] = useState(false);
   const [selectedWeek, setSelectedWeek] = useState(1);
   const [dirty, setDirty] = useState(false);
-  const [guest, setGuest] = useState(false);
   const [slots, setSlots] = useState<DaySlot[]>([]);
 
   useEffect(() => {
     (async () => {
-      setGuest(await isGuestMode());
       const data = await getProgramData();
       if (data) {
         setProgram(data);
@@ -122,7 +120,7 @@ export default function CustomizePlanScreen() {
       (newProgram.exercises_json as any)._customized = true;
 
       await saveProgramData(newProgram);
-      if (!guest && session) {
+      if (session) {
         await customizeProgram(newProgram.exercises_json);
       }
       setProgram(newProgram);

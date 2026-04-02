@@ -6,7 +6,7 @@ import { colors, fonts } from '@/constants/theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import ChatModal from '@/components/ChatModal';
 import RecordInstructionsModal from '@/components/RecordInstructionsModal';
-import { useSubscription } from '@/contexts/SubscriptionContext';
+
 import { CoachAnalysisProvider, useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 
 // Context so child screens can open the chat modal
@@ -69,9 +69,8 @@ const TAB_ICONS: Record<string, React.FC<{ color: string }>> = {
   settings: SettingsIcon,
 };
 
-function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps & { isPro?: boolean }) {
+function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const router = useRouter();
-  const { isPro, presentPaywall } = useSubscription();
   const { startAnalysis } = useCoachAnalysis();
   // Split tabs: left pair, center FAB, right pair
   const leftTabs = state.routes.filter((r) => r.name === 'index' || r.name === 'train');

@@ -1,0 +1,197 @@
+/**
+ * Paywall intro screen — "We'll send you a reminder" bell illustration.
+ *
+ * This is the first screen in the paywall flow. Tapping "Continue for FREE"
+ * advances to the plan-picker paywall. The back arrow skips the paywall
+ * entirely and marks it as seen.
+ */
+
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  SafeAreaView,
+} from "react-native";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { colors, fonts, spacing, radii } from "@/constants/theme";
+import { useSubscription } from "@/contexts/SubscriptionContext";
+
+export default function PaywallIntroScreen() {
+  const router = useRouter();
+  const { offerings, restorePurchases } = useSubscription();
+
+  // Annual price for the footer text
+  const yearlyPrice =
+    offerings?.current?.annual?.product?.priceString ?? "$29.99";
+  const yearlyPerMonth = offerings?.current?.annual?.product?.price
+    ? `$${(offerings.current.annual.product.price / 12).toFixed(2)}`
+    : "$2.49";
+
+  const handleRestore = async () => {
+    try {
+      await restorePurchases();
+    } catch (e) {
+      console.warn("Restore error:", e);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      {/* ── Top bar ── */}
+      <View style={styles.topBar}>
+        <View style={{ width: 26 }} />
+        <TouchableOpacity onPress={handleRestore} hitSlop={12}>
+          <Text style={styles.restoreTxt}>Restore</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ── Center content ── */}
+      <View style={styles.center}>
+        {/* Title */}
+        <Text style={styles.title}>
+          We'll send you{"\n"}a reminder before your{"\n"}free trial ends
+        </Text>
+
+        {/* Bell illustration */}
+        <View style={styles.bellWrap}>
+          <Image
+            source={require("@/assets/images/bell.gif")}
+            style={styles.bellGif}
+            autoplay={true}
+          />
+        </View>
+
+      </View>
+
+      {/* ── Bottom ── */}
+      <View style={styles.bottom}>
+        {/* No payment due */}
+        <View style={styles.checkRow}>
+          <Ionicons name="checkmark" size={20} color={colors.ink} />
+          <Text style={styles.checkTxt}>No Payment Due Now</Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.continueBtn}
+          onPress={() => router.push("/paywall")}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.continueTxt}>Start Free Trial</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.priceTxt}>
+          Just {yearlyPrice} per year ({yearlyPerMonth}/mo)
+        </Text>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+/* ─── Styles ─── */
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+
+  /* Top bar */
+  topBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  restoreTxt: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 15,
+    color: colors.ink3,
+  },
+
+  /* Center */
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+  },
+  title: {
+    fontFamily: fonts.display700,
+    fontSize: 28,
+    lineHeight: 36,
+    color: colors.ink,
+    textAlign: "center",
+    marginBottom: -20,
+    zIndex: 1,
+  },
+
+  /* Bell */
+  bellWrap: {
+    position: "relative",
+    marginBottom: -40,
+  },
+  bellGif: {
+    width: 400,
+    height: 400,
+    resizeMode: "contain",
+  },
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.apex,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeTxt: {
+    fontFamily: fonts.dataSemiBold,
+    fontSize: 14,
+    color: colors.white,
+  },
+
+  /* Check row */
+  checkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginBottom: 14,
+  },
+  checkTxt: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 15,
+    color: colors.ink,
+  },
+
+  /* Bottom */
+  bottom: {
+    paddingHorizontal: 24,
+    paddingBottom: 28,
+  },
+  continueBtn: {
+    backgroundColor: colors.apex,
+    borderRadius: radii.md,
+    paddingVertical: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  continueTxt: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 17,
+    color: colors.white,
+  },
+  priceTxt: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink3,
+    textAlign: "center",
+  },
+});

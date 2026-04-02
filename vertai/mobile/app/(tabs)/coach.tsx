@@ -1,5 +1,5 @@
-import { useState, useEffect, useContext, useRef } from 'react';
-import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Animated, Easing } from 'react-native';
+import { useState, useEffect, useContext } from 'react';
+import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon, Polyline, Path, Rect } from 'react-native-svg';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
@@ -7,7 +7,6 @@ import { colors, fonts, radii } from '@/constants/theme';
 import { fetchCoachingTip, type CoachingOutput, type JumpSession } from '@/services/api';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
-import { useSubscription } from '@/contexts/SubscriptionContext';
 import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 import KeyFrameViewer from '@/components/KeyFrameViewer';
 
@@ -229,27 +228,6 @@ function ClockIcon({ color = colors.ink2 }: { color?: string }) {
   );
 }
 
-// ---------- Mock data for free-user preview ----------
-
-const MOCK_SESSION = {
-  measurements: {
-    knee_angle: 92,
-    trunk_lean: 15,
-    force_multiplier: 2.1,
-    vertical_inches: 28,
-  },
-} as JumpSession;
-
-const MOCK_ANALYSIS = [
-  { category: 'form', status: 'needs_work', narrative: 'Your knee bend is slightly shallow — aim for a deeper squat to store more elastic energy before takeoff.', current_value: '92°', optimal_range: '80-90°', estimated_gain_inches: 1.5 },
-  { category: 'power', status: 'optimal', narrative: 'Great force generation through your legs. Your ground contact mechanics are efficient and explosive.', current_value: '2.1x', optimal_range: '1.8-2.5x', estimated_gain_inches: 0 },
-];
-
-const MOCK_RECOMMENDATIONS = [
-  { priority: 1, title: 'Deepen Your Squat', description: 'Focus on reaching 80-90° knee angle during the loading phase to maximize elastic energy storage.' },
-  { priority: 2, title: 'Arm Swing Timing', description: 'Coordinate your arm swing with takeoff to add upward momentum and gain an extra inch.' },
-];
-
 // ---------- Helpers ----------
 
 function statusColor(status: string): string {
@@ -274,249 +252,34 @@ function SectionLabel({ label, action, onAction }: { label: string; action?: str
   );
 }
 
-// ---------- Free User: Blurred Stat Strip ----------
+// ---------- First-time Coach Hero ----------
 
-function LockedStatStrip({ formatInches }: { formatInches: (v: number) => string }) {
-  const stats = [
-    { val: '92°', label: 'Knee', color: colors.apex, bgColor: colors.apexLight, borderColor: 'rgba(255,75,0,0.18)' },
-    { val: '15°', label: 'Trunk', color: colors.signal, bgColor: colors.signalLight, borderColor: 'rgba(26,79,255,0.18)' },
-    { val: '2.1x', label: 'Force', color: colors.gain, bgColor: colors.gainLight, borderColor: 'rgba(0,168,107,0.18)' },
-    { val: formatInches(28), label: 'Vert', color: colors.ink, bgColor: colors.surface, borderColor: colors.border },
-  ];
-
-  return (
-    <View style={[styles.statStrip, { opacity: 0.28 }]}>
-      {stats.map((s, i) => (
-        <View key={i} style={[styles.statChip, { backgroundColor: s.bgColor, borderColor: s.borderColor }]}>
-          <Text style={[styles.statChipVal, { color: s.color }]}>{s.val}</Text>
-          <Text style={[styles.statChipLabel, { color: s.color === colors.ink ? colors.ink3 : s.color }]}>{s.label}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-// ---------- First-time Coach Hero (animated, value-first) ----------
-
-function CoachFirstTimeHero({ onAnalyze, onUpgrade }: { onAnalyze: () => void; onUpgrade: () => void }) {
-  const fadeIn = useRef(new Animated.Value(0)).current;
-  const slideUp = useRef(new Animated.Value(24)).current;
-  const cardFade = useRef(new Animated.Value(0)).current;
-  const cardSlide = useRef(new Animated.Value(20)).current;
-  const featuresFade = useRef(new Animated.Value(0)).current;
-  const featuresSlide = useRef(new Animated.Value(16)).current;
-  const ctaFade = useRef(new Animated.Value(0)).current;
-  const ctaScale = useRef(new Animated.Value(0.96)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    const ease = Easing.out(Easing.cubic);
-
-    Animated.parallel([
-      Animated.timing(fadeIn, { toValue: 1, duration: 500, easing: ease, useNativeDriver: true }),
-      Animated.timing(slideUp, { toValue: 0, duration: 500, easing: ease, useNativeDriver: true }),
-    ]).start();
-
-    Animated.parallel([
-      Animated.timing(cardFade, { toValue: 1, duration: 450, delay: 150, easing: ease, useNativeDriver: true }),
-      Animated.timing(cardSlide, { toValue: 0, duration: 450, delay: 150, easing: ease, useNativeDriver: true }),
-    ]).start();
-
-    Animated.parallel([
-      Animated.timing(featuresFade, { toValue: 1, duration: 400, delay: 300, easing: ease, useNativeDriver: true }),
-      Animated.timing(featuresSlide, { toValue: 0, duration: 400, delay: 300, easing: ease, useNativeDriver: true }),
-    ]).start();
-
-    Animated.parallel([
-      Animated.timing(ctaFade, { toValue: 1, duration: 380, delay: 450, easing: ease, useNativeDriver: true }),
-      Animated.spring(ctaScale, { toValue: 1, tension: 80, friction: 7, delay: 450, useNativeDriver: true }),
-    ]).start();
-
-    // Gentle pulse on primary CTA
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.025, duration: 1800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    ).start();
-  }, []);
-
+function CoachFirstTimeHero({ onAnalyze }: { onAnalyze: () => void }) {
   return (
     <>
-      {/* ── Eyebrow + hero headline ── */}
-      <Animated.View style={{ opacity: fadeIn, transform: [{ translateY: slideUp }] }}>
-        <Text style={styles.heroEyebrow}>POWERED BY AI</Text>
-        <Text style={styles.heroHeadline}>
-          See exactly{'\n'}
-          <Text style={{ color: colors.apex }}>what's holding</Text>
-          {'\n'}you back.
-        </Text>
-        <Text style={styles.heroSubtitle}>
-          Record a jump. The AI analyzes your biomechanics in seconds and builds a correction plan built only for you.
-        </Text>
-      </Animated.View>
+      <Text style={styles.heroEyebrow}>POWERED BY AI</Text>
+      <Text style={styles.heroHeadline}>
+        See exactly{'\n'}
+        <Text style={{ color: colors.apex }}>what's holding</Text>
+        {'\n'}you back.
+      </Text>
+      <Text style={styles.heroSubtitle}>
+        Record a jump. The AI analyzes your biomechanics in seconds and builds a correction plan built only for you.
+      </Text>
 
-      {/* ── Mock analysis preview card (shows value before commitment) ── */}
-      <Animated.View style={{ opacity: cardFade, transform: [{ translateY: cardSlide }] }}>
-        <View style={styles.previewCard}>
-          {/* Card header */}
-          <View style={styles.previewCardHeader}>
-            <View style={styles.previewCardHeaderLeft}>
-              <View style={styles.previewLiveBadge}>
-                <View style={styles.previewLiveDot} />
-                <Text style={styles.previewLiveBadgeText}>SAMPLE ANALYSIS</Text>
-              </View>
-            </View>
-            <View style={styles.previewGradeChip}>
-              <Text style={styles.previewGradeVal}>B+</Text>
-              <Text style={styles.previewGradeLabel}>FORM</Text>
-            </View>
-          </View>
-
-          {/* Stat row */}
-          <View style={styles.previewStatRow}>
-            {[
-              { val: '92°', label: 'KNEE', color: colors.signal, note: 'shallow' },
-              { val: '15°', label: 'TRUNK', color: colors.gain, note: 'good' },
-              { val: '2.1x', label: 'FORCE', color: colors.gain, note: 'strong' },
-              { val: '28"', label: 'VERT', color: colors.ink, note: '' },
-            ].map((stat, i) => (
-              <View key={i} style={[styles.previewStat, i < 3 && styles.previewStatBorder]}>
-                <Text style={[styles.previewStatVal, { color: stat.color }]}>{stat.val}</Text>
-                <Text style={styles.previewStatLabel}>{stat.label}</Text>
-                {stat.note ? (
-                  <Text style={[styles.previewStatNote, { color: stat.color }]}>{stat.note}</Text>
-                ) : null}
-              </View>
-            ))}
-          </View>
-
-          {/* Insight row */}
-          <View style={styles.previewInsightRow}>
-            <View style={styles.previewInsightIcon}>
-              <BoltIcon color={colors.apex} size={11} />
-            </View>
-            <Text style={styles.previewInsightText}>
-              <Text style={{ fontFamily: fonts.bodySemiBold, color: colors.ink }}>Knee angle too shallow.</Text>
-              {' '}Deepening to 82° could add +1.5" to your vertical.
-            </Text>
-          </View>
-
-          {/* Lock overlay on bottom half */}
-          <View style={styles.previewLockOverlay} pointerEvents="none">
-            <ExpoLinearGradient
-              colors={['rgba(247,245,240,0)', 'rgba(247,245,240,0.82)', 'rgba(247,245,240,0.98)']}
-              locations={[0, 0.5, 1]}
-              style={StyleSheet.absoluteFillObject}
-            />
-            <View style={styles.previewLockContent}>
-              <View style={styles.previewLockIconWrap}>
-                <LockIcon color={colors.ink3} size={13} />
-              </View>
-              <Text style={styles.previewLockText}>Your full analysis unlocks with Pro</Text>
-            </View>
-          </View>
-        </View>
-      </Animated.View>
-
-      {/* ── Feature rows ── */}
-      <Animated.View style={{ opacity: featuresFade, transform: [{ translateY: featuresSlide }] }}>
-        <View style={styles.featureListCard}>
-          {[
-            {
-              icon: <VideoIcon color={colors.apex} />,
-              iconBg: colors.apexLight,
-              iconBorder: 'rgba(255,75,0,0.15)',
-              title: 'Video analysis',
-              desc: 'Joint angles, force output, and vertical height from any jump recording.',
-            },
-            {
-              icon: <BrainIcon color={colors.signal} />,
-              iconBg: colors.signalLight,
-              iconBorder: 'rgba(26,79,255,0.15)',
-              title: 'AI form grade',
-              desc: 'Instant biomechanical breakdown with a letter grade and specific corrections.',
-            },
-            {
-              icon: <TrendUpIcon color={colors.gain} />,
-              iconBg: colors.gainLight,
-              iconBorder: 'rgba(0,168,107,0.15)',
-              title: 'Personalized corrections',
-              desc: 'Ranked recommendations tied directly to your measured weaknesses.',
-            },
-            {
-              icon: <MessageIcon color={colors.ink2} />,
-              iconBg: colors.surface2,
-              iconBorder: colors.border,
-              title: 'AI coaching chat',
-              desc: 'Ask your coach anything about your form, training, or programming.',
-            },
-          ].map((feat, i, arr) => (
-            <View key={i}>
-              <View style={styles.featureListRow}>
-                <View style={[styles.featureListIcon, { backgroundColor: feat.iconBg, borderColor: feat.iconBorder }]}>
-                  {feat.icon}
-                </View>
-                <View style={styles.featureListContent}>
-                  <Text style={styles.featureListTitle}>{feat.title}</Text>
-                  <Text style={styles.featureListDesc}>{feat.desc}</Text>
-                </View>
-              </View>
-              {i < arr.length - 1 && <View style={styles.featureListDivider} />}
-            </View>
-          ))}
-        </View>
-      </Animated.View>
-
-      {/* ── Social proof strip ── */}
-      <Animated.View style={{ opacity: featuresFade, transform: [{ translateY: featuresSlide }] }}>
-        <View style={styles.socialProofCard}>
-          <View style={styles.socialProofStat}>
-            <Text style={styles.socialProofVal}>+3.2"</Text>
-            <Text style={styles.socialProofLabel}>Avg gain{'\n'}in 8 weeks</Text>
-          </View>
-          <View style={styles.socialProofDivider} />
-          <View style={styles.socialProofStat}>
-            <Text style={styles.socialProofVal}>94%</Text>
-            <Text style={styles.socialProofLabel}>Form{'\n'}improvement rate</Text>
-          </View>
-          <View style={styles.socialProofDivider} />
-          <View style={styles.socialProofStat}>
-            <View style={styles.socialProofIconRow}>
-              <ClockIcon color={colors.apex} />
-            </View>
-            <Text style={styles.socialProofVal}>12s</Text>
-            <Text style={styles.socialProofLabel}>Avg analysis{'\n'}time</Text>
-          </View>
-        </View>
-      </Animated.View>
-
-      {/* ── Primary CTA ── */}
-      <Animated.View style={{ opacity: ctaFade, transform: [{ scale: ctaScale }] }}>
-        <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-          <Pressable
-            style={({ pressed }) => [styles.heroCta, pressed && { opacity: 0.9 }]}
-            onPress={onAnalyze}
-          >
-            <ExpoLinearGradient
-              colors={[colors.apex, '#E03D00']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <PlayIcon />
-            <Text style={styles.heroCtaText}>Analyze My First Jump</Text>
-          </Pressable>
-        </Animated.View>
-
-        <Pressable
-          style={({ pressed }) => [styles.heroCtaSecondary, pressed && { opacity: 0.7 }]}
-          onPress={onUpgrade}
-        >
-          <Text style={styles.heroCtaSecondaryText}>View Pro Features</Text>
-          <ChevronRightIcon color={colors.ink3} />
-        </Pressable>
-      </Animated.View>
+      <Pressable
+        style={({ pressed }) => [styles.heroCta, pressed && { opacity: 0.9 }]}
+        onPress={onAnalyze}
+      >
+        <ExpoLinearGradient
+          colors={[colors.apex, '#E03D00']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <PlayIcon />
+        <Text style={styles.heroCtaText}>Analyze My First Jump</Text>
+      </Pressable>
     </>
   );
 }
@@ -526,16 +289,14 @@ function CoachFirstTimeHero({ onAnalyze, onUpgrade }: { onAnalyze: () => void; o
 export default function CoachScreen() {
   const { openChat } = useContext(ChatContext);
   const { formatInches } = useUnits();
-  const { isPro, presentPaywall } = useSubscription();
   const { session, coaching, loading, loadingMsg, startAnalysis } = useCoachAnalysis();
   const [tip, setTip] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isPro) return;
     fetchCoachingTip()
       .then(data => setTip(data.tip))
       .catch(() => {});
-  }, [isPro]);
+  }, []);
 
   const grade = coaching?.form_grade ?? '--';
   const score = coaching?.form_score ?? 0;
@@ -557,17 +318,6 @@ export default function CoachScreen() {
           {hasCoaching && session?.recorded_at && (
             <GradeRing grade={grade} score={score} />
           )}
-          {!isPro && !hasCoaching && (
-            <View style={styles.proBadge}>
-              <ExpoLinearGradient
-                colors={[colors.apex, colors.apexMid]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={StyleSheet.absoluteFill}
-              />
-              <Text style={styles.proBadgeText}>PRO</Text>
-            </View>
-          )}
         </View>
       </View>
 
@@ -583,7 +333,6 @@ export default function CoachScreen() {
         {isFirstTimeView ? (
           <CoachFirstTimeHero
             onAnalyze={startAnalysis}
-            onUpgrade={presentPaywall}
           />
         ) : (
           <>
@@ -721,70 +470,6 @@ export default function CoachScreen() {
                     <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
                   </View>
                 )}
-              </>
-            ) : hasMeasurements && !loading ? (
-              /* ── FREE USER: has measurements but no coaching ── */
-              <>
-                <SectionLabel label="AI Coaching" />
-
-                <View style={styles.lockedPreviewWrap}>
-                  <View pointerEvents="none">
-                    {MOCK_ANALYSIS.map((item, i) => (
-                      <InsightCard
-                        key={i}
-                        label={item.category.toUpperCase()}
-                        labelColor={statusColor(item.status)}
-                        borderColor={statusColor(item.status)}
-                        text={item.narrative}
-                        metrics={
-                          item.status !== 'optimal'
-                            ? [
-                                { val: `${item.current_value}`, label: 'Current', color: colors.apex },
-                                { val: item.optimal_range, label: 'Optimal', color: colors.gain },
-                                { val: item.estimated_gain_inches > 0 ? `+${formatInches(item.estimated_gain_inches)}` : '--', label: 'Potential', color: colors.signal },
-                              ]
-                            : undefined
-                        }
-                        tagText={item.status === 'optimal' ? 'Optimal' : undefined}
-                      />
-                    ))}
-                  </View>
-
-                  <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                    <ExpoLinearGradient
-                      colors={['rgba(247,245,240,0)', 'rgba(247,245,240,0.75)', 'rgba(247,245,240,0.97)']}
-                      locations={[0, 0.45, 1]}
-                      style={StyleSheet.absoluteFillObject}
-                    />
-                  </View>
-                  <View style={styles.lockedPreviewCta}>
-                    <View style={styles.lockedCtaLockWrap}>
-                      <LockIcon color={colors.ink3} size={14} />
-                    </View>
-                    <Text style={styles.lockedCtaText}>Unlock AI coaching to improve your form</Text>
-                    <Pressable style={styles.lockedCtaBtn} onPress={() => presentPaywall()}>
-                      <Text style={styles.lockedCtaBtnText}>Upgrade to Pro</Text>
-                      <ChevronRightIcon color="#fff" />
-                    </Pressable>
-                  </View>
-                </View>
-
-                <View style={styles.socialProofCard}>
-                  <View style={styles.socialProofStat}>
-                    <Text style={styles.socialProofVal}>+3.2"</Text>
-                    <Text style={styles.socialProofLabel}>Avg gain{'\n'}in 8 weeks</Text>
-                  </View>
-                  <View style={styles.socialProofDivider} />
-                  <View style={styles.socialProofStat}>
-                    <Text style={styles.socialProofVal}>94%</Text>
-                    <Text style={styles.socialProofLabel}>Form{'\n'}improvement rate</Text>
-                  </View>
-                  <View style={styles.socialProofDivider} />
-                  <View style={styles.socialProofStat}>
-                    <Text style={styles.socialProofVal}>12s</Text>
-                    <Text style={styles.socialProofLabel}>Avg analysis{'\n'}time</Text>
-                  </View>
-                </View>
               </>
             ) : null}
           </>

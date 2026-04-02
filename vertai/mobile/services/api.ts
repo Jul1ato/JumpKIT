@@ -295,37 +295,6 @@ export async function uploadVideo(
   return res.json();
 }
 
-/** Upload a jump video as a guest (no auth, requires RevenueCat Pro). Returns results directly. */
-export async function uploadVideoGuest(
-  videoUri: string,
-  rcAppUserId: string,
-  heightInches: number,
-  weightLbs: number,
-): Promise<{ measurements: MeasurementSet; coaching: CoachingOutput }> {
-  const formData = new FormData();
-
-  formData.append("file", {
-    uri: videoUri,
-    name: "jump.mp4",
-    type: "video/mp4",
-  } as any);
-
-  formData.append("rc_app_user_id", rcAppUserId);
-  formData.append("height_inches", String(heightInches));
-  formData.append("weight_lbs", String(weightLbs));
-
-  const res = await fetchWithTimeout(`${API_BASE}/sessions/upload-guest`, {
-    method: "POST",
-    body: formData,
-  }, 120_000); // longer timeout — synchronous processing
-
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Upload failed (${res.status}): ${text}`);
-  }
-
-  return res.json();
-}
 
 /** Fetch a session by ID (includes measurements + coaching when ready). */
 export async function getSession(sessionId: string): Promise<JumpSession> {
@@ -427,6 +396,9 @@ export async function sendChatMessage(
   });
   if (!res.ok) {
     const text = await res.text();
+    if (res.status === 429) {
+      throw new Error("RATE_LIMIT");
+    }
     throw new Error(`Chat failed (${res.status}): ${text}`);
   }
   return res.json();
@@ -491,21 +463,6 @@ export async function startProgramGeneration(
   return res.json();
 }
 
-/** Start async program generation (guest). */
-export async function startGuestProgramGeneration(
-  payload: import("./types").AthleteProfile,
-): Promise<{ job_id: string }> {
-  const res = await fetchWithTimeout(`${API_BASE}/programs/start-generation-guest`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Start guest generation failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
 
 /** Get the status of a program generation job. */
 export async function getProgramJobStatus(jobId: string): Promise<ProgramJob> {
@@ -540,38 +497,6 @@ export async function pollProgramJob(
   throw new Error("Program generation timed out");
 }
 
-/** Generate a program without authentication (guest mode). */
-export async function generateGuestProgram(
-  payload: import("./types").AthleteProfile,
-): Promise<Program> {
-  const res = await fetchWithTimeout(`${API_BASE}/programs/generate-guest`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  }, 120_000);
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Guest program generation failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
-
-/** Sync locally-stored guest data to the backend after signing up. */
-export async function syncGuestData(
-  payload: import("./types").AthleteProfile,
-  program: Program,
-): Promise<{ user_id: string; program_id: string }> {
-  const res = await fetchWithTimeout(`${API_BASE}/users/sync-guest`, {
-    method: "POST",
-    headers: await authHeaders(),
-    body: JSON.stringify({ ...payload, program }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Guest sync failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
 
 /** Update which specific days the user trains. Reshuffles program rest days. */
 export async function updateTrainingDays(
@@ -665,33 +590,6 @@ export async function getSubscriptionStatus(): Promise<{
   return res.json();
 }
 
-/** Get a premade program for free-tier users (authenticated). */
-export async function getPremadeProgram(): Promise<Program> {
-  const res = await fetchWithTimeout(`${API_BASE}/programs/premade`, {
-    method: "POST",
-    headers: await authHeaders(),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Premade program failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
-
-/** Get a premade program for free-tier guest users. */
-export async function getPremadeGuestProgram(
-  experienceLevel: string = "beginner",
-): Promise<Program> {
-  const res = await fetchWithTimeout(
-    `${API_BASE}/programs/premade-guest?experience_level=${encodeURIComponent(experienceLevel)}`,
-    { method: "POST", headers: { "Content-Type": "application/json" } },
-  );
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Premade guest program failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
 
 /** Request a 6-digit deletion verification code to be sent to the user's email. */
 export async function requestDeletionCode(): Promise<{ message: string; expires_in_seconds: number }> {
@@ -707,6 +605,20 @@ export async function requestDeletionCode(): Promise<{ message: string; expires_
   }
   return res.json();
 }
+
+/** Save or clear the user's Expo push notification token on the backend. */
+export async function registerPushToken(token: string | null): Promise<void> {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/push-token`, {
+    method: "PATCH",
+    headers: await authHeaders(),
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Push token registration failed (${res.status}): ${text}`);
+  }
+}
+
 
 /** Delete the authenticated user's account after verifying the email code. */
 export async function deleteAccount(verificationCode: string): Promise<{ status: string; user_id: string }> {

@@ -1,10 +1,9 @@
 import React, { createContext, useContext, useState, useRef, useCallback } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router as expoRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { uploadVideo, uploadVideoGuest, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
-import { isGuestMode, getProfile, saveGuestSession, getGuestSessions, type GuestJumpSession } from '@/services/storage';
+import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
 
 const SEEN_INSTRUCTIONS_KEY = '@vertai_seen_record_instructions';
 
@@ -40,26 +39,22 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
 
-  // Load latest guest session on mount
-  React.useEffect(() => {
-    (async () => {
-      const guest = await isGuestMode();
-      if (guest) {
-        const sessions = await getGuestSessions();
-        if (sessions.length > 0) {
-          const latest = sessions[0];
-          setSession({ id: latest.id, user_id: 'guest', status: 'complete', recorded_at: latest.recorded_at, measurements: latest.measurements, coaching: latest.coaching } as JumpSession);
-          setCoaching(latest.coaching as CoachingOutput);
-        }
-      }
-    })();
-  }, []);
-
   const proceedToVideoPicker = useCallback(async () => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('Permission needed', 'Media library access is required to select a jump video.');
+        if (!perm.canAskAgain) {
+          Alert.alert(
+            'Permission needed',
+            'VertAI needs access to your photo library to select jump videos. Please enable it in Settings.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings() },
+            ]
+          );
+        } else {
+          Alert.alert('Permission needed', 'Media library access is required to select a jump video.');
+        }
         return;
       }
 
@@ -79,53 +74,23 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
       setLoading(true);
       setLoadingMsg('Uploading video...');
 
-      const guest = await isGuestMode();
+      const { session_id } = await uploadVideo(videoUri);
+      setLoadingMsg('Analyzing jump mechanics...');
 
-      if (guest) {
-        setLoadingMsg('Analyzing jump mechanics...');
+      const completed = await pollSession(session_id);
 
-        let Purchases: any;
-        try { Purchases = require('react-native-purchases').default; } catch { }
-        const rcAppUserId = Purchases ? await Purchases.getAppUserID() : '';
-        const profile = await getProfile();
-        const heightInches = profile?.height_inches ?? 70;
-        const weightLbs = profile?.weight_lbs ?? 170;
-
-        const { measurements, coaching: coachingResult } = await uploadVideoGuest(videoUri, rcAppUserId, heightInches, weightLbs);
-
-        const guestSession: GuestJumpSession = {
-          id: `guest_${Date.now()}`,
-          recorded_at: new Date().toISOString(),
-          measurements: measurements as any,
-          coaching: coachingResult as any,
-        };
-        await saveGuestSession(guestSession);
-
-        setSession({ id: guestSession.id, user_id: 'guest', status: 'complete', recorded_at: guestSession.recorded_at, measurements, coaching: coachingResult } as JumpSession);
-        setCoaching(coachingResult as CoachingOutput);
+      if (completed.status === 'failed') {
+        Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
         setLoading(false);
-
-        // Navigate to Home after analysis completes
-        expoRouter.navigate('/(tabs)/index' as any);
-      } else {
-        const { session_id } = await uploadVideo(videoUri);
-        setLoadingMsg('Analyzing jump mechanics...');
-
-        const completed = await pollSession(session_id);
-
-        if (completed.status === 'failed') {
-          Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
-          setLoading(false);
-          return;
-        }
-
-        setSession(completed);
-        setCoaching(completed.coaching ?? null);
-        setLoading(false);
-
-        // Navigate to Home after analysis completes
-        expoRouter.navigate('/(tabs)/index' as any);
+        return;
       }
+
+      setSession(completed);
+      setCoaching(completed.coaching ?? null);
+      setLoading(false);
+
+      // Navigate to Home after analysis completes
+      expoRouter.navigate('/(tabs)/index' as any);
     } catch (err: any) {
       setLoading(false);
       Alert.alert('Error', err.message || 'Something went wrong');

@@ -52,14 +52,14 @@ export default function EditBlueprintScreen() {
   const [commitmentLevel, setCommitmentLevel] = useState(params.commitmentLevel || "serious");
 
   const title =
-    card === "readiness" ? "Readiness"
+    card === "readiness" ? "Training Days"
     : card === "potential" ? "Potential"
     : card === "focus" ? "Focus Area"
-    : "Timeline";
+    : "Commitment";
 
   const subtitle =
-    card === "readiness" ? "Select which days you'll train — more days = higher readiness"
-    : card === "potential" ? "Set your vertical jump target"
+    card === "readiness" ? "Select which days you'll train each week"
+    : card === "potential" ? "Set your vertical jump goal (in inches)"
     : card === "focus" ? "Choose your primary training focus"
     : "Your commitment level determines how fast you'll progress";
 

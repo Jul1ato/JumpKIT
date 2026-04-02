@@ -93,10 +93,12 @@ export default function StepContainer({
       </View>
 
       {/* Title pinned at top */}
-      <View style={styles.titleArea}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-      </View>
+      {!!title && (
+        <View style={styles.titleArea}>
+          <Text style={styles.title}>{title}</Text>
+          {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+        </View>
+      )}
 
       {/* Content centered in remaining space */}
       {fillContent ? (

@@ -21,11 +21,20 @@ import {
   Manrope_600SemiBold,
 } from '@expo-google-fonts/manrope';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { SubscriptionProvider, useSubscription } from '../contexts/SubscriptionContext';
 import { UnitsProvider } from '../contexts/UnitsContext';
-import { isOnboardingComplete, setOnboardingComplete, isGuestMode } from '../services/storage';
-import { checkUserExists } from '../services/api';
+import { isOnboardingComplete, setOnboardingComplete, getPushToken, savePushToken } from '../services/storage';
+import { checkUserExists, registerPushToken } from '../services/api';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 // DEV ONLY: expose a global reset so you can call it from the JS debugger
 if (__DEV__) {
@@ -39,12 +48,28 @@ export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync();
 
+/** Request permission and register the Expo push token with the backend.
+ *  Skips silently if permission is denied or the token hasn't changed. */
+async function registerPushTokenIfNeeded(): Promise<void> {
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') return;
+
+  const tokenData = await Notifications.getExpoPushTokenAsync();
+  const newToken = tokenData.data;
+
+  const storedToken = await getPushToken();
+  if (storedToken === newToken) return; // already up to date
+
+  await registerPushToken(newToken);
+  await savePushToken(newToken);
+}
+
 function RootNavigator() {
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
-  const { hasSeenPaywall } = useSubscription();
+  const { isPro } = useSubscription();
   const [checked, setChecked] = useState(false);
-  const [destination, setDestination] = useState<'onboarding' | 'paywall' | 'tabs'>('onboarding');
+  const [destination, setDestination] = useState<'onboarding' | 'paywall-intro' | 'tabs'>('onboarding');
 
   useEffect(() => {
     if (authLoading) return;
@@ -52,17 +77,7 @@ function RootNavigator() {
 
     (async () => {
       if (!session) {
-        const localDone = await isOnboardingComplete();
-        const guest = await isGuestMode();
-        if (localDone && guest) {
-          if (!hasSeenPaywall) {
-            setDestination('paywall');
-          } else {
-            setDestination('tabs');
-          }
-        } else {
-          setDestination('onboarding');
-        }
+        setDestination('onboarding');
         setChecked(true);
         return;
       }
@@ -70,8 +85,10 @@ function RootNavigator() {
       // Session exists — check if onboarding is done locally
       const localDone = await isOnboardingComplete();
       if (localDone) {
-        if (!hasSeenPaywall) {
-          setDestination('paywall');
+        // Ensure push token is registered (no-op if already up to date)
+        registerPushTokenIfNeeded().catch(() => {});
+        if (!isPro) {
+          setDestination('paywall-intro');
         } else {
           setDestination('tabs');
         }
@@ -84,8 +101,10 @@ function RootNavigator() {
         const result = await checkUserExists();
         if (result.exists) {
           await setOnboardingComplete();
-          if (!hasSeenPaywall) {
-            setDestination('paywall');
+          // Re-register push token if the user is on a new device or token changed
+          registerPushTokenIfNeeded().catch(() => {});
+          if (!isPro) {
+            setDestination('paywall-intro');
           } else {
             setDestination('tabs');
           }
@@ -100,7 +119,7 @@ function RootNavigator() {
       setDestination('onboarding');
       setChecked(true);
     })();
-  }, [session, authLoading, hasSeenPaywall]);
+  }, [session, authLoading, isPro]);
 
   useEffect(() => {
     if (checked) SplashScreen.hideAsync();
@@ -109,7 +128,7 @@ function RootNavigator() {
   useEffect(() => {
     if (!checked) return;
     if (destination === 'tabs') router.replace('/(tabs)');
-    else if (destination === 'paywall') router.replace('/paywall');
+    else if (destination === 'paywall-intro') router.replace('/paywall-intro');
     else router.replace('/(onboarding)');
   }, [checked, destination]);
 
@@ -118,7 +137,8 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(onboarding)" />
-      <Stack.Screen name="paywall" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="paywall-intro" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="paywall" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="session" options={{ animation: 'slide_from_bottom' }} />

@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>VertAI — Paywall Ideas</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800&family=Barlow+Condensed:wght@400;500;600;700;800;900&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:          #F7F5F0;
+  --surface:     #FFFFFF;
+  --surface-2:   #F0EDE7;
+  --border:      #E2DDD6;
+  --border-dark: #C8C2B8;
+  --ink:         #0E0E0C;
+  --ink-2:       #4A4844;
+  --ink-3:       #9A9690;
+  --apex:        #FF4B00;
+  --apex-light:  #FFF0EB;
+  --apex-mid:    #FF7340;
+  --signal:      #1A4FFF;
+  --signal-light:#EBF0FF;
+  --gain:        #00A86B;
+  --gain-light:  #E6F7F1;
+  --f-display: 'Exo 2', sans-serif;
+  --f-data:    'Barlow Condensed', sans-serif;
+  --f-body:    'Manrope', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: #111;
+  font-family: var(--f-body);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 64px;
+  padding: 40px 24px 80px;
+  min-height: 100vh;
+}
+
+h1 {
+  font-family: var(--f-display);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.4;
+  margin-bottom: -48px;
+}
+
+.label {
+  font-family: var(--f-data);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fff;
+  opacity: 0.3;
+  margin-bottom: -52px;
+  align-self: flex-start;
+  margin-left: calc(50% - 195px);
+}
+
+/* ── Phone Frame ── */
+.phone-frame {
+  width: 390px;
+  min-height: 844px;
+  background: var(--bg);
+  border-radius: 44px;
+  overflow: hidden;
+  position: relative;
+  box-shadow:
+    0 0 0 2px #222,
+    0 0 0 4px #111,
+    0 20px 60px rgba(0,0,0,0.6),
+    inset 0 0 0 1px rgba(255,255,255,0.05);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Status Bar ── */
+.status-bar {
+  height: 54px;
+  background: transparent;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 28px 8px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.status-time {
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.status-icons { display: flex; gap: 6px; align-items: center; }
+.status-icons svg { width: 16px; height: 16px; fill: var(--ink); }
+
+/* ── Scroll area ── */
+.screen-scroll {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.screen-scroll::-webkit-scrollbar { display: none; }
+
+/* ────────────────────────────────────────────────
+   VARIANT A — Hero Feature Gate (dark modal-sheet)
+──────────────────────────────────────────────── */
+.va-bg {
+  position: relative;
+  background: var(--bg);
+  overflow: hidden;
+}
+/* blurred behind content */
+.va-blurred-content {
+  padding: 20px 20px 0;
+  filter: blur(4px);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.55;
+}
+.va-blur-row {
+  height: 20px;
+  border-radius: 6px;
+  background: var(--border-dark);
+  margin-bottom: 10px;
+}
+.va-blur-row.short { width: 60%; }
+.va-blur-row.med   { width: 80%; }
+.va-blur-row.tall  { height: 90px; }
+
+/* lock overlay */
+.va-sheet {
+  margin: 16px 16px 0;
+  background: var(--ink);
+  border-radius: 28px;
+  padding: 28px 24px 32px;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+.va-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 60% 0%, rgba(255,75,0,0.25) 0%, transparent 65%);
+  pointer-events: none;
+}
+.va-lock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255,75,0,0.18);
+  border: 1px solid rgba(255,75,0,0.35);
+  border-radius: 100px;
+  padding: 4px 12px 4px 8px;
+  font-family: var(--f-data);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--apex-mid);
+  margin-bottom: 16px;
+}
+.va-lock-chip svg { width: 12px; height: 12px; fill: var(--apex-mid); }
+.va-headline {
+  font-family: var(--f-display);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  margin-bottom: 8px;
+}
+.va-headline span { color: var(--apex-mid); }
+.va-sub {
+  font-family: var(--f-body);
+  font-size: 13px;
+  color: rgba(255,255,255,0.55);
+  margin-bottom: 24px;
+  line-height: 1.6;
+}
+.va-features {
+  list-style: none;
+  margin-bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.va-features li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.85);
+}
+.va-feat-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.07);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.btn-apex {
+  width: 100%;
+  background: var(--apex);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 16px;
+  font-family: var(--f-display);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+.btn-apex::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.1) 0%, transparent 50%);
+  pointer-events: none;
+}
+.va-trial-note {
+  text-align: center;
+  font-size: 11px;
+  color: rgba(255,255,255,0.3);
+  margin-top: 12px;
+  font-family: var(--f-body);
+}
+.va-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.va-plan {
+  border: 1.5px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 14px 14px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+  position: relative;
+}
+.va-plan.selected {
+  border-color: var(--apex-mid);
+  background: rgba(255,115,64,0.08);
+}
+.va-plan-badge {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--apex);
+  color: #fff;
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: 100px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.va-plan-period {
+  font-family: var(--f-data);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.4);
+  margin-bottom: 2px;
+}
+.va-plan-price {
+  font-family: var(--f-display);
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1;
+}
+.va-plan-price sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.45);
+  vertical-align: baseline;
+  margin-left: 2px;
+}
+.va-plan-save {
+  font-size: 10px;
+  color: var(--gain);
+  font-weight: 600;
+  margin-top: 3px;
+}
+
+/* ────────────────────────────────────────────────
+   VARIANT B — Full-screen soft light paywall
+──────────────────────────────────────────────── */
+.vb-wrap {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 844px;
+}
+.vb-hero {
+  background: linear-gradient(160deg, #1a1a18 0%, #2d1500 100%);
+  padding: 24px 24px 36px;
+  position: relative;
+  overflow: hidden;
+}
+.vb-hero::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0; right: 0;
+  height: 40px;
+  background: var(--bg);
+  border-radius: 28px 28px 0 0;
+}
+.vb-hero-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 32px;
+}
+.vb-logo {
+  font-family: var(--f-display);
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+.vb-logo span { color: var(--apex); }
+.vb-close {
+  width: 32px; height: 32px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; color: rgba(255,255,255,0.6);
+  cursor: pointer;
+}
+.vb-big-stat {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.vb-stat-num {
+  font-family: var(--f-display);
+  font-size: 72px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1;
+  font-style: italic;
+}
+.vb-stat-unit {
+  font-family: var(--f-data);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--apex-mid);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+}
+.vb-stat-label {
+  font-size: 12px;
+  color: rgba(255,255,255,0.45);
+  font-family: var(--f-body);
+  margin-bottom: 24px;
+}
+.vb-body {
+  padding: 12px 20px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.vb-section-label {
+  font-family: var(--f-data);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 12px;
+  margin-top: 20px;
+}
+.vb-feature-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.vb-feat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 14px 12px;
+}
+.vb-feat-emoji { font-size: 20px; margin-bottom: 6px; }
+.vb-feat-title {
+  font-family: var(--f-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.vb-feat-desc {
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+.vb-pricing-toggle {
+  display: flex;
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 3px;
+  margin-bottom: 14px;
+  margin-top: 4px;
+}
+.vb-toggle-btn {
+  flex: 1;
+  text-align: center;
+  padding: 8px 4px;
+  border-radius: 10px;
+  font-family: var(--f-data);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.vb-toggle-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+.vb-toggle-btn.active .save-badge {
+  display: inline-block;
+  background: var(--gain);
+  color: #fff;
+  font-size: 9px;
+  border-radius: 4px;
+  padding: 1px 4px;
+  margin-left: 4px;
+  font-family: var(--f-data);
+  font-weight: 700;
+}
+.vb-price-card {
+  background: var(--ink);
+  border-radius: 20px;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.vb-price-card::before {
+  content: '';
+  position: absolute;
+  top: -40px; right: -40px;
+  width: 120px; height: 120px;
+  background: radial-gradient(circle, rgba(255,75,0,0.3), transparent 70%);
+  pointer-events: none;
+}
+.vb-price-left {}
+.vb-price-period {
+  font-family: var(--f-data);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.4);
+  margin-bottom: 4px;
+}
+.vb-price-amount {
+  font-family: var(--f-display);
+  font-size: 36px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1;
+}
+.vb-price-amount sup { font-size: 16px; vertical-align: super; font-weight: 600; }
+.vb-price-per {
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  margin-top: 4px;
+}
+.vb-btn-start {
+  background: var(--apex);
+  color: #fff;
+  border: none;
+  border-radius: 100px;
+  padding: 12px 22px;
+  font-family: var(--f-display);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+}
+.vb-btn-start::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+}
+.vb-guarantee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--gain-light);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--gain);
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.vb-footnote {
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.6;
+}
+
+/* ────────────────────────────────────────────────
+   VARIANT C — Minimal comparison table
+──────────────────────────────────────────────── */
+.vc-wrap {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 40px;
+}
+.vc-top {
+  padding: 20px 20px 0;
+}
+.vc-headline {
+  font-family: var(--f-display);
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.vc-headline em { color: var(--apex); font-style: normal; }
+.vc-sub {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin-bottom: 24px;
+}
+.vc-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vc-table-header {
+  display: grid;
+  grid-template-columns: 1fr 80px 80px;
+  gap: 0;
+  padding: 0 20px;
+  margin-bottom: 4px;
+}
+.vc-col-head {
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--ink-3);
+}
+.vc-col-head.apex { color: var(--apex); }
+.vc-rows { padding: 0 20px; }
+.vc-row {
+  display: grid;
+  grid-template-columns: 1fr 80px 80px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.vc-row:last-child { border-bottom: none; }
+.vc-row-label {
+  font-size: 13px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.vc-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vc-check { color: var(--gain); font-size: 16px; }
+.vc-cross { color: var(--border-dark); font-size: 18px; font-weight: 300; }
+.vc-apex-col {
+  background: var(--apex-light);
+  border-radius: 0 0 16px 16px;
+  position: relative;
+}
+.vc-col-highlight {
+  background: var(--apex-light);
+  border-left: 1.5px solid var(--apex);
+  border-right: 1.5px solid var(--apex);
+}
+.vc-col-highlight-top {
+  background: var(--apex);
+  border-left: 1.5px solid var(--apex);
+  border-right: 1.5px solid var(--apex);
+  border-radius: 12px 12px 0 0;
+  padding: 6px 0;
+  text-align: center;
+  font-family: var(--f-data);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff;
+  margin: 0 20px;
+  position: relative;
+  top: 1px;
+}
+.vc-col-highlight-bottom {
+  margin: 0 20px;
+  background: var(--apex-light);
+  border-left: 1.5px solid var(--apex);
+  border-right: 1.5px solid var(--apex);
+  border-bottom: 1.5px solid var(--apex);
+  border-radius: 0 0 12px 12px;
+  padding: 16px;
+  position: relative;
+  top: -1px;
+}
+.vc-price-inline {
+  font-family: var(--f-display);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--apex);
+  text-align: center;
+  margin-bottom: 2px;
+}
+.vc-price-inline sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.vc-price-note {
+  text-align: center;
+  font-size: 10px;
+  color: var(--ink-3);
+  margin-bottom: 12px;
+}
+.btn-apex-light {
+  width: 100%;
+  background: var(--apex);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  padding: 13px;
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+.btn-apex-light::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, transparent 50%);
+  pointer-events: none;
+}
+.vc-footer {
+  padding: 16px 20px 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* ────────────────────────────────────────────────
+   VARIANT D — Social proof + urgency
+──────────────────────────────────────────────── */
+.vd-wrap {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+}
+.vd-hero {
+  background: var(--ink);
+  padding: 20px 20px 28px;
+  position: relative;
+  overflow: hidden;
+}
+.vd-hero-glow {
+  position: absolute;
+  top: -60px; left: -60px;
+  width: 220px; height: 220px;
+  background: radial-gradient(circle, rgba(255,75,0,0.35) 0%, transparent 70%);
+  pointer-events: none;
+}
+.vd-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: -8px;
+  margin-bottom: 14px;
+}
+.vd-avatar {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--surface-2);
+  margin-right: -8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  overflow: hidden;
+}
+.vd-avatar-count {
+  font-family: var(--f-data);
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.6);
+  margin-left: 16px;
+  letter-spacing: 0.04em;
+}
+.vd-stars { color: #FFB800; font-size: 14px; letter-spacing: 1px; }
+.vd-testimonial {
+  font-family: var(--f-body);
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+.vd-testimonial em { color: var(--apex-mid); font-style: normal; }
+.vd-attrib {
+  font-size: 11px;
+  color: rgba(255,255,255,0.35);
+}
+.vd-body {
+  padding: 20px 20px 0;
+}
+.vd-urgency-banner {
+  background: linear-gradient(90deg, rgba(255,75,0,0.12) 0%, rgba(255,115,64,0.06) 100%);
+  border: 1px solid rgba(255,75,0,0.25);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.vd-urgency-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--apex);
+  flex-shrink: 0;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.8); }
+}
+.vd-urgency-text {
+  font-size: 12px;
+  color: var(--apex);
+  font-weight: 600;
+}
+.vd-urgency-text strong { font-weight: 800; }
+.vd-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.vd-plan-item {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.vd-plan-item.active {
+  border-color: var(--apex);
+  background: var(--apex-light);
+}
+.vd-plan-left {}
+.vd-plan-name {
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.vd-plan-detail {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.vd-plan-detail .per-week {
+  color: var(--gain);
+  font-weight: 700;
+}
+.vd-plan-right {
+  text-align: right;
+}
+.vd-plan-price {
+  font-family: var(--f-display);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--ink);
+}
+.vd-plan-orig {
+  font-size: 11px;
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.vd-radio {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--border-dark);
+  display: flex; align-items: center; justify-content: center;
+  margin-left: 12px;
+  flex-shrink: 0;
+}
+.vd-plan-item.active .vd-radio {
+  border-color: var(--apex);
+  background: var(--apex);
+}
+.vd-plan-item.active .vd-radio::after {
+  content: '';
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+.vd-btn-wrap {
+  padding: 0 0 8px;
+}
+.btn-full-apex {
+  width: 100%;
+  background: var(--apex);
+  color: #fff;
+  border: none;
+  border-radius: 16px;
+  padding: 18px;
+  font-family: var(--f-display);
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-full-apex::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, transparent 50%);
+  pointer-events: none;
+}
+.btn-arrow { font-size: 18px; }
+.vd-micro {
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-3);
+  padding: 10px 0 20px;
+}
+.vd-trust-row {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding: 0 20px 20px;
+}
+.vd-trust-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.vd-trust-icon { font-size: 13px; }
+</style>
+</head>
+<body>
+
+<h1>VertAI — Paywall Concepts</h1>
+
+<!-- ══════════════════════════════════════
+     VARIANT A — Feature Gate / Dark Sheet
+══════════════════════════════════════ -->
+<div class="label">A — Feature Gate · Dark sheet</div>
+<div class="phone-frame">
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span class="status-time">9:41</span>
+    <div class="status-icons">
+      <svg viewBox="0 0 24 24"><path d="M1 1l22 22M16.72 11.06A10.94 10.94 0 0119 12.55M5 12.55a10.94 10.94 0 015.17-2.39M10.71 5.05A16 16 0 0122.56 9M1.42 9a15.91 15.91 0 014.7-2.88M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0114.08 0M1.42 9a16 16 0 0121.16 0M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>
+      <svg viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></svg>
+    </div>
+  </div>
+
+  <div class="screen-scroll">
+    <div class="va-bg">
+      <!-- blurred background content (simulated locked screen) -->
+      <div class="va-blurred-content">
+        <div class="va-blur-row med"></div>
+        <div class="va-blur-row short"></div>
+        <div class="va-blur-row tall" style="border-radius:16px; margin-bottom:14px;"></div>
+        <div class="va-blur-row med"></div>
+        <div class="va-blur-row short"></div>
+        <div class="va-blur-row tall" style="height:60px; border-radius:12px;"></div>
+      </div>
+
+      <!-- paywall sheet -->
+      <div class="va-sheet">
+        <div class="va-lock-chip">
+          <svg viewBox="0 0 24 24"><path d="M19 11H5a2 2 0 00-2 2v7a2 2 0 002 2h14a2 2 0 002-2v-7a2 2 0 00-2-2zM7 11V7a5 5 0 0110 0v4"/></svg>
+          Pro Feature
+        </div>
+
+        <div class="va-headline">
+          Unlock Your<br/><span>Full Potential</span>
+        </div>
+        <div class="va-sub">AI-personalized jump programs, real-time form analysis, and progress tracking used by 10,000+ athletes.</div>
+
+        <!-- plan selector -->
+        <div class="va-plans">
+          <div class="va-plan">
+            <div class="va-plan-period">Monthly</div>
+            <div class="va-plan-price">$14<sub>/mo</sub></div>
+          </div>
+          <div class="va-plan selected">
+            <div class="va-plan-badge">Best Value</div>
+            <div class="va-plan-period">Annual</div>
+            <div class="va-plan-price">$7<sub>/mo</sub></div>
+            <div class="va-plan-save">Save 50%</div>
+          </div>
+        </div>
+
+        <ul class="va-features">
+          <li><span class="va-feat-icon">🏋️</span> AI-generated vert programs</li>
+          <li><span class="va-feat-icon">📊</span> Advanced jump analytics</li>
+          <li><span class="va-feat-icon">🎯</span> Weekly blueprint updates</li>
+          <li><span class="va-feat-icon">🤖</span> AI coach feedback</li>
+        </ul>
+
+        <button class="btn-apex">Start 7-Day Free Trial →</button>
+        <div class="va-trial-note">No charge until trial ends · Cancel anytime</div>
+      </div>
+
+      <div style="height: 24px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     VARIANT B — Full-screen soft / stat hero
+══════════════════════════════════════ -->
+<div class="label">B — Stat hero · Soft light</div>
+<div class="phone-frame">
+  <div class="status-bar" style="background:transparent; position:absolute; top:0; left:0; right:0; z-index:10;">
+    <span class="status-time" style="color:#fff;">9:41</span>
+    <div class="status-icons">
+      <svg viewBox="0 0 24 24" style="fill:#fff;"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></svg>
+    </div>
+  </div>
+
+  <div class="screen-scroll">
+    <div class="vb-wrap">
+      <div class="vb-hero" style="padding-top: 64px;">
+        <div class="vb-hero-eyebrow">
+          <div class="vb-logo">Vert<span>AI</span></div>
+          <div class="vb-close">✕</div>
+        </div>
+        <div class="vb-big-stat">
+          <div class="vb-stat-num">+8.4</div>
+          <div class="vb-stat-unit">inches<br/>avg gain</div>
+        </div>
+        <div class="vb-stat-label">Average vertical jump increase after 12 weeks on Pro</div>
+      </div>
+
+      <div class="vb-body">
+        <div class="vb-section-label">What you unlock</div>
+        <div class="vb-feature-grid">
+          <div class="vb-feat-card">
+            <div class="vb-feat-emoji">🧠</div>
+            <div class="vb-feat-title">AI Coach</div>
+            <div class="vb-feat-desc">Personalized weekly program adjustments</div>
+          </div>
+          <div class="vb-feat-card">
+            <div class="vb-feat-emoji">📈</div>
+            <div class="vb-feat-title">Analytics</div>
+            <div class="vb-feat-desc">Force curves, velocity & jump trends</div>
+          </div>
+          <div class="vb-feat-card">
+            <div class="vb-feat-emoji">🎯</div>
+            <div class="vb-feat-title">Blueprints</div>
+            <div class="vb-feat-desc">Dynamic phases for your goal & timeline</div>
+          </div>
+          <div class="vb-feat-card">
+            <div class="vb-feat-emoji">🔔</div>
+            <div class="vb-feat-title">Smart Alerts</div>
+            <div class="vb-feat-desc">Recovery & readiness nudges</div>
+          </div>
+        </div>
+
+        <div class="vb-section-label">Choose your plan</div>
+        <div class="vb-pricing-toggle">
+          <div class="vb-toggle-btn">Monthly</div>
+          <div class="vb-toggle-btn active">Annual <span class="save-badge">-50%</span></div>
+        </div>
+
+        <div class="vb-price-card">
+          <div class="vb-price-left">
+            <div class="vb-price-period">Annual plan</div>
+            <div class="vb-price-amount"><sup>$</sup>84</div>
+            <div class="vb-price-per">$7 / month · billed once</div>
+          </div>
+          <button class="vb-btn-start">Start Free →</button>
+        </div>
+
+        <div class="vb-guarantee">
+          <span>✓</span>
+          7-day free trial — cancel before it ends, pay nothing
+        </div>
+        <div class="vb-footnote">
+          Auto-renews annually. Cancel anytime in settings.<br/>
+          Prices in USD.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     VARIANT C — Comparison Table
+══════════════════════════════════════ -->
+<div class="label">C — Free vs Pro comparison</div>
+<div class="phone-frame">
+  <div class="status-bar">
+    <span class="status-time">9:41</span>
+    <div class="status-icons">
+      <svg viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></svg>
+    </div>
+  </div>
+
+  <div class="screen-scroll">
+    <div class="vc-wrap">
+      <div class="vc-top">
+        <div class="vc-headline">Go further<br/>with <em>Pro</em></div>
+        <div class="vc-sub">Everything you need to actually reach your vert goal.</div>
+      </div>
+
+      <!-- column headers -->
+      <div class="vc-col-highlight-top">PRO</div>
+      <div class="vc-table-header">
+        <div></div>
+        <div class="vc-col-head apex">Pro</div>
+        <div class="vc-col-head">Free</div>
+      </div>
+
+      <div class="vc-rows">
+        <div class="vc-row">
+          <div class="vc-row-label">AI jump program</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-cross">—</span></div>
+        </div>
+        <div class="vc-row">
+          <div class="vc-row-label">Blueprint editor</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-cross">—</span></div>
+        </div>
+        <div class="vc-row">
+          <div class="vc-row-label">Jump analytics</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-cross">—</span></div>
+        </div>
+        <div class="vc-row">
+          <div class="vc-row-label">Session tracking</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-check">✓</span></div>
+        </div>
+        <div class="vc-row">
+          <div class="vc-row-label">Weekly program updates</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-cross">—</span></div>
+        </div>
+        <div class="vc-row">
+          <div class="vc-row-label">Recovery nudges</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-cross">—</span></div>
+        </div>
+        <div class="vc-row">
+          <div class="vc-row-label">Export data</div>
+          <div class="vc-cell vc-col-highlight"><span class="vc-check">✓</span></div>
+          <div class="vc-cell"><span class="vc-cross">—</span></div>
+        </div>
+      </div>
+
+      <div class="vc-col-highlight-bottom">
+        <div class="vc-price-inline">$7<sub>/month</sub></div>
+        <div class="vc-price-note">Billed $84/year · 7-day free trial</div>
+        <button class="btn-apex-light">Unlock Pro — Free Trial</button>
+      </div>
+
+      <div class="vc-footer">
+        Cancel anytime · No charge until trial ends
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     VARIANT D — Social proof + urgency
+══════════════════════════════════════ -->
+<div class="label">D — Social proof · Urgency</div>
+<div class="phone-frame">
+  <div class="status-bar" style="background:var(--ink);">
+    <span class="status-time" style="color:#fff;">9:41</span>
+    <div class="status-icons">
+      <svg viewBox="0 0 24 24" style="fill:#fff;"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></svg>
+    </div>
+  </div>
+
+  <div class="screen-scroll">
+    <div class="vd-wrap">
+      <div class="vd-hero">
+        <div class="vd-hero-glow"></div>
+        <div class="vd-avatar-row">
+          <div class="vd-avatar">🏀</div>
+          <div class="vd-avatar">🏐</div>
+          <div class="vd-avatar">⚡</div>
+          <div class="vd-avatar">🎯</div>
+          <div class="vd-avatar-count">+12,400 athletes</div>
+        </div>
+        <div class="vd-stars">★★★★★</div>
+        <div class="vd-testimonial" style="margin-top:8px;">
+          "Added <em>6 inches</em> to my vert in 8 weeks. The AI program is insane."
+        </div>
+        <div class="vd-attrib">— Marcus T., D1 Basketball</div>
+      </div>
+
+      <div class="vd-body">
+        <div class="vd-urgency-banner">
+          <div class="vd-urgency-dot"></div>
+          <div class="vd-urgency-text"><strong>47 athletes</strong> started a trial in the last hour</div>
+        </div>
+
+        <div class="vd-plan-list">
+          <div class="vd-plan-item">
+            <div class="vd-plan-left">
+              <div class="vd-plan-name">Monthly</div>
+              <div class="vd-plan-detail">Billed monthly</div>
+            </div>
+            <div class="vd-plan-right">
+              <div class="vd-plan-price">$14</div>
+              <div class="vd-plan-orig"></div>
+            </div>
+            <div class="vd-radio"></div>
+          </div>
+
+          <div class="vd-plan-item active">
+            <div class="vd-plan-left">
+              <div class="vd-plan-name">Annual ⭐</div>
+              <div class="vd-plan-detail">Just <span class="per-week">$1.62/week</span></div>
+            </div>
+            <div class="vd-plan-right">
+              <div class="vd-plan-price">$84</div>
+              <div class="vd-plan-orig">$168</div>
+            </div>
+            <div class="vd-radio"><div></div></div>
+          </div>
+        </div>
+
+        <div class="vd-btn-wrap">
+          <button class="btn-full-apex">
+            Start Free Trial <span class="btn-arrow">→</span>
+          </button>
+        </div>
+        <div class="vd-micro">7 days free · then $84/year · cancel anytime</div>
+
+        <div class="vd-trust-row">
+          <div class="vd-trust-item"><span class="vd-trust-icon">🔒</span> Secure</div>
+          <div class="vd-trust-item"><span class="vd-trust-icon">↩</span> Cancel anytime</div>
+          <div class="vd-trust-item"><span class="vd-trust-icon">⚡</span> Instant access</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

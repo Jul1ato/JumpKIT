@@ -1,12 +1,10 @@
 import logging
-import time
 import uuid
-from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Optional
 
 import anthropic
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.config import ANTHROPIC_API_KEY
@@ -20,42 +18,6 @@ from app import repository as repo
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/programs", tags=["programs"])
-
-# Simple in-memory rate limiter for guest endpoint: IP -> list of timestamps
-_guest_rate: dict[str, list[float]] = defaultdict(list)
-_GUEST_RATE_LIMIT = 3  # max generations per IP per hour
-_GUEST_RATE_WINDOW = 3600  # seconds
-
-
-@router.post("/generate-guest")
-def generate_guest_program(req: OnboardingRequest, request: Request):
-    """Generate a program without authentication. Returns the program JSON
-    directly without storing it in the database."""
-    ip = request.client.host if request.client else "unknown"
-    now = time.time()
-    # Clean old entries and check rate limit
-    _guest_rate[ip] = [t for t in _guest_rate[ip] if now - t < _GUEST_RATE_WINDOW]
-    if len(_guest_rate[ip]) >= _GUEST_RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
-    _guest_rate[ip].append(now)
-
-    try:
-        program_data = generate_program(req.model_dump())
-    except Exception as e:
-        logger.exception("Guest program generation failed")
-        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
-
-    return {
-        "id": str(uuid.uuid4()),
-        "user_id": "guest",
-        "name": program_data.get("program_name", "Vertical Jump Program"),
-        "total_weeks": 8,
-        "current_week": 1,
-        "exercises_json": {"weeks": program_data.get("weeks", {})},
-        "reasoning": program_data.get("reasoning"),
-        "created_by": "ai",
-        "active": True,
-    }
 
 
 @router.post("/premade")
@@ -79,22 +41,6 @@ def get_premade_program(user_id: str = Depends(get_current_user)):
     })
     return program
 
-
-@router.post("/premade-guest")
-def get_premade_guest_program(experience_level: str = "beginner"):
-    """Return a premade program without authentication (guest free tier)."""
-    template = get_premade_template(experience_level)
-    return {
-        "id": str(uuid.uuid4()),
-        "user_id": "guest",
-        "name": template["program_name"],
-        "total_weeks": 8,
-        "current_week": 1,
-        "exercises_json": template["exercises_json"],
-        "reasoning": None,
-        "created_by": "premade",
-        "active": True,
-    }
 
 
 # ── Async Program Generation (Polling) ────────────────────────────────
@@ -151,7 +97,7 @@ def start_program_generation(
             "height_inches": req.height_inches,
             "weight_lbs": req.weight_lbs,
             "age": req.age,
-            "experience_level": req.experience_level,
+            "experience_level": req.experience_level if req.experience_level in ("beginner", "intermediate", "advanced") else "beginner",
             "injury_notes": req.injury_notes or "",
             "vertical_goal_inches": req.vertical_goal_inches,
             "current_vertical_inches": req.current_vertical_inches,
@@ -160,7 +106,13 @@ def start_program_generation(
             "sport": req.sport,
             "equipment": req.equipment,
         }
-        repo.create_user(user_id, user_data)
+        try:
+            repo.create_user(user_id, user_data)
+        except Exception as e:
+            logger.error(f"User creation failed for {user_id}: {e}")
+            # Re-check: a previous partial request may have already created the row
+            if not repo.get_user(user_id):
+                raise HTTPException(status_code=500, detail=f"Failed to create user profile: {e}")
 
     job = repo.create_program_job({
         "user_id": user_id,
@@ -175,36 +127,6 @@ def start_program_generation(
 
     return StartJobResponse(job_id=job["id"])
 
-
-@router.post("/start-generation-guest", response_model=StartJobResponse)
-def start_guest_program_generation(req: OnboardingRequest, request: Request):
-    """Start async guest program generation. Returns a job_id to poll."""
-    ip = request.client.host if request.client else "unknown"
-    now = time.time()
-
-    # Rate limiting
-    _guest_rate[ip] = [t for t in _guest_rate[ip] if now - t < _GUEST_RATE_WINDOW]
-    if len(_guest_rate[ip]) >= _GUEST_RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
-    _guest_rate[ip].append(now)
-
-    guest_key = f"guest_{ip}"
-    existing_job = repo.get_active_job_for_guest(guest_key)
-    if existing_job:
-        return StartJobResponse(job_id=existing_job["id"])
-
-    job = repo.create_program_job({
-        "guest_key": guest_key,
-        "profile_json": req.model_dump(),
-    })
-
-    run_program_job(
-        job_id=job["id"],
-        user_id=None,
-        profile=req.model_dump(),
-    )
-
-    return StartJobResponse(job_id=job["id"])
 
 
 @router.get("/jobs/{job_id}", response_model=JobStatusResponse)

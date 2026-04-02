@@ -12,6 +12,8 @@ from app import repository as repo
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
+TRIAL_DAILY_MESSAGE_LIMIT = 20
+
 
 @router.post("/message", response_model=ChatResponse)
 def send_message(
@@ -19,6 +21,17 @@ def send_message(
     user_id: str = Depends(get_current_user),
 ):
     require_pro(user_id)
+
+    # Enforce daily message cap for trial users
+    sub = repo.get_subscription(user_id)
+    if sub and sub.get("status") == "trial":
+        count = repo.count_chat_messages_today(user_id)
+        if count >= TRIAL_DAILY_MESSAGE_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="Daily message limit reached. Upgrade to Pro for unlimited coaching.",
+            )
+
     try:
         # Save the user message
         repo.save_chat_message(user_id, "user", req.message)

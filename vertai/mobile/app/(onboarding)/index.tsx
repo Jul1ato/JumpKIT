@@ -9,10 +9,11 @@ import {
   Image,
   Animated,
   Easing,
+  Linking,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
-import { consumeEditResult } from "./_editBridge";
 import * as Haptics from "expo-haptics";
+import * as Notifications from "expo-notifications";
 import { colors, fonts, spacing, radii } from "../../constants/theme";
 import StepContainer from "../../components/onboarding/StepContainer";
 import SelectionCard from "../../components/onboarding/SelectionCard";
@@ -23,10 +24,9 @@ import ScrollPicker from "../../components/onboarding/ScrollPicker";
 import {
   onboardUser,
   fetchProgram,
-  generateGuestProgram,
   startProgramGeneration,
-  startGuestProgramGeneration,
   pollProgramJob,
+  registerPushToken,
   type ProgramJob,
   type Program,
 } from "../../services/api";
@@ -36,10 +36,13 @@ import {
   saveUserId,
   saveProgramId,
   saveProgramData,
-  setGuestMode,
   savePendingJobId,
   getPendingJobId,
   clearPendingJobId,
+  saveOnboardingDraft,
+  getOnboardingDraft,
+  clearOnboardingDraft,
+  savePushToken,
 } from "../../services/storage";
 import { useAuth } from "../../contexts/AuthContext";
 import { useSubscription } from "../../contexts/SubscriptionContext";
@@ -61,7 +64,7 @@ import type { AthleteProfile } from "../../services/types";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const TOTAL_STEPS = 25;
+const TOTAL_STEPS = 26;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_LABELS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -241,11 +244,11 @@ const REFERRAL_OPTIONS = [
 ];
 
 const GENERATING_STEPS = [
-  "Analyzing your profile",
-  "Building Accumulation Phase",
-  "Building Intensification Phase",
-  "Building Realization Phase",
-  "Finalizing your program",
+  "AI coach reviewing your profile",
+  "Designing Accumulation Phase",
+  "Designing Intensification Phase",
+  "Designing Realization Phase",
+  "Adding final coaching touches",
 ];
 
 // Birthday picker data
@@ -1266,34 +1269,25 @@ const SPORT_RESULTS_DATA: Record<string, {
   },
 };
 
-/* ─── Social proof testimonials data ─── */
-const TESTIMONIALS = [
+/* ─── Science methodology phases ─── */
+const SCIENCE_PHASES = [
   {
-    initials: "MJ",
-    name: "Marcus J.",
-    sport: "Basketball",
-    avatarColor: colors.apex,
-    quote: "I actually dunked for the first time last week.",
-    metric: '+6"',
-    timeframe: "10 weeks",
+    icon: "layers",
+    label: "Accumulation",
+    desc: "Build work capacity and movement quality",
+    color: colors.apex,
   },
   {
-    initials: "SK",
-    name: "Sofia K.",
-    sport: "Volleyball",
-    avatarColor: "#1A4FFF",
-    quote: "My coach noticed the difference before I did.",
-    metric: '+4"',
-    timeframe: "8 weeks",
+    icon: "zap",
+    label: "Intensification",
+    desc: "Convert strength into explosive power",
+    color: "#1A4FFF",
   },
   {
-    initials: "DT",
-    name: "Devon T.",
-    sport: "Track & Field",
-    avatarColor: colors.gain,
-    quote: "The video analysis changed how I train completely.",
-    metric: '+5"',
-    timeframe: "12 weeks",
+    icon: "trophy",
+    label: "Realization",
+    desc: "Peak performance when it matters most",
+    color: colors.gain,
   },
 ];
 
@@ -1467,50 +1461,25 @@ function ResultsPreviewGraph({ sport }: { sport: string }) {
   );
 }
 
-/* ─── Social proof visual for interstitial ─── */
-function SocialProofVisual() {
-  const TARGET_COUNT = 2847;
-  const counterAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(0.4)).current;
-
+/* ─── Science methodology visual for interstitial ─── */
+function ScienceMethodVisual() {
   const cardAnims = useRef(
-    TESTIMONIALS.map(() => ({
+    SCIENCE_PHASES.map(() => ({
       opacity: new Animated.Value(0),
       translateY: new Animated.Value(24),
     }))
   ).current;
 
+  const lineAnims = useRef(
+    [0, 1].map(() => new Animated.Value(0))
+  ).current;
+
+  const badgeOpacity = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
-    // Counter count-up
-    Animated.timing(counterAnim, {
-      toValue: TARGET_COUNT,
-      duration: 1800,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-
-    // Pulsing green dot
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1200,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 0.4,
-          duration: 1200,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    // Staggered card entrance
-    Animated.stagger(
-      280,
-      cardAnims.map((anim) =>
+    // Staggered card entrance with connecting lines
+    const cardSequence = cardAnims.map((anim, i) => {
+      const animations = [
         Animated.parallel([
           Animated.spring(anim.translateY, {
             toValue: 0,
@@ -1523,9 +1492,30 @@ function SocialProofVisual() {
             duration: 350,
             useNativeDriver: true,
           }),
-        ])
-      )
-    ).start();
+        ]),
+      ];
+      // Animate connecting line after each card (except last)
+      if (i < lineAnims.length) {
+        animations.push(
+          Animated.timing(lineAnims[i], {
+            toValue: 1,
+            duration: 300,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          })
+        );
+      }
+      return animations;
+    }).flat();
+
+    Animated.stagger(320, cardSequence).start(() => {
+      // Badge fades in after all cards
+      Animated.timing(badgeOpacity, {
+        toValue: 1,
+        duration: 400,
+        useNativeDriver: true,
+      }).start();
+    });
 
     // Haptic on mount
     const timer = setTimeout(() => {
@@ -1534,68 +1524,82 @@ function SocialProofVisual() {
     return () => clearTimeout(timer);
   }, []);
 
-  const [displayCount, setDisplayCount] = useState(0);
-  useEffect(() => {
-    const id = counterAnim.addListener(({ value }) => {
-      setDisplayCount(Math.round(value));
-    });
-    return () => counterAnim.removeListener(id);
-  }, []);
-
   return (
     <View style={{ width: "100%", paddingHorizontal: 4 }}>
-      {/* Live counter */}
-      <View style={s.spCounterRow}>
-        <Animated.View style={[s.spDot, { opacity: pulseAnim }]} />
-        <Text style={s.spCounterText}>
-          {displayCount.toLocaleString()} ATHLETES TRAINING THIS WEEK
-        </Text>
-      </View>
-
-      {/* Testimonial cards */}
-      {TESTIMONIALS.map((t, i) => (
-        <Animated.View
-          key={t.initials}
-          style={[
-            s.spCard,
-            {
-              opacity: cardAnims[i].opacity,
-              transform: [{ translateY: cardAnims[i].translateY }],
-            },
-          ]}
-        >
-          <View style={s.spCardRow}>
-            <View style={[s.spAvatar, { backgroundColor: t.avatarColor }]}>
-              <Text style={s.spAvatarText}>{t.initials}</Text>
-            </View>
-            <View style={{ flex: 1, marginLeft: 14 }}>
-              <View style={s.spNameRow}>
-                <Text style={s.spName}>{t.name}</Text>
-                <View style={s.spVerifiedPill}>
-                  <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={10} fill={colors.gain} />
-                    <Polyline
-                      points="8 12 11 15 16 9"
-                      stroke="#fff"
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                    />
+      {/* Phase cards with connecting lines */}
+      {SCIENCE_PHASES.map((phase, i) => (
+        <React.Fragment key={phase.label}>
+          <Animated.View
+            style={[
+              s.spCard,
+              {
+                opacity: cardAnims[i].opacity,
+                transform: [{ translateY: cardAnims[i].translateY }],
+              },
+            ]}
+          >
+            <View style={s.spCardRow}>
+              <View style={[s.spPhaseIcon, { backgroundColor: phase.color + "14" }]}>
+                {phase.icon === "layers" && (
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                    <Path d="M12 2L2 7l10 5 10-5-10-5z" fill={phase.color} opacity={0.3} />
+                    <Path d="M2 17l10 5 10-5" stroke={phase.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    <Path d="M2 12l10 5 10-5" stroke={phase.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                   </Svg>
-                  <Text style={s.spVerifiedText}>Verified</Text>
-                </View>
+                )}
+                {phase.icon === "zap" && (
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                    <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill={phase.color} opacity={0.85} />
+                  </Svg>
+                )}
+                {phase.icon === "trophy" && (
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                    <Path d="M8 21h8m-4-4v4m-5-8a5 5 0 0 1-3-5V4h16v4a5 5 0 0 1-3 5" stroke={phase.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    <Path d="M5 4H3v2a3 3 0 0 0 3 3m8-5h2v2a3 3 0 0 1-3 3" stroke={phase.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                  </Svg>
+                )}
               </View>
-              <Text style={s.spQuote}>{t.quote}</Text>
-              <View style={s.spMetricPill}>
-                <Text style={s.spMetricText}>
-                  {t.metric} in {t.timeframe}
-                </Text>
+              <View style={{ flex: 1, marginLeft: 14 }}>
+                <View style={s.spNameRow}>
+                  <Text style={s.spPhaseName}>{phase.label}</Text>
+                  <View style={[s.spPhasePill, { backgroundColor: phase.color + "14" }]}>
+                    <Text style={[s.spPhaseNum, { color: phase.color }]}>
+                      PHASE {i + 1}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={s.spPhaseDesc}>{phase.desc}</Text>
               </View>
             </View>
-          </View>
-        </Animated.View>
+          </Animated.View>
+
+          {/* Connecting line between cards */}
+          {i < SCIENCE_PHASES.length - 1 && (
+            <Animated.View
+              style={[
+                s.spConnector,
+                { opacity: lineAnims[i], transform: [{ scaleY: lineAnims[i] }] },
+              ]}
+            />
+          )}
+        </React.Fragment>
       ))}
+
+      {/* Bottom badge */}
+      <Animated.View style={[s.spBadge, { opacity: badgeOpacity }]}>
+        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+          <Circle cx={12} cy={12} r={10} stroke={colors.gain} strokeWidth={2} fill="none" />
+          <Polyline
+            points="8 12 11 15 16 9"
+            stroke={colors.gain}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </Svg>
+        <Text style={s.spBadgeText}>Based on proven periodization science</Text>
+      </Animated.View>
     </View>
   );
 }
@@ -1656,8 +1660,8 @@ function InfoSlide(props: InfoSlideProps) {
     }
     if (!subtitle) subtitle = "";
   } else if (slideId === "social_proof") {
-    titleParts = ["You're in good\n", "company."];
-    subtitle = "Join thousands of athletes already training with VertAI.";
+    titleParts = ["Built on real\n", "sports science."];
+    subtitle = "Your program follows the same periodization model used by elite strength coaches worldwide.";
   } else {
     titleParts = ["", ""];
     subtitle = "";
@@ -1711,7 +1715,7 @@ function InfoSlide(props: InfoSlideProps) {
 
         {slideId === "social_proof" && (
           <View style={s.infoVisualArea}>
-            <SocialProofVisual />
+            <ScienceMethodVisual />
           </View>
         )}
 
@@ -1752,91 +1756,94 @@ function GeneratingScreen({
   error: string | null;
   onRetry: () => void;
 }) {
-  const spinAnim = useRef(new Animated.Value(0)).current;
+  const ESTIMATED_SECONDS = 35;
   const [elapsed, setElapsed] = useState(0);
+  const progressAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const timer = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(timer);
   }, []);
 
+  // Smooth progress bar that fills based on step progress + time
+  useEffect(() => {
+    // Each step accounts for equal share; blend with time-based progress
+    const stepProgress = genStepIdx / GENERATING_STEPS.length;
+    const timeProgress = Math.min(elapsed / ESTIMATED_SECONDS, 0.95);
+    const target = Math.max(stepProgress, timeProgress);
+    Animated.timing(progressAnim, {
+      toValue: target,
+      duration: 600,
+      easing: Easing.out(Easing.ease),
+      useNativeDriver: false,
+    }).start();
+  }, [genStepIdx, elapsed]);
+
+  // Pulse on the active step dot
   useEffect(() => {
     const anim = Animated.loop(
-      Animated.timing(spinAnim, {
-        toValue: 1,
-        duration: 2500,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 0.4, duration: 800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ])
     );
     anim.start();
     return () => anim.stop();
-  }, [spinAnim]);
+  }, [pulseAnim]);
 
-  const spin = spinAnim.interpolate({
+  const remaining = Math.max(0, ESTIMATED_SECONDS - elapsed);
+  const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
+    outputRange: ["0%", "100%"],
   });
 
   return (
     <SafeAreaView style={s.genContainer}>
       <View style={s.genContent}>
-        {/* Ring spinner */}
-        <View style={s.genRing}>
-          <Animated.View style={{ transform: [{ rotate: spin }] }}>
-            <Svg width={128} height={128} viewBox="0 0 128 128">
-              <Circle
-                cx={64}
-                cy={64}
-                r={56}
-                fill="none"
-                stroke={colors.surface2}
-                strokeWidth={5}
-              />
-              <Circle
-                cx={64}
-                cy={64}
-                r={56}
-                fill="none"
-                stroke={colors.apex}
-                strokeWidth={5}
-                strokeLinecap="round"
-                strokeDasharray="88 264"
-              />
-            </Svg>
-          </Animated.View>
-          <View style={s.genRingCenter}>
-            <BoltIcon color={colors.apex} size={28} />
-          </View>
+        {/* Icon */}
+        <View style={s.genIconWrap}>
+          <BoltIcon color={colors.apex} size={32} />
         </View>
 
-        <Text style={s.genTitle}>Building your program...</Text>
+        <Text style={s.genTitle}>AI coach at work...</Text>
         <Text style={s.genSub}>
-          Designing a plan personalized to your goals and abilities.
+          Your coach is now crafting a fully personalized program tailored to you.
         </Text>
-        <Text style={s.genTimeHint}>
-          {elapsed < 15
-            ? "Analyzing your profile..."
-            : elapsed < 40
-            ? "This takes about 30 seconds"
-            : "Just a moment longer..."}
-        </Text>
+
+        {/* Progress bar */}
+        <View style={s.genProgressWrap}>
+          <View style={s.genProgressTrack}>
+            <Animated.View style={[s.genProgressFill, { width: progressWidth }]} />
+          </View>
+          <Text style={s.genTimeHint}>
+            {remaining > 0
+              ? `~${remaining}s remaining`
+              : "Finishing up..."}
+          </Text>
+        </View>
 
         {/* Step progress list */}
         <View style={s.genSteps}>
           {GENERATING_STEPS.map((label, i) => {
+            const isDone = i < genStepIdx;
             const isActive = i === genStepIdx;
             return (
               <View key={label} style={s.genStep}>
                 <View
                   style={[
                     s.genStepDot,
+                    isDone && s.genStepDone,
                     isActive && s.genStepActive,
-                    !isActive && s.genStepPending,
+                    !isDone && !isActive && s.genStepPending,
                   ]}
                 >
-                  {isActive ? (
-                    <BoltIcon color={colors.apex} size={12} />
+                  {isDone ? (
+                    <CheckIcon color={colors.gain} size={14} />
+                  ) : isActive ? (
+                    <Animated.View style={{ opacity: pulseAnim }}>
+                      <BoltIcon color={colors.apex} size={12} />
+                    </Animated.View>
                   ) : (
                     <Text style={s.genStepPendingNum}>{i + 1}</Text>
                   )}
@@ -1844,7 +1851,8 @@ function GeneratingScreen({
                 <Text
                   style={[
                     s.genStepText,
-                    !isActive && s.genStepTextPending,
+                    isDone && s.genStepTextDone,
+                    !isDone && !isActive && s.genStepTextPending,
                   ]}
                 >
                   {label}
@@ -2163,11 +2171,14 @@ function ProgramReadyScreen({
 export default function OnboardingScreen() {
   const router = useRouter();
   const { session } = useAuth();
-  const { presentPaywall, setPaywallSeen } = useSubscription();
+  const { isPro, setPaywallSeen } = useSubscription();
   const [step, setStep] = useState(0);
+  const prevStepRef = useRef(0);
   const [welcomePage, setWelcomePage] = useState(0);
   const pendingBuild = useRef(false);
   const authRetries = useRef(0);
+  const paywallShown = useRef(false);
+  const shouldBuildOnMount = useRef(false);
 
   // Gender state
   const [gender, setGender] = useState<"male" | "female" | "other" | "">("");
@@ -2386,7 +2397,7 @@ export default function OnboardingScreen() {
   const bp_cardTranslateY = useRef([0, 1, 2, 3].map(() => new Animated.Value(20))).current;
 
   useEffect(() => {
-    if (step === 25) {
+    if (step === 25 && prevStepRef.current !== 26) {
       setBpPercent(0);
       setBpStepIdx(0);
       setBpChecked([]);
@@ -2479,28 +2490,128 @@ export default function OnboardingScreen() {
         bp_progress.removeListener(listenerId);
         timers.forEach(t => clearTimeout(t));
       };
+    } else if (step === 25 && prevStepRef.current === 26) {
+      // Coming back from notifications — show results immediately
+      setBlueprintReady(true);
+      setBpPercent(100);
+      bp_resultsOpacity.setValue(1);
+      bp_resultsTranslateY.setValue(0);
+      bp_heroScale.setValue(1);
+      bp_cardOpacities.forEach(v => v.setValue(1));
+      bp_cardTranslateY.forEach(v => v.setValue(0));
     }
+    prevStepRef.current = step;
   }, [step]);
 
-  // Consume edit results when returning from edit-blueprint screen
-  useFocusEffect(
-    useCallback(() => {
-      const result = consumeEditResult();
-      if (!result) return;
-      if (result.card === "readiness" && result.trainingDays) setTrainingDaysSelected(result.trainingDays);
-      if (result.card === "potential" && result.goalVert != null) setGoalVert(result.goalVert);
-      if (result.card === "focus" && result.focusPriority) setFocusPriority(result.focusPriority);
-      if (result.card === "timeline" && result.commitmentLevel) setCommitmentLevel(result.commitmentLevel);
-    }, [])
-  );
 
-  // Auto-resume build after sign-up provides a session
+  // Persist draft to AsyncStorage whenever the step advances (step >= 1 only).
+  // This lets the user resume from where they left off if they close the app.
   useEffect(() => {
-    if (session && pendingBuild.current) {
-      pendingBuild.current = false;
+    if (step < 1) return;
+    saveOnboardingDraft({
+      step,
+      gender, birthMonth, birthDay, birthYear,
+      useMetric, heightValue, weightValue,
+      currentVert, vertUnknown, goalVert, goalSkipped,
+      experience, trainingDaysSelected, equipment, workoutDuration,
+      injuries, injuryNotes, sport,
+      motivation, trainingDuration, position, competitiveLevel,
+      goalTimeline, barriers, trainingEnvironment, focusPriority,
+      commitmentLevel, referralSource,
+    });
+  }, [step]);
+
+  // Restore draft on mount so the user resumes where they left off.
+  useEffect(() => {
+    (async () => {
+      const draft = await getOnboardingDraft();
+      if (!draft || !draft.step || (draft.step as number) < 1) return;
+      if (draft.gender !== undefined) setGender(draft.gender as any);
+      if (draft.birthMonth !== undefined) setBirthMonth(draft.birthMonth as number);
+      if (draft.birthDay !== undefined) setBirthDay(draft.birthDay as number);
+      if (draft.birthYear !== undefined) setBirthYear(draft.birthYear as number);
+      if (draft.useMetric !== undefined) setUseMetric(draft.useMetric as boolean);
+      if (draft.heightValue !== undefined) setHeightValue(draft.heightValue as number);
+      if (draft.weightValue !== undefined) setWeightValue(draft.weightValue as number);
+      if (draft.currentVert !== undefined) setCurrentVert(draft.currentVert as number);
+      if (draft.vertUnknown !== undefined) setVertUnknown(draft.vertUnknown as boolean);
+      if (draft.goalVert !== undefined) setGoalVert(draft.goalVert as number);
+      if (draft.goalSkipped !== undefined) setGoalSkipped(draft.goalSkipped as boolean);
+      if (draft.experience !== undefined) setExperience(draft.experience as any);
+      if (draft.trainingDaysSelected !== undefined) setTrainingDaysSelected(draft.trainingDaysSelected as number[]);
+      if (draft.equipment !== undefined) setEquipment(draft.equipment as string[]);
+      if (draft.workoutDuration !== undefined) setWorkoutDuration(draft.workoutDuration as number);
+      if (draft.injuries !== undefined) setInjuries(draft.injuries as string[]);
+      if (draft.injuryNotes !== undefined) setInjuryNotes(draft.injuryNotes as string);
+      if (draft.sport !== undefined) setSport(draft.sport as string);
+      if (draft.motivation !== undefined) setMotivation(draft.motivation as string);
+      if (draft.trainingDuration !== undefined) setTrainingDuration(draft.trainingDuration as string);
+      if (draft.position !== undefined) setPosition(draft.position as string);
+      if (draft.competitiveLevel !== undefined) setCompetitiveLevel(draft.competitiveLevel as string);
+      if (draft.goalTimeline !== undefined) setGoalTimeline(draft.goalTimeline as string);
+      if (draft.barriers !== undefined) setBarriers(draft.barriers as string[]);
+      if (draft.trainingEnvironment !== undefined) setTrainingEnvironment(draft.trainingEnvironment as string);
+      if (draft.focusPriority !== undefined) setFocusPriority(draft.focusPriority as string);
+      if (draft.commitmentLevel !== undefined) setCommitmentLevel(draft.commitmentLevel as string);
+      if (draft.referralSource !== undefined) setReferralSource(draft.referralSource as string);
+
+      // If the user already completed the notification step and was redirected to
+      // sign-up, the component may remount due to _layout re-routing on session
+      // change. Resume the paywall/build flow instead of showing notifications again.
+      if (draft.pendingBuild) {
+        pendingBuild.current = true;
+        if (session) {
+          if (isPro) {
+            // User is pro — build the program.
+            // Form values are set above; trigger build after state commits.
+            shouldBuildOnMount.current = true;
+            setLoading(true);
+            return;
+          }
+          // Paywall not yet shown — navigate there
+          paywallShown.current = true;
+          router.replace("/paywall-intro");
+          return; // don't restore to step 26
+        }
+        // No session yet — fall through and show step 26 so user can sign up
+      }
+
+      // Restore step last so all values are in place before the step renders
+      setStep(draft.step as number);
+    })();
+  }, []);
+
+  // After draft restore sets shouldBuildOnMount, wait for state to commit then build.
+  useEffect(() => {
+    if (shouldBuildOnMount.current) {
+      shouldBuildOnMount.current = false;
       handleAuthenticatedSubmit();
     }
-  }, [session]);
+  });
+
+  // Resume build when the screen regains focus after returning from sign-up or paywall.
+  // After sign-up: navigates to the custom paywall-intro screen.
+  // After paywall: if isPro → build program, otherwise reset.
+  useFocusEffect(
+    useCallback(() => {
+      if (!pendingBuild.current || !session) return;
+
+      if (isPro) {
+        // User purchased — proceed to build
+        pendingBuild.current = false;
+        paywallShown.current = false;
+        handleAuthenticatedSubmit();
+      } else if (!paywallShown.current) {
+        // Just came back from sign-up — replace so user can't go back to onboarding
+        paywallShown.current = true;
+        router.replace("/paywall-intro");
+      } else {
+        // Returned from paywall without purchasing — reset
+        paywallShown.current = false;
+        pendingBuild.current = false;
+      }
+    }, [session, isPro])
+  );
 
   // Recover pending job on mount (handles app crash / reopen)
   useEffect(() => {
@@ -2530,11 +2641,12 @@ export default function OnboardingScreen() {
           } catch {}
         } else if (completedJob.program) {
           await saveProgramData(completedJob.program as Program);
-          await setGuestMode(true);
         }
 
         await clearPendingJobId();
+        await clearOnboardingDraft();
         await setOnboardingComplete();
+        await setPaywallSeen();
         setLoading(false);
         setProgramReady(true);
       } catch {
@@ -2616,6 +2728,8 @@ export default function OnboardingScreen() {
         return true; // thank you screen, always can proceed
       case 25:
         return blueprintReady; // blueprint, enabled after animations
+      case 26:
+        return false; // notification step uses its own CTAs (hideNext=true)
       default:
         return false;
     }
@@ -2742,18 +2856,6 @@ export default function OnboardingScreen() {
     };
   }
 
-  async function handleSubmit() {
-    // Show paywall first (free, monthly, yearly)
-    await presentPaywall();
-    await setPaywallSeen();
-
-    if (session) {
-      await handleAuthenticatedSubmit();
-    } else {
-      await handleGuestSubmit();
-    }
-  }
-
   async function handleAuthenticatedSubmit() {
     setLoading(true);
     setError(null);
@@ -2791,7 +2893,9 @@ export default function OnboardingScreen() {
       }
 
       await clearPendingJobId();
+      await clearOnboardingDraft();
       await setOnboardingComplete();
+      await setPaywallSeen();
       setLoading(false);
       setProgramReady(true);
     } catch (err: any) {
@@ -2825,63 +2929,40 @@ export default function OnboardingScreen() {
     }
   }
 
-  async function handleGuestSubmit() {
-    setLoading(true);
-    setError(null);
-    setGenStepIdx(0);
-
-    const profile = buildProfile();
-    try {
-      const { job_id } = await startGuestProgramGeneration(profile);
-      await savePendingJobId(job_id);
-
-      const completedJob = await pollProgramJob(job_id, (job) => {
-        if (job.current_phase > 0) {
-          setGenStepIdx(job.current_phase);
-        }
-      });
-
-      if (completedJob.status === "failed") {
-        throw new Error(completedJob.error_message || "Program generation failed");
-      }
-
-      const program = completedJob.program as Program;
-      await saveProfile(profile);
-      await saveProgramData(program);
-      await setGuestMode(true);
-      await clearPendingJobId();
-      await setOnboardingComplete();
-      setLoading(false);
-      setProgramReady(true);
-    } catch (err: any) {
-      const msg = err.message || "";
-      if (msg.includes("credit balance") || msg.includes("billing")) {
-        setError("Our servers are temporarily unavailable. Please try again later.");
-      } else if (msg.includes("Network request failed") || msg.includes("fetch")) {
-        setError("No internet connection. Check your network and try again.");
-      } else {
-        console.error("Guest onboard error:", msg);
-        const detail = msg.match(/\(\d+\):\s*(.*)/s)?.[1] || "";
-        const shortDetail = detail.length > 120 ? detail.slice(0, 120) + "..." : detail;
-        setError(`Something went wrong building your program.${shortDetail ? `\n${shortDetail}` : ""}\nTap retry to try again.`);
-      }
-      await clearPendingJobId();
-      setLoading(false);
-    }
-  }
 
   function handleCreateAccount() {
     pendingBuild.current = true;
-    router.push("/(auth)/sign-up");
+    // Persist pendingBuild so it survives component remount (caused by _layout
+    // re-routing to /(onboarding) when session changes after sign-up).
+    saveOnboardingDraft({
+      step, gender, birthMonth, birthDay, birthYear,
+      useMetric, heightValue, weightValue,
+      currentVert, vertUnknown, goalVert, goalSkipped,
+      experience, trainingDaysSelected, equipment, workoutDuration,
+      injuries, injuryNotes, sport,
+      motivation, trainingDuration, position, competitiveLevel,
+      goalTimeline, barriers, trainingEnvironment, focusPriority,
+      commitmentLevel, referralSource,
+      pendingBuild: true,
+    });
+    if (session) {
+      if (isPro) {
+        // Already paid — just build the program
+        handleAuthenticatedSubmit();
+      } else {
+        // Has session but not pro — replace so user can't go back to onboarding
+        paywallShown.current = true;
+        router.replace("/paywall-intro");
+      }
+    } else {
+      // No session — navigate to sign-up. useFocusEffect picks up after return.
+      router.push("/(auth)/sign-up");
+    }
   }
 
   function handleNext() {
     if (step === TOTAL_STEPS) {
-      if (session) {
-        handleSubmit();
-      } else {
-        handleCreateAccount();
-      }
+      handleCreateAccount();
     } else {
       // Auto-skip notes step if no real injuries selected
       if (step === 21) {
@@ -2981,7 +3062,7 @@ export default function OnboardingScreen() {
       <GeneratingScreen
         genStepIdx={genStepIdx}
         error={error}
-        onRetry={session ? handleAuthenticatedSubmit : handleGuestSubmit}
+        onRetry={handleAuthenticatedSubmit}
       />
     );
   }
@@ -3946,32 +4027,7 @@ export default function OnboardingScreen() {
         if (blueprintReady) {
           // ── Results screen ──
           const vertGain = calcVerticalPotential();
-          const readiness = calcReadinessScore();
           const timelineStr = calcTimeline();
-          const focus = calcFocusArea();
-
-          // Circular gauge constants
-          const GAUGE_R = 36;
-          const GAUGE_CIRC = 2 * Math.PI * GAUGE_R;
-          const gaugeDot = (pct: number) => {
-            const angle = -Math.PI / 2 + 2 * Math.PI * Math.max(0.01, Math.min(0.99, pct));
-            return { x: 45 + GAUGE_R * Math.cos(angle), y: 45 + GAUGE_R * Math.sin(angle) };
-          };
-
-          const openEdit = (card: string) => {
-            router.push({
-              pathname: "/(onboarding)/edit-blueprint",
-              params: {
-                card,
-                trainingDays: JSON.stringify(trainingDaysSelected),
-                goalVert: String(goalVert),
-                currentVert: String(currentVert),
-                useMetric: String(useMetric),
-                focusPriority,
-                commitmentLevel,
-              },
-            });
-          };
 
           const weeksNum = (() => {
             const m = timelineStr.match(/~?(\d+)\s*(week|month)/i);
@@ -3985,45 +4041,56 @@ export default function OnboardingScreen() {
             return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
           })();
 
-          // Focus area — directly from focusPriority so edits always reflect immediately
-          const focusDisplay: { label: string; short: string; pct: number } =
-            focusPriority === "max_vertical"   ? { label: "Power Development",     short: "Power",     pct: 0.88 }
-            : focusPriority === "explosiveness"  ? { label: "Explosiveness",          short: "Explosive", pct: 0.82 }
-            : focusPriority === "strength"       ? { label: "Strength Foundation",    short: "Strength",  pct: 0.78 }
-            : focusPriority === "balanced"       ? { label: "Balanced Program",       short: "Balanced",  pct: 0.70 }
-            : { label: focus.area, short: focus.area.split(" ")[0], pct: focus.area === "Power Development" ? 0.85 : focus.area === "Strength Foundation" ? 0.80 : focus.area === "Technique Refinement" ? 0.70 : 0.65 };
-
-          const readinessOutOf10 = Math.round(readiness.score / 10);
-
-          const PencilIcon = () => (
-            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-              <Path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-              <Path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke={colors.ink3} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
-          );
-
-          const CircGauge = ({ pct, color }: { pct: number; color: string }) => {
-            const dot = gaugeDot(pct);
-            return (
-              <Svg width={90} height={90} viewBox="0 0 90 90">
-                <Circle cx={45} cy={45} r={GAUGE_R} fill="none" stroke={colors.surface2} strokeWidth={6} />
-                <Circle cx={45} cy={45} r={GAUGE_R} fill="none" stroke={color} strokeWidth={6}
-                  strokeDasharray={`${GAUGE_CIRC}`}
-                  strokeDashoffset={`${GAUGE_CIRC * (1 - pct)}`}
-                  strokeLinecap="round"
-                  transform="rotate(-90 45 45)" />
-                <Circle cx={dot.x} cy={dot.y} r={4} fill={color} />
-              </Svg>
-            );
-          };
+          const bpTips = [
+            {
+              iconBg: colors.apexLight,
+              icon: (
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                  <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill={colors.apex} />
+                </Svg>
+              ),
+              title: "Plyometrics build real power",
+              body: "6–12 weeks of plyometric training significantly increases vertical jump height across all athlete levels.",
+              sourceLabel: "Markovic, Br J Sports Med, 2007",
+              sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/17238498/",
+            },
+            {
+              iconBg: colors.signalLight,
+              icon: (
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                  <Path d="M23 6l-9.5 9.5-5-5L1 18" stroke={colors.signal} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M17 6h6v6" stroke={colors.signal} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              ),
+              title: "Progressive overload is the key",
+              body: "Systematically increasing resistance over time is the primary mechanism behind long-term strength and power gains.",
+              sourceLabel: "Kraemer & Ratamess, Med Sci Sports Exerc, 2004",
+              sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/15064596/",
+            },
+            {
+              iconBg: colors.gainLight,
+              icon: (
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                  <Path d="M17 1l4 4-4 4" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M3 11V9a4 4 0 014-4h14" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M7 23l-4-4 4-4" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M21 13v2a4 4 0 01-4 4H3" stroke={colors.gain} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              ),
+              title: "Consistency beats intensity",
+              body: "Higher training frequency produces greater hypertrophy and strength gains than equivalent volume done less often.",
+              sourceLabel: "Schoenfeld et al., Sports Med, 2016",
+              sourceUrl: "https://pubmed.ncbi.nlm.nih.gov/27102172/",
+            },
+          ];
 
           return (
             <Animated.View style={[s.bpContainer, { opacity: bp_resultsOpacity, transform: [{ translateY: bp_resultsTranslateY }] }]}>
               {/* Hero section — clean, flat */}
               <View style={s.bpHeroSection}>
                 <Animated.View style={[s.bpCheckCircle, { transform: [{ scale: bp_heroScale }] }]}>
-                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
-                    <Path d="M5 13l4 4L19 7" stroke={colors.white} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                  <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+                    <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill={colors.white} />
                   </Svg>
                 </Animated.View>
                 <Text style={s.bpCongratsText}>{"Congratulations\nyour custom plan is ready!"}</Text>
@@ -4037,69 +4104,29 @@ export default function OnboardingScreen() {
 
               {/* Section header */}
               <View style={s.bpRecHeader}>
-                <Text style={s.bpRecTitle}>Your recommendation</Text>
-                <Text style={s.bpRecSubtitle}>You can edit this anytime</Text>
+                <Text style={s.bpRecTitle}>Why this works</Text>
+                <Text style={s.bpRecSubtitle}>Science-backed training principles</Text>
               </View>
 
-              {/* 2x2 metric grid with staggered entrance */}
-              <View style={s.bpGrid}>
-                {/* Readiness */}
-                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[0], transform: [{ translateY: bp_cardTranslateY[0] }] }}>
-                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("readiness")}>
-                    <View style={s.bpEditHint}><PencilIcon /></View>
-                    <View style={s.bpGaugeWrap}>
-                      <CircGauge pct={readiness.score / 100} color={colors.apex} />
-                      <Text style={[s.bpGaugeValue, { color: colors.apex }]}>{readiness.score}</Text>
+              {/* Tip cards */}
+              {bpTips.map((tip, i) => (
+                <Animated.View key={i} style={{ width: "100%", opacity: bp_cardOpacities[i], transform: [{ translateY: bp_cardTranslateY[i] }] }}>
+                  <View style={s.bpTipCard}>
+                    <View style={[s.bpTipIconWrap, { backgroundColor: tip.iconBg }]}>{tip.icon}</View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.bpTipTitle}>{tip.title}</Text>
+                      <Text style={s.bpTipBody}>{tip.body}</Text>
+                      <TouchableOpacity onPress={() => Linking.openURL(tip.sourceUrl)} activeOpacity={0.6} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <Text style={s.bpTipSource}>{tip.sourceLabel}</Text>
+                        <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
+                          <Path d="M7 17L17 7" stroke={colors.signal} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                          <Path d="M7 7h10v10" stroke={colors.signal} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                        </Svg>
+                      </TouchableOpacity>
                     </View>
-                    <Text style={s.bpMetricLabel}>Readiness</Text>
-                  </TouchableOpacity>
+                  </View>
                 </Animated.View>
-
-                {/* Potential */}
-                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[1], transform: [{ translateY: bp_cardTranslateY[1] }] }}>
-                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("potential")}>
-                    <View style={s.bpEditHint}><PencilIcon /></View>
-                    <View style={s.bpGaugeWrap}>
-                      <CircGauge pct={Math.min(vertGain / 12, 0.99)} color={colors.gain} />
-                      <Text style={[s.bpGaugeValue, { color: colors.gain }]}>+{vertGain}"</Text>
-                    </View>
-                    <Text style={s.bpMetricLabel}>Potential</Text>
-                  </TouchableOpacity>
-                </Animated.View>
-
-                {/* Focus Area */}
-                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[2], transform: [{ translateY: bp_cardTranslateY[2] }] }}>
-                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("focus")}>
-                    <View style={s.bpEditHint}><PencilIcon /></View>
-                    <View style={s.bpGaugeWrap}>
-                      <CircGauge pct={focusDisplay.pct} color={colors.signal} />
-                      <Text style={[s.bpGaugeValue, { color: colors.signal, fontSize: 13 }]}>{focusDisplay.short}</Text>
-                    </View>
-                    <Text style={s.bpMetricLabel}>{focusDisplay.label}</Text>
-                  </TouchableOpacity>
-                </Animated.View>
-
-                {/* Timeline */}
-                <Animated.View style={{ width: "48%" as const, opacity: bp_cardOpacities[3], transform: [{ translateY: bp_cardTranslateY[3] }] }}>
-                  <TouchableOpacity style={s.bpMetricCard} activeOpacity={0.7} onPress={() => openEdit("timeline")}>
-                    <View style={s.bpEditHint}><PencilIcon /></View>
-                    <View style={s.bpGaugeWrap}>
-                      <CircGauge pct={Math.min(weeksNum / 24, 0.99)} color={colors.ink2} />
-                      <Text style={s.bpGaugeValue}>{weeksNum}</Text>
-                    </View>
-                    <Text style={s.bpMetricLabel}>{timelineStr}</Text>
-                  </TouchableOpacity>
-                </Animated.View>
-              </View>
-
-              {/* Readiness Score bottom bar */}
-              <View style={s.bpScoreBar}>
-                <Text style={s.bpScoreLabel}>Readiness Score</Text>
-                <View style={s.bpScoreTrack}>
-                  <View style={[s.bpScoreFill, { width: `${readiness.score}%` as const }]} />
-                </View>
-                <Text style={s.bpScoreValue}>{readinessOutOf10}/10</Text>
-              </View>
+              ))}
 
             </Animated.View>
           );
@@ -4176,6 +4203,81 @@ export default function OnboardingScreen() {
                   </Animated.View>
                 );
               })}
+            </View>
+          </View>
+        );
+      }
+
+      case 26: {
+        // ── Notification permission screen ──
+        async function handleEnableNotifications() {
+          try {
+            const { status } = await Notifications.requestPermissionsAsync();
+            if (status === "granted") {
+              // Fire-and-forget: don't block navigation on token retrieval
+              Notifications.getExpoPushTokenAsync()
+                .then((tokenData) => {
+                  const token = tokenData.data;
+                  savePushToken(token);
+                  registerPushToken(token).catch(() => {});
+                })
+                .catch(() => {});
+            }
+          } catch {
+            // Non-critical — proceed regardless
+          }
+          handleCreateAccount();
+        }
+
+        return (
+          <View style={s.notifContainer}>
+            {/* Hero area — icon + text */}
+            <View style={s.notifHero}>
+              <View style={s.notifIconCircle}>
+                <Svg width={36} height={36} viewBox="0 0 24 24" fill="none">
+                  <Path
+                    d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"
+                    stroke={colors.apex}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <Path
+                    d="M13.73 21a2 2 0 0 1-3.46 0"
+                    stroke={colors.apex}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              </View>
+
+              <Text style={s.notifTitle}>
+                {"Stay on track\nwith reminders"}
+              </Text>
+
+              <Text style={s.notifBody}>
+                {"Get a nudge on your training days so\nyou never miss a session."}
+              </Text>
+            </View>
+
+            {/* CTAs pinned to bottom */}
+            <View style={s.notifCTAs}>
+              <TouchableOpacity
+                style={s.notifEnableBtn}
+                onPress={handleEnableNotifications}
+                activeOpacity={0.85}
+              >
+                <Text style={s.notifEnableBtnText}>Enable Notifications</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={s.notifSkip}
+                onPress={() => handleCreateAccount()}
+                activeOpacity={0.7}
+              >
+                <Text style={s.notifSkipText}>Maybe later</Text>
+              </TouchableOpacity>
             </View>
           </View>
         );
@@ -4283,8 +4385,10 @@ export default function OnboardingScreen() {
       title: "",
     },
     25: {
-      title: "Your Athletic Blueprint",
-      subtitle: "Based on the data you shared.",
+      title: "",
+    },
+    26: {
+      title: "",
     },
   };
 
@@ -4298,11 +4402,11 @@ export default function OnboardingScreen() {
         step={step}
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
-        onBack={step > 1 ? handleBack : undefined}
-        nextLabel={step === 25 && blueprintReady ? "Let's get started!" : "Continue"}
+        onBack={(step > 1 && step < 25) || step === 26 ? handleBack : undefined}
+        nextLabel={step === 25 && blueprintReady ? "Continue" : "Continue"}
         nextDisabled={!canProceed()}
-        hideNext={step === 25 && !blueprintReady}
-        fillContent={step === 5 || step === 6 || step === 11 || step === 12}
+        hideNext={(step === 25 && !blueprintReady) || step === 26}
+        fillContent={step === 5 || step === 6 || step === 11 || step === 12 || step === 26}
         secondaryAction={
           step === 5 ? (
             <TouchableOpacity
@@ -4948,20 +5052,14 @@ const s = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 30,
   },
-  genRing: {
-    width: 128,
-    height: 128,
-    position: "relative",
-    marginBottom: 36,
+  genIconWrap: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.apexLight,
     alignItems: "center",
     justifyContent: "center",
-  },
-  genRingCenter: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    marginTop: -14,
-    marginLeft: -14,
+    marginBottom: 24,
   },
   genTitle: {
     fontFamily: fonts.display,
@@ -4978,6 +5076,24 @@ const s = StyleSheet.create({
     lineHeight: 21,
     textAlign: "center",
     maxWidth: 260,
+  },
+  genProgressWrap: {
+    width: "100%",
+    maxWidth: 260,
+    marginTop: 24,
+    alignItems: "center",
+  },
+  genProgressTrack: {
+    width: "100%",
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.surface2,
+    overflow: "hidden",
+  },
+  genProgressFill: {
+    height: "100%",
+    borderRadius: 3,
+    backgroundColor: colors.apex,
   },
   genTimeHint: {
     fontFamily: fonts.data,
@@ -5024,6 +5140,9 @@ const s = StyleSheet.create({
     fontFamily: fonts.displaySemiBold,
     fontSize: 14,
     color: colors.ink,
+  },
+  genStepTextDone: {
+    color: colors.gain,
   },
   genStepTextPending: {
     color: colors.ink3,
@@ -5370,33 +5489,14 @@ const s = StyleSheet.create({
     paddingTop: 16,
   },
 
-  // Social proof interstitial
-  spCounterRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginBottom: 20,
-    gap: 8,
-  },
-  spDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.gain,
-  },
-  spCounterText: {
-    fontFamily: fonts.data,
-    fontSize: 13,
-    letterSpacing: 2,
-    color: colors.ink2,
-  },
+  // Science methodology interstitial
   spCard: {
     backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: 16,
     padding: 16,
-    marginBottom: 10,
+    marginBottom: 0,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -5405,61 +5505,60 @@ const s = StyleSheet.create({
   },
   spCardRow: {
     flexDirection: "row" as const,
-    alignItems: "flex-start" as const,
+    alignItems: "center" as const,
   },
-  spAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  spPhaseIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-  },
-  spAvatarText: {
-    fontFamily: fonts.display,
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: "#fff",
   },
   spNameRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 8,
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  spName: {
+  spPhaseName: {
     fontFamily: fonts.display700,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.ink,
   },
-  spVerifiedPill: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
+  spPhasePill: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
-  spVerifiedText: {
-    fontFamily: fonts.bodySemiBold,
+  spPhaseNum: {
+    fontFamily: fonts.data,
     fontSize: 10,
-    color: colors.gain,
+    letterSpacing: 1.5,
   },
-  spQuote: {
+  spPhaseDesc: {
     fontFamily: fonts.body,
     fontSize: 13,
     color: colors.ink2,
-    lineHeight: 19,
-    marginBottom: 6,
+    lineHeight: 18,
   },
-  spMetricPill: {
+  spConnector: {
+    width: 2,
+    height: 18,
+    backgroundColor: colors.border,
+    marginLeft: 37,
     alignSelf: "flex-start" as const,
-    backgroundColor: colors.gainLight,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
   },
-  spMetricText: {
-    fontFamily: fonts.data,
-    fontSize: 13,
+  spBadge: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+    marginTop: 20,
+  },
+  spBadgeText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
     color: colors.gain,
-    letterSpacing: 0.5,
   },
 
   // Screen 1: Profile card
@@ -6082,15 +6181,16 @@ const s = StyleSheet.create({
   bpHeroSection: {
     width: "100%" as const,
     alignItems: "center" as const,
-    paddingVertical: 32,
+    paddingTop: 8,
+    paddingBottom: 24,
     paddingHorizontal: 24,
-    marginBottom: 24,
+    marginBottom: 8,
   },
   bpCheckCircle: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: colors.gain,
+    backgroundColor: colors.apex,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     marginBottom: 20,
@@ -6146,215 +6246,76 @@ const s = StyleSheet.create({
     fontSize: 13,
     color: colors.ink3,
   },
-  bpGrid: {
-    width: "100%" as const,
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    justifyContent: "space-between" as const,
-  },
-  bpMetricCard: {
-    width: "100%" as const,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    paddingVertical: 20,
-    paddingHorizontal: 12,
-    alignItems: "center" as const,
-    position: "relative" as const,
-    marginBottom: 12,
-    shadowColor: "#000" as const,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 3,
-  },
-  bpEditHint: {
-    position: "absolute" as const,
-    top: 10,
-    right: 10,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.surface2,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  bpMetricCardActive: {
-    borderWidth: 2,
-    borderColor: colors.apex,
-    shadowColor: "rgba(255,75,0,0.3)" as const,
-    shadowOpacity: 0.3,
-  },
-  bpGaugeWrap: {
-    width: 90,
-    height: 90,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginBottom: 8,
-  },
-  bpGaugeValue: {
-    position: "absolute" as const,
-    fontFamily: fonts.data,
-    fontSize: 22,
-    fontWeight: "700" as const,
-    color: colors.ink,
-    letterSpacing: -0.5,
-    textAlign: "center" as const,
-  },
-  bpMetricLabel: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.ink3,
-    marginTop: 2,
-    textAlign: "center" as const,
-  },
-  bpScoreBar: {
-    width: "100%" as const,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginTop: 8,
-    shadowColor: "#000" as const,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  bpScoreLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.ink,
-  },
-  bpScoreTrack: {
-    flex: 1,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.surface2,
-    marginHorizontal: 12,
-    overflow: "hidden" as const,
-  },
-  bpScoreFill: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.gain,
-  },
-  bpScoreValue: {
-    fontFamily: fonts.data,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  bpEditorPanel: {
+  bpTipCard: {
     width: "100%" as const,
     backgroundColor: colors.surface,
     borderRadius: 18,
-    padding: 16,
-    marginBottom: 8,
-    overflow: "hidden" as const,
+    padding: 18,
+    marginBottom: 10,
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    gap: 14,
     shadowColor: "#000" as const,
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
     elevation: 2,
   },
-  bpEditorAccent: {
-    position: "absolute" as const,
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 3,
+  bpTipIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    flexShrink: 0,
   },
-  bpEditorTitle: {
+  bpTipTitle: {
     fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.ink,
-    marginBottom: 12,
-    marginTop: 4,
-  },
-  bpEditorHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.ink3,
-    marginTop: 8,
-  },
-  bpChipRow: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 8,
-  },
-  bpChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: colors.surface2,
-  },
-  bpChipWide: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: colors.surface2,
     marginBottom: 4,
   },
-  bpChipActive: {
-    backgroundColor: colors.ink,
-  },
-  bpChipText: {
-    fontFamily: fonts.bodySemiBold,
+  bpTipBody: {
+    fontFamily: fonts.body,
     fontSize: 13,
     color: colors.ink2,
+    lineHeight: 19,
+    marginBottom: 6,
   },
-  bpChipTextActive: {
-    color: colors.white,
-  },
-  bpStepperRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 20,
-  },
-  bpStepperBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface2,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  bpStepperBtnText: {
-    fontFamily: fonts.data,
-    fontSize: 24,
-    color: colors.ink,
-    lineHeight: 28,
-  },
-  bpStepperValue: {
-    fontFamily: fonts.data,
-    fontSize: 32,
-    fontWeight: "700" as const,
-    color: colors.ink,
-    letterSpacing: -0.5,
-    minWidth: 80,
-    textAlign: "center" as const,
+  bpTipSource: {
+    fontFamily: fonts.body,
+    fontSize: 11,
+    color: colors.signal,
+    textDecorationLine: "underline" as const,
   },
 
   // ─── Notifications screen (step 26) ───
   notifContainer: {
-    alignItems: "center" as const,
-    paddingTop: 32,
+    flex: 1,
+    paddingHorizontal: 24,
   },
-  notifIconArea: {
-    marginBottom: 24,
-  },
-  notifIconCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+  notifHero: {
+    flex: 1,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  },
+  notifIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(240,78,0,0.08)" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 24,
+  },
+  notifTitle: {
+    fontFamily: fonts.displayBold,
+    fontSize: 26,
+    color: colors.ink,
+    textAlign: "center" as const,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+    marginBottom: 10,
   },
   notifBody: {
     fontFamily: fonts.body,
@@ -6362,8 +6323,10 @@ const s = StyleSheet.create({
     color: colors.ink3,
     textAlign: "center" as const,
     lineHeight: 22,
-    marginBottom: 32,
-    paddingHorizontal: 8,
+  },
+  notifCTAs: {
+    paddingBottom: 44,
+    paddingTop: 16,
   },
   notifEnableBtn: {
     width: "100%" as const,
@@ -6372,6 +6335,11 @@ const s = StyleSheet.create({
     backgroundColor: colors.apex,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+    shadowColor: "rgba(240,78,0,1)" as const,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   notifEnableBtnText: {
     fontFamily: fonts.display,
