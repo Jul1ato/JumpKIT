@@ -21,4 +21,5 @@ export interface AthleteProfile {
   barriers?: string[];
   training_environment?: string;
   focus_priority?: string;
+  commitment_level?: string;
 }

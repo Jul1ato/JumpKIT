@@ -1,7 +1,7 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFonts } from 'expo-font';
 import {
   Exo2_500Medium,
@@ -71,9 +71,26 @@ function RootNavigator() {
   const [checked, setChecked] = useState(false);
   const [destination, setDestination] = useState<'onboarding' | 'paywall-intro' | 'tabs'>('onboarding');
 
+  // Track the previous session so we only re-route on actual login/logout,
+  // not when isPro changes during onboarding.
+  const prevSession = useRef(session);
+  const initialRouted = useRef(false);
+
   useEffect(() => {
     if (authLoading) return;
-    setChecked(false);
+
+    const prevSess = prevSession.current;
+    prevSession.current = session;
+
+    if (initialRouted.current) {
+      // After initial routing, only re-run on LOGOUT (session → null).
+      // Sign-in during onboarding is handled by onboarding's own useFocusEffect.
+      // Re-running here on sign-in would call router.replace and destroy the stack.
+      const isLogout = prevSess && !session;
+      if (!isLogout) return;
+    } else {
+      setChecked(false);
+    }
 
     (async () => {
       if (!session) {
@@ -119,14 +136,21 @@ function RootNavigator() {
       setDestination('onboarding');
       setChecked(true);
     })();
-  }, [session, authLoading, isPro]);
+  }, [session, authLoading]);
 
   useEffect(() => {
     if (checked) SplashScreen.hideAsync();
   }, [checked]);
 
+  const lastAppliedDestination = useRef<string | null>(null);
+
   useEffect(() => {
     if (!checked) return;
+    // Only navigate if the destination actually changed — prevents
+    // re-routing to onboarding when returning from the paywall.
+    if (lastAppliedDestination.current === destination) return;
+    lastAppliedDestination.current = destination;
+    initialRouted.current = true;
     if (destination === 'tabs') router.replace('/(tabs)');
     else if (destination === 'paywall-intro') router.replace('/paywall-intro');
     else router.replace('/(onboarding)');

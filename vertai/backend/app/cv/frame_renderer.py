@@ -34,6 +34,7 @@ PHASE_ANGLES = {
     ],
     "landing": [
         ("knee_angle", "hip", "knee", "ankle"),
+        ("hip_angle", "shoulder", "hip", "knee"),
     ],
 }
 

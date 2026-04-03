@@ -86,8 +86,9 @@ def _temporal_stability(
     frame_idx: int,
     compute_value,
 ) -> float:
-    """Check if the measurement is stable across ±1 adjacent frames.
+    """Check if the measurement is stable across ±3 adjacent frames.
 
+    Uses distance-weighted swing: closer frames contribute more.
     Returns 1.0 if stable, reduced score if values swing >10%.
     """
     center_lm = landmarks[frame_idx]
@@ -98,20 +99,25 @@ def _temporal_stability(
     if center_val == 0:
         return 0.5
 
-    adjacent_values = []
-    for offset in [-1, 1]:
+    weighted_swings = []
+    total_weight = 0.0
+    for offset in [-3, -2, -1, 1, 2, 3]:
         idx = frame_idx + offset
         if 0 <= idx < len(landmarks) and landmarks[idx] is not None:
-            adjacent_values.append(compute_value(landmarks[idx]))
+            val = compute_value(landmarks[idx])
+            swing = abs(val - center_val) / (abs(center_val) + 1e-8)
+            weight = 1.0 / abs(offset)  # Closer frames weighted higher
+            weighted_swings.append(swing * weight)
+            total_weight += weight
 
-    if not adjacent_values:
+    if not weighted_swings or total_weight == 0:
         return 0.5  # No adjacent frames available
 
-    max_swing = max(abs(v - center_val) / (abs(center_val) + 1e-8) for v in adjacent_values)
+    avg_swing = sum(weighted_swings) / total_weight
 
-    if max_swing <= STABILITY_THRESHOLD_PCT:
+    if avg_swing <= STABILITY_THRESHOLD_PCT:
         return 1.0
-    elif max_swing <= 2 * STABILITY_THRESHOLD_PCT:
+    elif avg_swing <= 2 * STABILITY_THRESHOLD_PCT:
         return 0.7
     else:
         return 0.4

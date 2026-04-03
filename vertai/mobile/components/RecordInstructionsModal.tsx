@@ -130,7 +130,7 @@ const RECORD_INSTRUCTIONS: InstructionSlide[] = [
 
 // ---------- Modal Component ----------
 
-export default function RecordInstructionsModal({ visible, onDone }: { visible: boolean; onDone: () => void }) {
+export default function RecordInstructionsModal({ visible, onDone, onUpload }: { visible: boolean; onDone: () => void; onUpload?: () => void }) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const flatListRef = useRef<FlatList>(null);
   const insets = useSafeAreaInsets();
@@ -232,13 +232,20 @@ export default function RecordInstructionsModal({ visible, onDone }: { visible: 
             ]}
             onPress={handleNext}
           >
-            <Text style={styles.ctaBtnText}>{isLast ? 'Start Recording' : 'Next'}</Text>
+            <Text style={styles.ctaBtnText}>{isLast ? 'Open Camera' : 'Next'}</Text>
             {!isLast && (
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 6 }}>
                 <Path d="M5 12h14M12 5l7 7-7 7" />
               </Svg>
             )}
           </Pressable>
+
+          {/* Upload from library option */}
+          {isLast && onUpload && (
+            <Pressable onPress={onUpload} hitSlop={8}>
+              <Text style={styles.uploadLink}>or upload from library</Text>
+            </Pressable>
+          )}
 
           {/* Progress text */}
           <Text style={styles.progressText}>{currentSlide + 1} of {RECORD_INSTRUCTIONS.length}</Text>
@@ -382,5 +389,11 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: colors.ink3,
     textTransform: 'uppercase',
+  },
+  uploadLink: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.ink3,
+    textDecorationLine: 'underline',
   },
 });

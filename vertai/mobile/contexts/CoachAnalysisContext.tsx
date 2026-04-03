@@ -14,6 +14,7 @@ type CoachAnalysisContextType = {
   loadingMsg: string;
   showInstructions: boolean;
   startAnalysis: () => Promise<void>;
+  analyzeVideo: (uri: string) => void;
   handleInstructionsDone: () => Promise<void>;
 };
 
@@ -24,6 +25,7 @@ const CoachAnalysisContext = createContext<CoachAnalysisContextType>({
   loadingMsg: '',
   showInstructions: false,
   startAnalysis: async () => {},
+  analyzeVideo: () => {},
   handleInstructionsDone: async () => {},
 });
 
@@ -39,88 +41,79 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
 
-  const proceedToVideoPicker = useCallback(async () => {
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        if (!perm.canAskAgain) {
-          Alert.alert(
-            'Permission needed',
-            'VertAI needs access to your photo library to select jump videos. Please enable it in Settings.',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Open Settings', onPress: () => Linking.openSettings() },
-            ]
-          );
-        } else {
-          Alert.alert('Permission needed', 'Media library access is required to select a jump video.');
+  /** Core upload + poll logic — accepts a video URI from camera or library */
+  const analyzeVideo = useCallback((videoUri: string) => {
+    if (loading) return;
+
+    (async () => {
+      try {
+        setLoading(true);
+        setLoadingMsg('Uploading video...');
+
+        const { session_id } = await uploadVideo(videoUri);
+        setLoadingMsg('Detecting pose...');
+
+        // Poll with progressive status messages
+        const statusMessages = [
+          'Measuring joint angles...',
+          'Calculating jump height...',
+          'Generating coaching...',
+        ];
+        let msgIdx = 0;
+        const msgTimer = setInterval(() => {
+          msgIdx++;
+          if (msgIdx < statusMessages.length) {
+            setLoadingMsg(statusMessages[msgIdx]);
+          }
+        }, 5000);
+
+        const completed = await pollSession(session_id);
+        clearInterval(msgTimer);
+
+        if (completed.status === 'failed') {
+          Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
+          setLoading(false);
+          return;
         }
-        return;
-      }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['videos'],
-        quality: 0.8,
-        videoMaxDuration: 15,
-      });
-
-      if (result.canceled || !result.assets?.[0]) return;
-
-      const videoUri = result.assets[0].uri;
-
-      // Navigate to coach tab to show loading state
-      expoRouter.navigate('/(tabs)/coach' as any);
-
-      setLoading(true);
-      setLoadingMsg('Uploading video...');
-
-      const { session_id } = await uploadVideo(videoUri);
-      setLoadingMsg('Analyzing jump mechanics...');
-
-      const completed = await pollSession(session_id);
-
-      if (completed.status === 'failed') {
-        Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
+        setSession(completed);
+        setCoaching(completed.coaching ?? null);
         setLoading(false);
-        return;
+      } catch (err: any) {
+        setLoading(false);
+        Alert.alert('Error', err.message || 'Something went wrong');
       }
+    })();
+  }, [loading]);
 
-      setSession(completed);
-      setCoaching(completed.coaching ?? null);
-      setLoading(false);
-
-      // Navigate to Home after analysis completes
-      expoRouter.navigate('/(tabs)/index' as any);
-    } catch (err: any) {
-      setLoading(false);
-      Alert.alert('Error', err.message || 'Something went wrong');
-    }
+  /** Navigate to camera record screen (or show instructions first time) */
+  const proceedToRecord = useCallback(() => {
+    expoRouter.push('/record' as any);
   }, []);
 
   const startAnalysis = useCallback(async () => {
     if (loading) return;
 
-    // Measurements are free for all users — no paywall gate here
     const seen = await AsyncStorage.getItem(SEEN_INSTRUCTIONS_KEY);
     if (!seen) {
       pendingAnalyzeRef.current = true;
       setShowInstructions(true);
       return;
     }
-    proceedToVideoPicker();
-  }, [loading, proceedToVideoPicker]);
+    proceedToRecord();
+  }, [loading, proceedToRecord]);
 
   const handleInstructionsDone = useCallback(async () => {
     await AsyncStorage.setItem(SEEN_INSTRUCTIONS_KEY, 'true');
     setShowInstructions(false);
     if (pendingAnalyzeRef.current) {
       pendingAnalyzeRef.current = false;
-      proceedToVideoPicker();
+      proceedToRecord();
     }
-  }, [proceedToVideoPicker]);
+  }, [proceedToRecord]);
 
   return (
-    <CoachAnalysisContext.Provider value={{ session, coaching, loading, loadingMsg, showInstructions, startAnalysis, handleInstructionsDone }}>
+    <CoachAnalysisContext.Provider value={{ session, coaching, loading, loadingMsg, showInstructions, startAnalysis, analyzeVideo, handleInstructionsDone }}>
       {children}
     </CoachAnalysisContext.Provider>
   );

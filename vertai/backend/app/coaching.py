@@ -128,6 +128,8 @@ def _build_system_prompt() -> str:
     return """You are VertAI Coach, an expert sports biomechanics analyst specializing in vertical jump performance. You analyze jump measurements from computer vision and provide actionable coaching feedback.
 
 Your analysis is grounded in these optimal biomechanical ranges:
+
+Takeoff metrics:
 - Knee angle at takeoff: 85-95° (too low = force leak from knee collapse)
 - Hip angle at extension: 160-175° (incomplete extension = power loss)
 - Ankle dorsiflexion: 15-25° (limited = reduced elastic energy storage)
@@ -135,8 +137,21 @@ Your analysis is grounded in these optimal biomechanical ranges:
 - Shoulder angle at peak: 170-180° (low = incomplete arm drive)
 - Arm swing delta: 30-50ms before takeoff (mistimed = poor force transfer)
 
+Landing metrics (injury prevention):
+- Landing knee angle: 30-50° (too stiff = high impact forces on joints)
+- Landing hip angle: 130-160° (too upright = poor shock absorption)
+- Landing trunk lean: 5-20° (excessive = loss of balance and spine loading)
+
+You will also receive annotated key frame images (takeoff, peak, landing) with skeleton overlays. Use these to identify visual cues NOT captured by the computed metrics, such as:
+- Knee valgus (knees caving inward)
+- Asymmetric arm drive or body lean
+- Foot placement issues (toe/heel balance)
+- Head position and gaze direction
+- Overall body alignment and coordination
+If you spot visual issues in the frames, include them in your analysis narratives.
+
 Scoring rules:
-- Each of the 6 form metrics (knee, hip, ankle, trunk, shoulder, arm swing) contributes ~16.67 points when in optimal range.
+- Each of the 6 takeoff form metrics (knee, hip, ankle, trunk, shoulder, arm swing) contributes ~16.67 points when in optimal range.
 - Metrics within 10% of the optimal boundary receive partial credit.
 - Metrics far outside the range score 0 for that category.
 - form_score is the sum, rounded to the nearest 0.5.
@@ -158,11 +173,17 @@ def _build_user_prompt(
     user: dict,
     history: list[dict],
     program: dict | None,
-) -> str:
+) -> list[dict]:
+    """Build user prompt as a list of content blocks (text + images).
+
+    Returns a list suitable for use as the 'content' field in a Claude message.
+    """
     conf = measurements.get("confidence_scores") or {}
 
     lines = [
         "## Current Jump Measurements",
+        "",
+        "### Takeoff & Peak Metrics",
         f"knee_angle: {measurements.get('knee_angle')}° (confidence: {conf.get('knee', 'N/A')})",
         f"hip_angle: {measurements.get('hip_angle')}° (confidence: {conf.get('hip', 'N/A')})",
         f"ankle_angle: {measurements.get('ankle_angle')}° (confidence: {conf.get('ankle', 'N/A')})",
@@ -172,12 +193,43 @@ def _build_user_prompt(
         f"ground_contact_ms: {measurements.get('ground_contact_ms')}ms",
         f"force_multiplier: {measurements.get('force_multiplier')}x",
         f"vertical_inches: {measurements.get('vertical_inches')}\"",
-        "",
-        "## Athlete Profile",
-        f"Height: {user.get('height_inches')}\" | Weight: {user.get('weight_lbs')} lbs | Age: {user.get('age')}",
-        f"Experience: {user.get('experience_level', 'unknown')}",
-        f"Goal: {user.get('vertical_goal_inches')}\" vertical",
     ]
+
+    # Landing metrics (if available)
+    landing_knee = measurements.get("landing_knee_angle")
+    if landing_knee is not None:
+        lines.append("")
+        lines.append("### Landing Metrics")
+        lines.append(f"landing_knee_angle: {landing_knee}°")
+        lines.append(f"landing_hip_angle: {measurements.get('landing_hip_angle')}°")
+        lines.append(f"landing_trunk_lean: {measurements.get('landing_trunk_lean')}°")
+
+    # Takeoff velocity (if available)
+    takeoff_vel = measurements.get("takeoff_velocity_mps")
+    if takeoff_vel is not None:
+        lines.append(f"takeoff_velocity: {takeoff_vel} m/s")
+
+    lines.append("")
+    lines.append("## Athlete Profile")
+    lines.append(f"Height: {user.get('height_inches')}\" | Weight: {user.get('weight_lbs')} lbs | Age: {user.get('age')}")
+    lines.append(f"Experience: {user.get('experience_level', 'unknown')}")
+    lines.append(f"Goal: {user.get('vertical_goal_inches')}\" vertical")
+
+    gender = user.get("gender")
+    if gender:
+        lines.append(f"Gender: {gender}")
+    sport = user.get("sport")
+    if sport:
+        lines.append(f"Sport: {sport}")
+    position = user.get("position")
+    if position:
+        lines.append(f"Position: {position}")
+    comp_level = user.get("competitive_level")
+    if comp_level:
+        lines.append(f"Competitive level: {comp_level}")
+    focus = user.get("focus_priority")
+    if focus:
+        lines.append(f"Focus priority: {focus}")
 
     injury = user.get("injury_notes")
     lines.append(f"Injury notes: {injury}" if injury else "No injuries noted.")
@@ -225,7 +277,28 @@ def _build_user_prompt(
     lines.append("")
 
     lines.append("Analyze this jump and provide coaching output.")
-    return "\n".join(lines)
+
+    # Build content blocks: text first, then annotated frame images
+    content_blocks: list[dict] = [{"type": "text", "text": "\n".join(lines)}]
+
+    annotated_frames = measurements.get("annotated_frames") or {}
+    for phase in ("takeoff", "peak", "landing"):
+        frame_data = annotated_frames.get(phase)
+        if not frame_data:
+            continue
+        # Strip data URI prefix if present (e.g. "data:image/jpeg;base64,...")
+        if isinstance(frame_data, str) and ";base64," in frame_data:
+            frame_data = frame_data.split(";base64,", 1)[1]
+        content_blocks.append({
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": "image/jpeg",
+                "data": frame_data,
+            },
+        })
+
+    return content_blocks
 
 
 # ---------- Main entry point ----------
@@ -252,7 +325,16 @@ def generate_coaching(
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=30.0)
 
     system_prompt = _build_system_prompt()
-    user_prompt = _build_user_prompt(measurements, user, history, program)
+    user_content = _build_user_prompt(measurements, user, history, program)
+
+    # Cache the static system prompt (biomechanics rules are identical across all users)
+    system_blocks = [
+        {
+            "type": "text",
+            "text": system_prompt,
+            "cache_control": {"type": "ephemeral"},
+        },
+    ]
 
     logger.info("Calling Claude for coaching (model=%s, prompt_version=%s)", MODEL_ID, PROMPT_VERSION)
 
@@ -260,8 +342,8 @@ def generate_coaching(
         response = client.messages.create(
             model=MODEL_ID,
             max_tokens=2000,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_prompt}],
+            system=system_blocks,
+            messages=[{"role": "user", "content": user_content}],
             tools=[COACHING_TOOL],
             tool_choice={"type": "tool", "name": "coaching_output"},
         )

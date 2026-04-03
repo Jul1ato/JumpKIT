@@ -1,6 +1,12 @@
 """LLM program generation: athlete profile → 8-week periodized training plan.
 
-Generates in 3 phase-based batches to stay within output token limits:
+Two-pass architecture for speed:
+  Pass 1 (sequential): Generate skeleton structure (exercises, sets, reps, loads)
+    across 3 phases to preserve progressive overload coherence.
+  Pass 2 (parallel): Fill in exercise details (instructions, muscle_groups,
+    notes) and warmups concurrently — these don't affect progression.
+
+Phase batches:
   - Accumulation (Weeks 1-3)
   - Intensification (Weeks 4-6)
   - Realization (Weeks 7-8)
@@ -64,8 +70,9 @@ PHASES = [
 ]
 
 
-# ---------- Tool schema builder (per-batch) ----------
+# ---------- Tool schemas ----------
 
+# Full schema (used in detail-fill pass)
 _DAY_SCHEMA = {
     "type": "object",
     "required": ["name", "blocks"],
@@ -195,9 +202,239 @@ def _build_batch_openai_function(week_numbers: list[int]) -> dict:
     }
 
 
-# ---------- System prompt ----------
+# Skeleton schema (Pass 1): only structural fields needed for progressive overload
+_DAY_SCHEMA_SKELETON = {
+    "type": "object",
+    "required": ["name", "blocks"],
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Rest Day', 'Active Recovery'.",
+        },
+        "blocks": {
+            "type": "array",
+            "description": "Training blocks. Empty array [] for rest days.",
+            "items": {
+                "type": "object",
+                "required": ["name", "exercises"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "exercises": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["id", "name", "sets", "reps"],
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "description": "Kebab-case unique ID, e.g. 'depth-jumps'.",
+                                },
+                                "name": {"type": "string"},
+                                "sets": {"type": "integer"},
+                                "reps": {
+                                    "description": "Integer for counted reps or string for timed (e.g. '30 sec').",
+                                },
+                                "rest_s": {
+                                    "type": "integer",
+                                    "description": "Rest between sets in seconds.",
+                                },
+                                "load_pct": {
+                                    "type": "integer",
+                                    "description": "Percentage of 1RM if applicable.",
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+
+
+def _build_skeleton_tool(week_numbers: list[int]) -> dict:
+    """Build a skeleton tool schema (no instructions/notes/warmup)."""
+    return {
+        "name": "training_weeks",
+        "description": f"Generate weeks {week_numbers[0]}-{week_numbers[-1]} of the training program (skeleton: exercises, sets, reps, loads only).",
+        "input_schema": {
+            "type": "object",
+            "required": ["weeks"],
+            "properties": {
+                "program_name": {
+                    "type": "string",
+                    "description": "Short, descriptive name for the FULL 8-week program (not just this batch). Do NOT include a week count in the name.",
+                },
+                "weeks": {
+                    "type": "object",
+                    "description": f"Keys {', '.join(repr(str(w)) for w in week_numbers)}. Each week contains a 'days' object.",
+                    "properties": {
+                        str(w): {
+                            "type": "object",
+                            "required": ["days"],
+                            "properties": {
+                                "days": {
+                                    "type": "object",
+                                    "description": "Keys '1' through '7' (Mon-Sun). ALL 7 days required. Rest days have empty blocks [].",
+                                    "additionalProperties": _DAY_SCHEMA_SKELETON,
+                                },
+                            },
+                        }
+                        for w in week_numbers
+                    },
+                },
+            },
+        },
+    }
+
+
+def _build_skeleton_openai_function(week_numbers: list[int]) -> dict:
+    tool = _build_skeleton_tool(week_numbers)
+    return {
+        "name": tool["name"],
+        "description": tool["description"],
+        "parameters": tool["input_schema"],
+    }
+
+
+# ---------- Detail-fill schema (Pass 2) ----------
+
+_DETAIL_FILL_TOOL = {
+    "name": "exercise_details",
+    "description": "Provide instructions, muscle groups, notes, and warmup for exercises in a training phase.",
+    "input_schema": {
+        "type": "object",
+        "required": ["exercises", "warmups"],
+        "properties": {
+            "exercises": {
+                "type": "object",
+                "description": "Map of exercise ID → detail fields.",
+                "additionalProperties": {
+                    "type": "object",
+                    "required": ["instructions", "muscle_groups"],
+                    "properties": {
+                        "instructions": {
+                            "type": "string",
+                            "description": "Step-by-step how-to: setup, execution cues, common mistakes. 2-4 sentences.",
+                        },
+                        "muscle_groups": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Primary muscle groups targeted.",
+                        },
+                        "notes": {
+                            "type": "string",
+                            "description": "Coaching cues or form notes.",
+                        },
+                    },
+                },
+            },
+            "warmups": {
+                "type": "array",
+                "description": "3-5 warmup activities to use before training days in this phase.",
+                "items": {
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {
+                        "name": {"type": "string"},
+                        "duration": {"type": "string"},
+                        "sets": {"type": "integer"},
+                        "reps": {},
+                        "instructions": {
+                            "type": "string",
+                            "description": "Step-by-step how-to. 2-4 sentences.",
+                        },
+                        "muscle_groups": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+
+_DETAIL_FILL_OPENAI_FUNCTION = {
+    "name": _DETAIL_FILL_TOOL["name"],
+    "description": _DETAIL_FILL_TOOL["description"],
+    "parameters": _DETAIL_FILL_TOOL["input_schema"],
+}
+
+
+# ---------- System prompts ----------
+
+def _build_skeleton_system_prompt() -> str:
+    """System prompt for Pass 1: skeleton generation (no instructions/notes/warmup)."""
+    return """You are VertAI Program Designer, an expert strength & conditioning coach specializing in vertical jump training.
+
+## Exercise Selection Guidelines
+
+Select exercises based on available equipment:
+- **full_gym**: Full barbell/rack access — squats, deadlifts, hip thrusts, Olympic lifts
+- **dumbbells_only**: Dumbbell variations — goblet squats, DB RDLs, split squats, DB jump squats
+- **bodyweight_only**: No external load — pistol squats, Nordic curls (bodyweight), jump variations, lunges
+- **resistance_bands**: Band-assisted/resisted — banded squats, banded broad jumps, band pull-aparts
+- **pull_up_bar**: Pull-ups, hanging knee raises, inverted rows
+- **outdoor_field**: Sprint work, bounding, hill sprints, agility drills
+
+## Day Structure
+
+CRITICAL: Every week MUST have exactly 7 days (keys '1' through '7', representing Monday through Sunday). The athlete's training_days_per_week determines how many are training days vs rest days.
+
+**Training days** must include:
+- **blocks**: 2-4 training blocks, each with 2-4 exercises
+
+**Rest days** must include:
+1. **name**: "Rest Day" or "Active Recovery"
+2. **blocks**: empty array `[]`
+
+Spread training days and rest days intelligently across the week — avoid stacking all training days consecutively. Place rest days after the most intense training days. Example layouts:
+- 3 training days: Train / Rest / Train / Rest / Train / Rest / Rest
+- 4 training days: Train / Train / Rest / Train / Train / Rest / Rest
+- 5 training days: Train / Train / Train / Rest / Train / Train / Rest
+- 6 training days: Train / Train / Train / Train / Train / Train / Rest
+
+## CRITICAL: Rest Days
+
+You MUST include rest days. If the athlete trains N days per week, then (7 - N) days MUST be rest days. Rest days have name "Rest Day" or "Active Recovery" and blocks as an empty array []. DO NOT fill every day with training — recovery is essential for adaptation.
+
+## Progressive Overload
+
+Apply progressive overload across weeks:
+- Increase sets or reps by ~10-15% per week within each phase
+- Increase load_pct by 2-5% per week for strength exercises
+- Increase plyometric complexity (bilateral → unilateral, low height → high height)
+
+## Injury Accommodations
+
+If the athlete reports injuries:
+- Avoid exercises that load the injured area
+- Substitute with safe alternatives
+- Add relevant prehab/rehab exercises
+
+## Exercise IDs
+
+Use consistent kebab-case IDs across weeks:
+- depth-jumps, broad-jumps, box-jumps, tuck-jumps, pogo-jumps
+- pause-squats, back-squats, front-squats, goblet-squats, split-squats
+- hip-thrusts, rdl, nordic-curls, glute-bridges
+- jump-rope, a-skips, leg-swings, ankle-mob, foam-roll
+
+## Output Requirements
+
+This is a SKELETON pass — output only the program structure. Do NOT include instructions, muscle_groups, notes, or warmup. Those will be added in a separate step.
+
+- Each week MUST have EXACTLY 7 days (keys '1' through '7')
+- Every exercise must have: id, name, sets, reps
+- Include rest_s for strength and plyometric exercises
+- Include load_pct for barbell/dumbbell strength exercises
+
+You MUST respond by calling the training_weeks tool with valid JSON."""
+
 
 def _build_system_prompt() -> str:
+    """Full system prompt (kept for backwards compat / detail-fill fallback)."""
     return """You are VertAI Program Designer, an expert strength & conditioning coach specializing in vertical jump training.
 
 ## Exercise Selection Guidelines
@@ -386,6 +623,9 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
     focus = profile.get("focus_priority")
     if focus:
         lines.append(f"Program focus priority: {focus}")
+    commitment = profile.get("commitment_level")
+    if commitment:
+        lines.append(f"Commitment level: {commitment}")
 
     if previous_program:
         lines.append(_summarize_previous_program(previous_program))
@@ -394,7 +634,7 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
 
 
 def _build_batch_user_prompt(profile: dict, phase: dict, previous_program: dict | None = None) -> str:
-    """Build the user prompt for a specific phase batch."""
+    """Build the user prompt for a specific phase batch (full schema)."""
     base = _build_user_prompt(profile, previous_program=previous_program)
     week_nums = phase["weeks"]
     return (
@@ -408,6 +648,75 @@ def _build_batch_user_prompt(profile: dict, phase: dict, previous_program: dict 
     )
 
 
+def _summarize_phase_output(phase_weeks: dict) -> str:
+    """Summarize a completed phase's last week for inter-phase progression context.
+
+    Returns a compact text block listing exercises with their sets/reps/load
+    from the last week, so the next phase can build on it.
+    """
+    if not phase_weeks:
+        return ""
+
+    last_week_key = str(max(int(k) for k in phase_weeks.keys()))
+    last_week = phase_weeks.get(last_week_key, {})
+    days = last_week.get("days", {})
+
+    lines = [f"### End of Week {last_week_key} (previous phase output):"]
+    for day_key in sorted(days.keys(), key=int):
+        day = days[day_key]
+        blocks = day.get("blocks", [])
+        if not blocks:
+            continue
+        exercises = []
+        for block in blocks:
+            for ex in block.get("exercises", []):
+                parts = [ex.get("name", ex.get("id", "?"))]
+                if ex.get("sets"):
+                    parts.append(f"{ex['sets']}x{ex.get('reps', '?')}")
+                if ex.get("load_pct"):
+                    parts.append(f"@{ex['load_pct']}%")
+                exercises.append(" ".join(parts))
+        if exercises:
+            lines.append(f"  Day {day_key} ({day.get('name', '')}): {', '.join(exercises)}")
+
+    return "\n".join(lines)
+
+
+def _build_skeleton_user_prompt(
+    profile: dict,
+    phase: dict,
+    previous_program: dict | None = None,
+    prev_phase_summary: str = "",
+) -> str:
+    """Build the user prompt for skeleton pass (no instructions/notes/warmup)."""
+    base = _build_user_prompt(profile, previous_program=previous_program)
+    week_nums = phase["weeks"]
+
+    prompt = (
+        f"{base}\n\n"
+        f"## Current Task\n\n"
+        f"Generate the SKELETON (exercises, sets, reps, loads only) for "
+        f"weeks {week_nums[0]}-{week_nums[-1]} of an 8-week vertical jump program.\n\n"
+        f"**Phase: {phase['name']}**\n"
+        f"{phase['guidance']}\n\n"
+    )
+
+    if prev_phase_summary:
+        prompt += (
+            f"## Previous Phase Context\n"
+            f"Build progressive overload on top of this:\n"
+            f"{prev_phase_summary}\n\n"
+        )
+
+    prompt += (
+        f"Generate ONLY weeks {', '.join(str(w) for w in week_nums)} with all 7 days each. "
+        f"Include the correct number of rest days based on training_days_per_week. "
+        f"Do NOT include instructions, muscle_groups, notes, or warmup — only exercise structure."
+    )
+
+    return prompt
+
+
 # ---------- Provider: Anthropic (Claude) ----------
 
 def _generate_batch_claude(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
@@ -415,10 +724,19 @@ def _generate_batch_claude(system_prompt: str, user_prompt: str, week_numbers: l
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=120.0)
     tool = _build_batch_tool(week_numbers)
 
+    # Cache the static system prompt (identical across all 3 phase batches and all users)
+    system_blocks = [
+        {
+            "type": "text",
+            "text": system_prompt,
+            "cache_control": {"type": "ephemeral"},
+        },
+    ]
+
     response = client.messages.create(
         model=CLAUDE_MODEL_ID,
         max_tokens=16000,
-        system=system_prompt,
+        system=system_blocks,
         messages=[{"role": "user", "content": user_prompt}],
         tools=[tool],
         tool_choice={"type": "tool", "name": "training_weeks"},
@@ -465,17 +783,8 @@ def _generate_batch_openai(system_prompt: str, user_prompt: str, week_numbers: l
 # ---------- Batch generation with provider fallback ----------
 
 def _generate_batch(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
-    """Generate a batch of weeks, trying OpenAI first then Claude as fallback."""
+    """Generate a batch of weeks, trying Claude first then OpenAI as fallback."""
     errors = []
-
-    if OPENAI_API_KEY:
-        try:
-            result = _generate_batch_openai(system_prompt, user_prompt, week_numbers)
-            logger.info("Batch weeks %s generated via OpenAI", week_numbers)
-            return result
-        except Exception as e:
-            logger.warning("OpenAI failed for weeks %s: %s", week_numbers, e)
-            errors.append(f"OpenAI: {e}")
 
     if ANTHROPIC_API_KEY:
         try:
@@ -486,7 +795,266 @@ def _generate_batch(system_prompt: str, user_prompt: str, week_numbers: list[int
             logger.warning("Claude failed for weeks %s: %s", week_numbers, e)
             errors.append(f"Claude: {e}")
 
+    if OPENAI_API_KEY:
+        try:
+            result = _generate_batch_openai(system_prompt, user_prompt, week_numbers)
+            logger.info("Batch weeks %s generated via OpenAI", week_numbers)
+            return result
+        except Exception as e:
+            logger.warning("OpenAI failed for weeks %s: %s", week_numbers, e)
+            errors.append(f"OpenAI: {e}")
+
     raise ProgramGenError(f"All providers failed for weeks {week_numbers}: {'; '.join(errors)}")
+
+
+# ---------- Skeleton batch generation (Pass 1) ----------
+
+def _generate_skeleton_claude(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
+    """Call Claude API for a skeleton batch. Returns dict with 'weeks' key."""
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=120.0)
+    tool = _build_skeleton_tool(week_numbers)
+
+    system_blocks = [
+        {
+            "type": "text",
+            "text": system_prompt,
+            "cache_control": {"type": "ephemeral"},
+        },
+    ]
+
+    response = client.messages.create(
+        model=CLAUDE_MODEL_ID,
+        max_tokens=6000,
+        system=system_blocks,
+        messages=[{"role": "user", "content": user_prompt}],
+        tools=[tool],
+        tool_choice={"type": "tool", "name": "training_weeks"},
+    )
+
+    tool_block = next(
+        (b for b in response.content if b.type == "tool_use"),
+        None,
+    )
+    if tool_block is None:
+        raise ProgramGenError("No tool_use block in Claude skeleton response")
+
+    return tool_block.input
+
+
+def _generate_skeleton_openai(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
+    """Call OpenAI API for a skeleton batch. Returns dict with 'weeks' key."""
+    import openai
+
+    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=120.0)
+    func = _build_skeleton_openai_function(week_numbers)
+
+    response = client.chat.completions.create(
+        model=OPENAI_MODEL_ID,
+        max_tokens=6000,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        tools=[{"type": "function", "function": func}],
+        tool_choice={"type": "function", "function": {"name": "training_weeks"}},
+    )
+
+    message = response.choices[0].message
+    if not message.tool_calls:
+        raise ProgramGenError("No tool call in OpenAI skeleton response")
+
+    return json.loads(message.tool_calls[0].function.arguments)
+
+
+def _generate_skeleton_batch(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
+    """Generate a skeleton batch, trying Claude first then OpenAI."""
+    errors = []
+
+    if ANTHROPIC_API_KEY:
+        try:
+            result = _generate_skeleton_claude(system_prompt, user_prompt, week_numbers)
+            logger.info("Skeleton weeks %s generated via Claude", week_numbers)
+            return result
+        except Exception as e:
+            logger.warning("Claude skeleton failed for weeks %s: %s", week_numbers, e)
+            errors.append(f"Claude: {e}")
+
+    if OPENAI_API_KEY:
+        try:
+            result = _generate_skeleton_openai(system_prompt, user_prompt, week_numbers)
+            logger.info("Skeleton weeks %s generated via OpenAI", week_numbers)
+            return result
+        except Exception as e:
+            logger.warning("OpenAI skeleton failed for weeks %s: %s", week_numbers, e)
+            errors.append(f"OpenAI: {e}")
+
+    raise ProgramGenError(f"All providers failed for skeleton weeks {week_numbers}: {'; '.join(errors)}")
+
+
+# ---------- Detail-fill generation (Pass 2) ----------
+
+def _collect_exercise_ids(phase_weeks: dict) -> list[dict]:
+    """Collect unique exercises from phase weeks for detail-fill."""
+    seen = {}
+    for week in phase_weeks.values():
+        for day in week.get("days", {}).values():
+            for block in day.get("blocks", []):
+                for ex in block.get("exercises", []):
+                    eid = ex.get("id", "")
+                    if eid and eid not in seen:
+                        seen[eid] = ex.get("name", eid)
+    return [{"id": eid, "name": name} for eid, name in seen.items()]
+
+
+def _build_detail_fill_prompt(profile: dict, phase: dict, exercises: list[dict]) -> str:
+    """Build user prompt for detail-fill pass."""
+    exercise_list = "\n".join(f"- {ex['id']}: {ex['name']}" for ex in exercises)
+    equipment = ", ".join(profile.get("equipment", []))
+    experience = profile.get("experience_level", "intermediate")
+    injury = profile.get("injury_notes", "")
+
+    prompt = (
+        f"## Task: Add Exercise Details\n\n"
+        f"Provide instructions, muscle_groups, and coaching notes for the following exercises "
+        f"from the {phase['name']} phase of a vertical jump program.\n\n"
+        f"Also provide 3-5 warmup activities appropriate for this phase.\n\n"
+        f"Athlete context: {experience} level, equipment: {equipment}"
+    )
+    if injury:
+        prompt += f", injuries: {injury}"
+    prompt += (
+        f"\n\n## Exercises\n{exercise_list}\n\n"
+        f"Respond by calling the exercise_details tool."
+    )
+    return prompt
+
+
+def _generate_details_claude(user_prompt: str) -> dict:
+    """Call Claude for detail-fill."""
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=60.0)
+
+    system = (
+        "You are a strength & conditioning coach. "
+        "Provide clear, actionable exercise instructions and identify target muscle groups. "
+        "Respond by calling the exercise_details tool."
+    )
+
+    response = client.messages.create(
+        model=CLAUDE_MODEL_ID,
+        max_tokens=4000,
+        system=[{
+            "type": "text",
+            "text": system,
+            "cache_control": {"type": "ephemeral"},
+        }],
+        messages=[{"role": "user", "content": user_prompt}],
+        tools=[_DETAIL_FILL_TOOL],
+        tool_choice={"type": "tool", "name": "exercise_details"},
+    )
+
+    tool_block = next((b for b in response.content if b.type == "tool_use"), None)
+    if tool_block is None:
+        raise ProgramGenError("No tool_use block in Claude detail-fill response")
+    return tool_block.input
+
+
+def _generate_details_openai(user_prompt: str) -> dict:
+    """Call OpenAI for detail-fill."""
+    import openai
+
+    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=60.0)
+
+    response = client.chat.completions.create(
+        model=OPENAI_MODEL_ID,
+        max_tokens=4000,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are a strength & conditioning coach. "
+                    "Provide clear, actionable exercise instructions and identify target muscle groups. "
+                    "Respond by calling the exercise_details function."
+                ),
+            },
+            {"role": "user", "content": user_prompt},
+        ],
+        tools=[{"type": "function", "function": _DETAIL_FILL_OPENAI_FUNCTION}],
+        tool_choice={"type": "function", "function": {"name": "exercise_details"}},
+    )
+
+    message = response.choices[0].message
+    if not message.tool_calls:
+        raise ProgramGenError("No tool call in OpenAI detail-fill response")
+    return json.loads(message.tool_calls[0].function.arguments)
+
+
+def _generate_details(profile: dict, phase: dict, phase_weeks: dict) -> dict | None:
+    """Generate exercise details for a phase. Returns {exercises: {id: details}, warmups: [...]}."""
+    exercises = _collect_exercise_ids(phase_weeks)
+    if not exercises:
+        return None
+
+    user_prompt = _build_detail_fill_prompt(profile, phase, exercises)
+    errors = []
+
+    if ANTHROPIC_API_KEY:
+        try:
+            result = _generate_details_claude(user_prompt)
+            logger.info("Details for %s phase generated via Claude (%d exercises)", phase["name"], len(exercises))
+            return result
+        except Exception as e:
+            logger.warning("Claude detail-fill failed for %s: %s", phase["name"], e)
+            errors.append(f"Claude: {e}")
+
+    if OPENAI_API_KEY:
+        try:
+            result = _generate_details_openai(user_prompt)
+            logger.info("Details for %s phase generated via OpenAI (%d exercises)", phase["name"], len(exercises))
+            return result
+        except Exception as e:
+            logger.warning("OpenAI detail-fill failed for %s: %s", phase["name"], e)
+            errors.append(f"OpenAI: {e}")
+
+    logger.warning("All detail-fill providers failed for %s: %s", phase["name"], "; ".join(errors))
+    return None
+
+
+def _merge_details(all_weeks: dict, phase_weeks_keys: list[str], details: dict) -> None:
+    """Merge detail-fill results back into skeleton weeks (mutates in place).
+
+    Injects instructions, muscle_groups, notes into exercises by ID,
+    and adds warmup blocks to training days.
+    """
+    if not details:
+        return
+
+    exercise_details = details.get("exercises", {})
+    warmups = details.get("warmups", [])
+
+    for wk in phase_weeks_keys:
+        week = all_weeks.get(wk, {})
+        days = week.get("days", {})
+        for day in days.values():
+            blocks = day.get("blocks", [])
+            if not blocks:
+                continue
+
+            # Add warmup to training days
+            if warmups and "warmup" not in day:
+                day["warmup"] = warmups
+
+            # Inject exercise details
+            for block in blocks:
+                for ex in block.get("exercises", []):
+                    eid = ex.get("id", "")
+                    if eid in exercise_details:
+                        detail = exercise_details[eid]
+                        if "instructions" in detail and "instructions" not in ex:
+                            ex["instructions"] = detail["instructions"]
+                        if "muscle_groups" in detail and "muscle_groups" not in ex:
+                            ex["muscle_groups"] = detail["muscle_groups"]
+                        if "notes" in detail and "notes" not in ex:
+                            ex["notes"] = detail["notes"]
 
 
 # ---------- Post-processing: ensure rest days ----------
@@ -681,6 +1249,25 @@ def _generate_reasoning(profile: dict, program_data: dict) -> dict | None:
 
     errors = []
 
+    if ANTHROPIC_API_KEY:
+        try:
+            client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=30.0)
+            response = client.messages.create(
+                model=CLAUDE_MODEL_ID,
+                max_tokens=1000,
+                system=system,
+                messages=[{"role": "user", "content": user_msg}],
+                tools=[_REASONING_TOOL],
+                tool_choice={"type": "tool", "name": "plan_reasoning"},
+            )
+            tool_block = next((b for b in response.content if b.type == "tool_use"), None)
+            if tool_block:
+                logger.info("Reasoning generated via Claude")
+                return tool_block.input
+        except Exception as e:
+            logger.warning("Claude reasoning failed: %s", e)
+            errors.append(str(e))
+
     if OPENAI_API_KEY:
         try:
             import openai
@@ -703,25 +1290,6 @@ def _generate_reasoning(profile: dict, program_data: dict) -> dict | None:
             logger.warning("OpenAI reasoning failed: %s", e)
             errors.append(str(e))
 
-    if ANTHROPIC_API_KEY:
-        try:
-            client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=30.0)
-            response = client.messages.create(
-                model=CLAUDE_MODEL_ID,
-                max_tokens=1000,
-                system=system,
-                messages=[{"role": "user", "content": user_msg}],
-                tools=[_REASONING_TOOL],
-                tool_choice={"type": "tool", "name": "plan_reasoning"},
-            )
-            tool_block = next((b for b in response.content if b.type == "tool_use"), None)
-            if tool_block:
-                logger.info("Reasoning generated via Claude")
-                return tool_block.input
-        except Exception as e:
-            logger.warning("Claude reasoning failed: %s", e)
-            errors.append(str(e))
-
     logger.warning("All reasoning providers failed: %s", "; ".join(errors))
     return None
 
@@ -730,12 +1298,32 @@ def _generate_reasoning(profile: dict, program_data: dict) -> dict | None:
 
 from typing import Callable, Optional
 
+def _validate_and_remap_weeks(phase_name: str, batch_weeks: dict, week_numbers: list[int]) -> dict:
+    """Validate week keys and remap if LLM returned wrong numbers."""
+    expected_keys = {str(w) for w in week_numbers}
+    actual_keys = set(batch_weeks.keys())
+
+    if actual_keys != expected_keys:
+        logger.warning(
+            "Week key mismatch for %s phase: expected %s, got %s. Remapping.",
+            phase_name, sorted(expected_keys), sorted(actual_keys),
+        )
+        sorted_actual = sorted(batch_weeks.keys(), key=lambda k: int(k))
+        remapped = {}
+        for new_key, old_key in zip(sorted(week_numbers), sorted_actual):
+            remapped[str(new_key)] = batch_weeks[old_key]
+        return remapped
+    return batch_weeks
+
+
 def generate_program(profile: dict, previous_program: dict | None = None, on_progress: Optional[Callable] = None) -> dict:
     """Generate an 8-week training program from an athlete profile.
 
-    Phases are generated sequentially to preserve progressive overload
-    continuity across weeks. The reasoning call runs in parallel with
-    the last phase to save time without sacrificing quality.
+    Two-pass architecture:
+      Pass 1 (sequential): Generate skeleton structure across 3 phases with
+        inter-phase progression context for progressive overload coherence.
+      Pass 2 (parallel): Fill in exercise details (instructions, muscle_groups,
+        notes, warmup) for all phases concurrently + reasoning generation.
 
     If previous_program is provided, progression context from that completed
     program is included in the LLM prompts to ensure the new mesocycle
@@ -744,78 +1332,103 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
     if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
         raise ProgramGenError("No API keys configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
 
-    system_prompt = _build_system_prompt()
+    skeleton_system_prompt = _build_skeleton_system_prompt()
     training_days_per_week = profile.get("training_days_per_week", 4)
 
     all_weeks: dict = {}
     program_name = None
+    phase_week_keys: dict[str, list[str]] = {}  # phase_name -> [week_key, ...]
+    prev_phase_summary = ""
 
-    # Generate phases sequentially for quality (each phase builds on prior context)
+    # ── Pass 1: Sequential skeleton generation ──
     for i, phase in enumerate(PHASES):
         if on_progress:
             on_progress(
                 phase=i + 1,
-                total=len(PHASES) + 1,
-                message=f"Building {phase['name']} Phase (Weeks {phase['weeks'][0]}-{phase['weeks'][-1]})...",
+                total=len(PHASES) + 2,  # +2 for detail-fill + finalize
+                message=f"Designing {phase['name']} Phase (Weeks {phase['weeks'][0]}-{phase['weeks'][-1]})...",
             )
 
-        user_prompt = _build_batch_user_prompt(profile, phase, previous_program=previous_program)
         week_numbers = phase["weeks"]
+        user_prompt = _build_skeleton_user_prompt(
+            profile, phase,
+            previous_program=previous_program,
+            prev_phase_summary=prev_phase_summary,
+        )
 
-        logger.info("Generating %s phase (weeks %s)...", phase["name"], week_numbers)
+        logger.info("Generating skeleton for %s phase (weeks %s)...", phase["name"], week_numbers)
 
-        # On the last phase, kick off reasoning in parallel using data from phases 1-2
-        if i == len(PHASES) - 1 and all_weeks:
-            partial_data = {
-                "program_name": program_name or "Vertical Jump Program",
-                "weeks": dict(all_weeks),
-            }
-            reasoning_executor = ThreadPoolExecutor(max_workers=1)
-            reasoning_future = reasoning_executor.submit(
-                _generate_reasoning, profile, partial_data
-            )
-        else:
-            reasoning_future = None
-
-        batch_result = _generate_batch(system_prompt, user_prompt, week_numbers)
+        batch_result = _generate_skeleton_batch(skeleton_system_prompt, user_prompt, week_numbers)
 
         if program_name is None:
             program_name = batch_result.get("program_name")
 
         batch_weeks = batch_result.get("weeks", {})
-
-        # Validate and remap week keys if LLM returned wrong numbers
-        expected_keys = {str(w) for w in week_numbers}
-        actual_keys = set(batch_weeks.keys())
-
-        if actual_keys != expected_keys:
-            logger.warning(
-                "Week key mismatch for %s phase: expected %s, got %s. Remapping.",
-                phase["name"], sorted(expected_keys), sorted(actual_keys),
-            )
-            sorted_actual = sorted(batch_weeks.keys(), key=lambda k: int(k))
-            remapped = {}
-            for new_key, old_key in zip(sorted(week_numbers), sorted_actual):
-                remapped[str(new_key)] = batch_weeks[old_key]
-            batch_weeks = remapped
+        batch_weeks = _validate_and_remap_weeks(phase["name"], batch_weeks, week_numbers)
 
         all_weeks.update(batch_weeks)
+        phase_week_keys[phase["name"]] = [str(w) for w in week_numbers]
+
+        # Build summary of this phase's output for the next phase
+        prev_phase_summary = _summarize_phase_output(batch_weeks)
+
         logger.info(
-            "Phase %s complete: got %d weeks (total so far: %d)",
+            "Skeleton %s complete: got %d weeks (total so far: %d)",
             phase["name"], len(batch_weeks), len(all_weeks),
         )
 
-    # Fill in any completely missing weeks with empty structure
+    # Fill in any completely missing weeks
     for w in range(1, 9):
         wk = str(w)
         if wk not in all_weeks:
-            logger.warning("Week %s missing after generation — adding empty week", wk)
+            logger.warning("Week %s missing after skeleton — adding empty week", wk)
             all_weeks[wk] = {"days": {}}
 
-    # Strip misleading week counts from LLM-generated name (e.g. "3-Week ...")
+    # Strip misleading week counts from LLM-generated name
     if program_name:
         program_name = re.sub(r'\b\d+-\s*[Ww]eek\b', '', program_name).strip()
         program_name = re.sub(r'^[\s\-–—:]+', '', program_name).strip()
+
+    if on_progress:
+        on_progress(
+            phase=len(PHASES) + 1,
+            total=len(PHASES) + 2,
+            message="Adding exercise details & warmups...",
+        )
+
+    # ── Pass 2: Parallel detail-fill + reasoning ──
+    full_program_data = {
+        "program_name": program_name or "Vertical Jump Program",
+        "weeks": dict(all_weeks),
+    }
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        # Submit detail-fill for each phase in parallel
+        detail_futures = {}
+        for phase in PHASES:
+            phase_weeks = {k: all_weeks[k] for k in phase_week_keys[phase["name"]] if k in all_weeks}
+            future = executor.submit(_generate_details, profile, phase, phase_weeks)
+            detail_futures[future] = phase
+
+        # Submit reasoning in parallel (now with full skeleton data)
+        reasoning_future = executor.submit(_generate_reasoning, profile, full_program_data)
+
+        # Collect detail-fill results and merge into skeleton
+        for future in as_completed(detail_futures):
+            phase = detail_futures[future]
+            try:
+                details = future.result()
+                _merge_details(all_weeks, phase_week_keys[phase["name"]], details)
+                logger.info("Details merged for %s phase", phase["name"])
+            except Exception:
+                logger.warning("Detail-fill failed for %s phase, continuing without details", phase["name"])
+
+        # Collect reasoning
+        reasoning = None
+        try:
+            reasoning = reasoning_future.result(timeout=60)
+        except Exception:
+            logger.warning("Reasoning generation failed, continuing without it")
 
     program_data = {
         "program_name": program_name or "Vertical Jump Program",
@@ -824,8 +1437,8 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
 
     if on_progress:
         on_progress(
-            phase=len(PHASES) + 1,
-            total=len(PHASES) + 1,
+            phase=len(PHASES) + 2,
+            total=len(PHASES) + 2,
             message="Finalizing your program...",
         )
 
@@ -833,15 +1446,6 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
     training_days_list = profile.get("training_days")
     program_data = _ensure_rest_days(program_data, training_days_per_week, training_days_list)
 
-    # Collect reasoning result (was running in parallel with last phase)
-    reasoning = None
-    if reasoning_future is not None:
-        try:
-            reasoning = reasoning_future.result(timeout=60)
-        except Exception:
-            logger.warning("Reasoning generation failed, continuing without it")
-        finally:
-            reasoning_executor.shutdown(wait=False)
     program_data["reasoning"] = reasoning
 
     logger.info(

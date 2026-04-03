@@ -1,29 +1,72 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon, Polyline, Path, Rect } from 'react-native-svg';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  useAnimatedProps,
+  useDerivedValue,
+  withDelay,
+  withTiming,
+  withSpring,
+  Easing,
+  createAnimatedComponent,
+  runOnJS,
+} from 'react-native-reanimated';
 import { colors, fonts, radii } from '@/constants/theme';
 import { fetchCoachingTip, type CoachingOutput, type JumpSession } from '@/services/api';
 import { ChatContext, CoachIcon } from './_layout';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 import KeyFrameViewer from '@/components/KeyFrameViewer';
+import AnimatedSection from '@/components/AnimatedSection';
+import AngleGauge from '@/components/AngleGauge';
+
+const AnimatedCircle = createAnimatedComponent(Circle);
+const AnimatedText = Animated.createAnimatedComponent(Text);
 
 // ---------- Sub-components ----------
 
-function GradeRing({ grade, score }: { grade: string; score: number }) {
+function GradeRing({ grade, score, animate }: { grade: string; score: number; animate: boolean }) {
   const radius = 30;
   const circumference = 2 * Math.PI * radius;
-  const pct = Math.min(score, 100) / 100;
-  const offset = circumference * (1 - pct);
   const gradeColor = score >= 80 ? colors.gain : score >= 60 ? colors.signal : colors.apex;
+
+  const animatedOffset = useSharedValue(circumference);
+  const letterOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (animate && score > 0) {
+      const targetOffset = circumference * (1 - Math.min(score, 100) / 100);
+      animatedOffset.value = withDelay(
+        300,
+        withTiming(targetOffset, { duration: 900, easing: Easing.out(Easing.quad) })
+      );
+      letterOpacity.value = withDelay(
+        900,
+        withTiming(1, { duration: 400 })
+      );
+    } else {
+      animatedOffset.value = circumference;
+      letterOpacity.value = 0;
+    }
+  }, [animate, score]);
+
+  const circleProps = useAnimatedProps(() => ({
+    strokeDashoffset: animatedOffset.value,
+  }));
+
+  const letterStyle = useAnimatedStyle(() => ({
+    opacity: letterOpacity.value,
+  }));
 
   return (
     <View style={styles.gradeRing}>
       <Svg width={72} height={72} viewBox="0 0 72 72">
         <Circle cx={36} cy={36} r={radius} fill="none" stroke={colors.surface2} strokeWidth={5} />
-        <Circle
+        <AnimatedCircle
           cx={36}
           cy={36}
           r={radius}
@@ -32,59 +75,82 @@ function GradeRing({ grade, score }: { grade: string; score: number }) {
           strokeWidth={5}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={offset}
+          animatedProps={circleProps}
           transform="rotate(-90 36 36)"
         />
       </Svg>
-      <View style={styles.gradeCenter}>
+      <Animated.View style={[styles.gradeCenter, letterStyle]}>
         <Text style={[styles.gradeVal, { color: gradeColor }]}>{grade}</Text>
         <Text style={styles.gradeLabel}>Form</Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
-function StatStrip({ session, formatInches }: { session: JumpSession | null; formatInches: (v: number) => string }) {
+function AnimatedStatChip({
+  target,
+  suffix,
+  decimals,
+  label,
+  color,
+  bgColor,
+  borderColor,
+  delay,
+  animate,
+}: {
+  target: number;
+  suffix: string;
+  decimals: number;
+  label: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+  delay: number;
+  animate: boolean;
+}) {
+  const value = useSharedValue(0);
+  const [display, setDisplay] = useState('--');
+
+  useEffect(() => {
+    if (animate && target > 0) {
+      value.value = withDelay(
+        delay,
+        withTiming(target, { duration: 700, easing: Easing.out(Easing.quad) })
+      );
+    } else {
+      value.value = 0;
+    }
+  }, [animate, target, delay]);
+
+  // Update display text on UI thread via derived value
+  useDerivedValue(() => {
+    const v = value.value;
+    const formatted = decimals > 0 ? v.toFixed(decimals) : Math.round(v).toString();
+    runOnJS(setDisplay)(v < 0.1 ? '--' : `${formatted}${suffix}`);
+  });
+
+  return (
+    <View style={[styles.statChip, { backgroundColor: bgColor, borderColor }]}>
+      <Text style={[styles.statChipVal, { color }]}>{display}</Text>
+      <Text style={[styles.statChipLabel, { color: color === colors.ink ? colors.ink3 : color }]}>{label}</Text>
+    </View>
+  );
+}
+
+function StatStrip({ session, formatInches, animate }: { session: JumpSession | null; formatInches: (v: number) => string; animate: boolean }) {
   const m = session?.measurements;
 
   const stats = [
-    {
-      val: m?.knee_angle != null ? `${Math.round(m.knee_angle)}°` : '--',
-      label: 'Knee',
-      color: colors.apex,
-      bgColor: colors.apexLight,
-      borderColor: 'rgba(255,75,0,0.18)',
-    },
-    {
-      val: m?.trunk_lean != null ? `${Math.round(m.trunk_lean)}°` : '--',
-      label: 'Trunk',
-      color: colors.signal,
-      bgColor: colors.signalLight,
-      borderColor: 'rgba(26,79,255,0.18)',
-    },
-    {
-      val: m?.force_multiplier != null ? `${m.force_multiplier.toFixed(1)}x` : '--',
-      label: 'Force',
-      color: colors.gain,
-      bgColor: colors.gainLight,
-      borderColor: 'rgba(0,168,107,0.18)',
-    },
-    {
-      val: m?.vertical_inches != null ? formatInches(Math.round(m.vertical_inches)) : '--',
-      label: 'Vert',
-      color: colors.ink,
-      bgColor: colors.surface,
-      borderColor: colors.border,
-    },
+    { target: m?.knee_angle ?? 0, suffix: '°', decimals: 0, label: 'Knee', color: colors.apex, bgColor: colors.apexLight, borderColor: 'rgba(255,75,0,0.18)' },
+    { target: m?.trunk_lean ?? 0, suffix: '°', decimals: 0, label: 'Trunk', color: colors.signal, bgColor: colors.signalLight, borderColor: 'rgba(26,79,255,0.18)' },
+    { target: m?.force_multiplier ?? 0, suffix: 'x', decimals: 1, label: 'Force', color: colors.gain, bgColor: colors.gainLight, borderColor: 'rgba(0,168,107,0.18)' },
+    { target: m?.vertical_inches ?? 0, suffix: '"', decimals: 0, label: 'Vert', color: colors.ink, bgColor: colors.surface, borderColor: colors.border },
   ];
 
   return (
     <View style={styles.statStrip}>
       {stats.map((s, i) => (
-        <View key={i} style={[styles.statChip, { backgroundColor: s.bgColor, borderColor: s.borderColor }]}>
-          <Text style={[styles.statChipVal, { color: s.color }]}>{s.val}</Text>
-          <Text style={[styles.statChipLabel, { color: s.color === colors.ink ? colors.ink3 : s.color }]}>{s.label}</Text>
-        </View>
+        <AnimatedStatChip key={i} {...s} delay={i * 120} animate={animate} />
       ))}
     </View>
   );
@@ -254,6 +320,15 @@ function SectionLabel({ label, action, onAction }: { label: string; action?: str
 
 // ---------- First-time Coach Hero ----------
 
+function CameraIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" />
+      <Circle cx={12} cy={13} r={4} />
+    </Svg>
+  );
+}
+
 function CoachFirstTimeHero({ onAnalyze }: { onAnalyze: () => void }) {
   return (
     <>
@@ -277,8 +352,8 @@ function CoachFirstTimeHero({ onAnalyze }: { onAnalyze: () => void }) {
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <PlayIcon />
-        <Text style={styles.heroCtaText}>Analyze My First Jump</Text>
+        <CameraIcon />
+        <Text style={styles.heroCtaText}>Record My Jump</Text>
       </Pressable>
     </>
   );
@@ -291,6 +366,8 @@ export default function CoachScreen() {
   const { formatInches } = useUnits();
   const { session, coaching, loading, loadingMsg, startAnalysis } = useCoachAnalysis();
   const [tip, setTip] = useState<string | null>(null);
+  const [resultsReady, setResultsReady] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     fetchCoachingTip()
@@ -305,6 +382,22 @@ export default function CoachScreen() {
   const hasMeasurements = !!session?.measurements;
   const hasCoaching = !!coaching && Object.keys(coaching).length > 0;
 
+  // Trigger animations when results are ready
+  useEffect(() => {
+    if (hasCoaching || hasMeasurements) {
+      // Small delay to let the layout settle
+      const timer = setTimeout(() => setResultsReady(true), 150);
+      return () => clearTimeout(timer);
+    }
+    setResultsReady(false);
+  }, [hasCoaching, hasMeasurements]);
+
+  // Handle metric tap from KeyFrameViewer overlay
+  const handleMetricTap = useCallback((category: string) => {
+    // Could scroll to specific insight card - for now just scroll down
+    scrollRef.current?.scrollTo({ y: 600, animated: true });
+  }, []);
+
   // First-time free user: no measurements yet, not loading
   const isFirstTimeView = !hasMeasurements && !loading && !hasCoaching;
 
@@ -316,12 +409,13 @@ export default function CoachScreen() {
         <View style={styles.titleRow}>
           <Text style={styles.screenTitle}>AI Coach</Text>
           {hasCoaching && session?.recorded_at && (
-            <GradeRing grade={grade} score={score} />
+            <GradeRing grade={grade} score={score} animate={resultsReady} />
           )}
         </View>
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
@@ -344,7 +438,7 @@ export default function CoachScreen() {
                     Last analyzed {new Date(session.recorded_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </Text>
                 )}
-                <StatStrip session={session} formatInches={formatInches} />
+                <StatStrip session={session} formatInches={formatInches} animate={resultsReady} />
               </>
             )}
 
@@ -363,10 +457,10 @@ export default function CoachScreen() {
               {loading ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <PlayIcon />
+                <CameraIcon />
               )}
               <Text style={styles.primaryBtnText}>
-                {loading ? loadingMsg : 'Analyze New Jump'}
+                {loading ? loadingMsg : 'Record New Jump'}
               </Text>
             </Pressable>
 
@@ -392,7 +486,20 @@ export default function CoachScreen() {
                   <ActivityIndicator size="large" color={colors.signal} />
                 </View>
                 <Text style={styles.loadingText}>{loadingMsg}</Text>
-                <Text style={styles.loadingSubtext}>This usually takes 10–20 seconds</Text>
+                <View style={styles.loadingSteps}>
+                  {['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching'].map((step, i) => {
+                    const isCurrent = loadingMsg.toLowerCase().includes(step.toLowerCase().split(' ')[0]);
+                    const isPast = ['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching']
+                      .indexOf(step) < ['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching']
+                      .findIndex(s => loadingMsg.toLowerCase().includes(s.toLowerCase().split(' ')[0]));
+                    return (
+                      <View key={i} style={styles.loadingStepRow}>
+                        <View style={[styles.loadingStepDot, (isCurrent || isPast) && styles.loadingStepDotActive]} />
+                        <Text style={[styles.loadingStepText, (isCurrent || isPast) && styles.loadingStepTextActive]}>{step}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
               </View>
             )}
 
@@ -417,15 +524,20 @@ export default function CoachScreen() {
 
                 {/* Annotated Key Frames */}
                 {!loading && session?.measurements?.annotated_frames && (
-                  <>
+                  <AnimatedSection animate={resultsReady} delay={120}>
                     <SectionLabel label="Key Frames" />
-                    <KeyFrameViewer frames={session.measurements.annotated_frames} />
-                  </>
+                    <KeyFrameViewer
+                      frames={session.measurements.annotated_frames}
+                      measurements={session.measurements}
+                      analysis={analysis}
+                      onMetricTap={handleMetricTap}
+                    />
+                  </AnimatedSection>
                 )}
 
                 {/* Analysis */}
                 {!loading && analysis.length > 0 && (
-                  <>
+                  <AnimatedSection animate={resultsReady} delay={300}>
                     <SectionLabel label="Latest Analysis" />
                     {analysis.map((item, i) => (
                       <InsightCard
@@ -446,12 +558,12 @@ export default function CoachScreen() {
                         tagText={item.status === 'optimal' ? 'Optimal' : undefined}
                       />
                     ))}
-                  </>
+                  </AnimatedSection>
                 )}
 
                 {/* Recommendations */}
                 {!loading && recommendations.length > 0 && (
-                  <>
+                  <AnimatedSection animate={resultsReady} delay={480}>
                     <SectionLabel label="Recommendations" />
                     {recommendations.map((rec) => (
                       <FeedbackItem
@@ -461,14 +573,16 @@ export default function CoachScreen() {
                         desc={rec.description}
                       />
                     ))}
-                  </>
+                  </AnimatedSection>
                 )}
 
                 {/* Nudge */}
                 {!loading && coaching?.nudge_text && (
-                  <View style={styles.nudgeCard}>
-                    <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
-                  </View>
+                  <AnimatedSection animate={resultsReady} delay={600}>
+                    <View style={styles.nudgeCard}>
+                      <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
+                    </View>
+                  </AnimatedSection>
                 )}
               </>
             ) : null}
@@ -564,8 +678,13 @@ const styles = StyleSheet.create({
   // ── Loading Card ──
   loadingCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 32, alignItems: 'center', marginVertical: 8 },
   loadingIconWrap: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.signalLight, borderWidth: 1.5, borderColor: 'rgba(26,79,255,0.15)', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  loadingText: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 4 },
-  loadingSubtext: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3 },
+  loadingText: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 16 },
+  loadingSteps: { gap: 8, alignItems: 'flex-start', width: '100%', paddingHorizontal: 16 },
+  loadingStepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  loadingStepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
+  loadingStepDotActive: { backgroundColor: colors.signal },
+  loadingStepText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3 },
+  loadingStepTextActive: { color: colors.ink2, fontFamily: fonts.bodySemiBold },
 
   // ── Tip Card ──
   tipCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderLeftWidth: 3, borderLeftColor: 'rgba(26,79,255,0.45)', borderRadius: radii.lg, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 20, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },

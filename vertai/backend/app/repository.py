@@ -38,6 +38,7 @@ def create_user(user_id: str, data: dict) -> dict:
         "barriers": data.get("barriers"),
         "training_environment": data.get("training_environment"),
         "focus_priority": data.get("focus_priority"),
+        "commitment_level": data.get("commitment_level"),
     }
     result = get_client().table("users").insert(row).execute()
     return result.data[0]
@@ -415,16 +416,16 @@ def upsert_nudge(user_id: str, text: str) -> dict:
     return result.data[0] if result.data else row
 
 
-def get_nudge(user_id: str) -> str | None:
-    """Get the cached nudge text for a user."""
+def get_nudge(user_id: str) -> dict | None:
+    """Get the cached nudge text and timestamp for a user."""
     result = (
         get_client()
         .table("nudges")
-        .select("text")
+        .select("text, updated_at")
         .eq("user_id", user_id)
         .execute()
     )
-    return result.data[0]["text"] if result.data else None
+    return result.data[0] if result.data else None
 
 
 # ── Coaching Tips ─────────────────────────────────────────────────────

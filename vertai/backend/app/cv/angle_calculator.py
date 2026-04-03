@@ -7,6 +7,14 @@ from app.cv.pose_estimation import FrameLandmarks, Point
 
 
 @dataclass
+class LandingAngles:
+    """Joint angles at the landing frame for injury risk assessment."""
+    landing_knee_angle: float   # Optimal: 30-50° (soft landing)
+    landing_hip_angle: float    # Optimal: 130-160° (shock absorption)
+    landing_trunk_lean: float   # Optimal: 5-20° (balance)
+
+
+@dataclass
 class AngleResults:
     """All computed joint angles for a jump."""
     knee_angle: float       # At takeoff frame
@@ -93,6 +101,25 @@ def _trunk_lean(lm: FrameLandmarks) -> float:
 def _shoulder_angle(lm: FrameLandmarks) -> float:
     """Angle at shoulder: ELBOW → SHOULDER → HIP. Optimal: 170-180° (arms overhead)."""
     return angle_between_three_points(lm.elbow, lm.shoulder, lm.hip)
+
+
+def compute_landing_angles(
+    landmarks: list[FrameLandmarks | None],
+    landing_idx: int,
+) -> LandingAngles | None:
+    """Compute joint angles at landing for injury risk assessment.
+
+    Returns None if no pose is detected at the landing frame.
+    """
+    lm = landmarks[landing_idx]
+    if lm is None:
+        return None
+
+    return LandingAngles(
+        landing_knee_angle=_knee_angle(lm),
+        landing_hip_angle=_hip_angle(lm),
+        landing_trunk_lean=_trunk_lean(lm),
+    )
 
 
 def _find_max_loading_frame(

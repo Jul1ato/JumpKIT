@@ -37,6 +37,16 @@ OPTIMAL_RANGES = {
     "arm_swing_delta_ms": (30.0, 50.0),
 }
 
+# Landing optimal ranges (injury prevention)
+LANDING_OPTIMAL_RANGES = {
+    "landing_knee_angle": (30.0, 50.0),     # Soft landing knee flexion
+    "landing_hip_angle": (130.0, 160.0),     # Shock absorption
+    "landing_trunk_lean": (5.0, 20.0),       # Balance and spine protection
+}
+
+# Anthropometric constant for shoulder-to-ankle calibration
+SHOULDER_TO_HEIGHT_RATIO = 0.82
+
 # --- Physics Constants ---
 GRAVITY_MPS2 = 9.81
 INCHES_PER_METER = 39.3701

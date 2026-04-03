@@ -7,6 +7,7 @@ from app.models import UploadResponse
 from app.config import UPLOAD_DIR
 from app.cv.pipeline import run_pipeline
 from app.coaching import generate_coaching, CoachingError
+from app.chat import generate_nudge
 from app.auth import get_current_user
 
 from app import repository as repo
@@ -141,6 +142,12 @@ def _process_jump_video(
             coaching_result["session_id"] = session_id
             repo.create_coaching(coaching_result)
             logger.info("Coaching generated for session %s", session_id)
+
+            # Refresh nudge so it reflects new form grade / vertical data
+            try:
+                generate_nudge(user_id)
+            except Exception:
+                logger.debug("Nudge refresh after coaching failed for user=%s", user_id)
 
         except (CoachingError, Exception):
             logger.exception("Coaching generation failed for session %s", session_id)

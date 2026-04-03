@@ -197,6 +197,7 @@ class OnboardingRequest(BaseModel):
     barriers: Optional[list[str]] = None
     training_environment: Optional[str] = None
     focus_priority: Optional[str] = None
+    commitment_level: Optional[str] = None
 
 
 class OnboardingResponse(BaseModel):

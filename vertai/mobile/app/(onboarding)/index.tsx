@@ -2561,17 +2561,14 @@ export default function OnboardingScreen() {
       if (draft.pendingBuild) {
         pendingBuild.current = true;
         if (session) {
+          // Show loading immediately — either isPro is already true and we
+          // build now, or the isPro useEffect below triggers the build when
+          // RevenueCat finishes updating. Either way, don't flash step 26.
+          setLoading(true);
           if (isPro) {
-            // User is pro — build the program.
-            // Form values are set above; trigger build after state commits.
             shouldBuildOnMount.current = true;
-            setLoading(true);
-            return;
           }
-          // Paywall not yet shown — navigate there
-          paywallShown.current = true;
-          router.replace("/paywall-intro");
-          return; // don't restore to step 26
+          return; // DON'T restore step — stay on loading/generating screen
         }
         // No session yet — fall through and show step 26 so user can sign up
       }
@@ -2591,7 +2588,7 @@ export default function OnboardingScreen() {
 
   // Resume build when the screen regains focus after returning from sign-up or paywall.
   // After sign-up: navigates to the custom paywall-intro screen.
-  // After paywall: if isPro → build program, otherwise reset.
+  // After paywall: if isPro → build program, otherwise wait for isPro useEffect below.
   useFocusEffect(
     useCallback(() => {
       if (!pendingBuild.current || !session) return;
@@ -2602,16 +2599,24 @@ export default function OnboardingScreen() {
         paywallShown.current = false;
         handleAuthenticatedSubmit();
       } else if (!paywallShown.current) {
-        // Just came back from sign-up — replace so user can't go back to onboarding
+        // Just came back from sign-up — push so onboarding stays in stack
         paywallShown.current = true;
-        router.replace("/paywall-intro");
-      } else {
-        // Returned from paywall without purchasing — reset
-        paywallShown.current = false;
-        pendingBuild.current = false;
+        router.push("/paywall-intro");
       }
+      // else: returned from paywall but isPro not yet true — useEffect below handles it
     }, [session, isPro])
   );
+
+  // Catch isPro turning true after returning from paywall.
+  // useFocusEffect only fires on focus gain; this handles the case where
+  // isPro updates while the screen is already focused.
+  useEffect(() => {
+    if (isPro && pendingBuild.current && session) {
+      pendingBuild.current = false;
+      paywallShown.current = false;
+      handleAuthenticatedSubmit();
+    }
+  }, [isPro]);
 
   // Recover pending job on mount (handles app crash / reopen)
   useEffect(() => {
@@ -2853,6 +2858,7 @@ export default function OnboardingScreen() {
       barriers: barriers.length > 0 ? barriers : undefined,
       training_environment: trainingEnvironment || undefined,
       focus_priority: focusPriority || undefined,
+      commitment_level: commitmentLevel || undefined,
     };
   }
 
@@ -2950,9 +2956,9 @@ export default function OnboardingScreen() {
         // Already paid — just build the program
         handleAuthenticatedSubmit();
       } else {
-        // Has session but not pro — replace so user can't go back to onboarding
+        // Has session but not pro — push so onboarding stays in stack
         paywallShown.current = true;
-        router.replace("/paywall-intro");
+        router.push("/paywall-intro");
       }
     } else {
       // No session — navigate to sign-up. useFocusEffect picks up after return.

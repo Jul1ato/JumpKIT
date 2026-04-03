@@ -16,8 +16,9 @@ export default function PaywallScreen() {
   const { isPro, setPaywallSeen } = useSubscription();
 
   const goBack = () => {
-    // Go back to onboarding so it can detect isPro and trigger AI generation
-    router.dismissAll();
+    // Replace to onboarding — it will detect pendingBuild + isPro
+    // from the saved draft and trigger AI generation immediately.
+    router.replace("/(onboarding)");
   };
 
   const insets = useSafeAreaInsets();

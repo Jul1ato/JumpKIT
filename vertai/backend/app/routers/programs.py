@@ -1,6 +1,7 @@
 import logging
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Optional
 
 import anthropic
@@ -187,33 +188,23 @@ class ExerciseInfoResponse(BaseModel):
     instructions: str
     notes: str
 
-@router.post("/exercises/info", response_model=ExerciseInfoResponse)
-def generate_exercise_info(
-    req: ExerciseInfoRequest,
-    user_id: str = Depends(get_current_user),
-):
-    """Generate brief instructions and coaching notes for an exercise via LLM."""
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(status_code=503, detail="LLM not configured")
-
+@lru_cache(maxsize=256)
+def _cached_exercise_info(exercise_name: str) -> tuple[str, str]:
+    """Generate and cache exercise info. Returns (instructions, notes)."""
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=15.0)
 
-    try:
-        response = client.messages.create(
-            model="claude-haiku-4-5-20251001",
-            max_tokens=250,
-            system=(
-                "You are a concise exercise coach. Given an exercise name, return EXACTLY two sections:\n"
-                "INSTRUCTIONS: 2-3 sentences on how to perform the exercise with proper form.\n"
-                "NOTES: 1 sentence with a key coaching cue or common mistake to avoid.\n"
-                "No headers, no bullets, no markdown. Just plain text for each section."
-            ),
-            messages=[{"role": "user", "content": req.exercise_name}],
-        )
-        text = response.content[0].text.strip()
-    except Exception:
-        logger.exception("Exercise info generation failed for %s", req.exercise_name)
-        raise HTTPException(status_code=502, detail="LLM call failed")
+    response = client.messages.create(
+        model="claude-haiku-4-5-20251001",
+        max_tokens=250,
+        system=(
+            "You are a concise exercise coach. Given an exercise name, return EXACTLY two sections:\n"
+            "INSTRUCTIONS: 2-3 sentences on how to perform the exercise with proper form.\n"
+            "NOTES: 1 sentence with a key coaching cue or common mistake to avoid.\n"
+            "No headers, no bullets, no markdown. Just plain text for each section."
+        ),
+        messages=[{"role": "user", "content": exercise_name}],
+    )
+    text = response.content[0].text.strip()
 
     instructions = text
     notes = ""
@@ -223,5 +214,23 @@ def generate_exercise_info(
         notes = parts[1].strip()
     elif "INSTRUCTIONS:" in text:
         instructions = text.replace("INSTRUCTIONS:", "").strip()
+
+    return instructions, notes
+
+
+@router.post("/exercises/info", response_model=ExerciseInfoResponse)
+def generate_exercise_info(
+    req: ExerciseInfoRequest,
+    user_id: str = Depends(get_current_user),
+):
+    """Generate brief instructions and coaching notes for an exercise via LLM."""
+    if not ANTHROPIC_API_KEY:
+        raise HTTPException(status_code=503, detail="LLM not configured")
+
+    try:
+        instructions, notes = _cached_exercise_info(req.exercise_name.strip().lower())
+    except Exception:
+        logger.exception("Exercise info generation failed for %s", req.exercise_name)
+        raise HTTPException(status_code=502, detail="LLM call failed")
 
     return ExerciseInfoResponse(instructions=instructions, notes=notes)

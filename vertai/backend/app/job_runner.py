@@ -57,7 +57,8 @@ def run_program_job(
 
             repo.update_program_job(job_id, {
                 "status": "complete",
-                "current_phase": 4,
+                "current_phase": 5,
+                "total_phases": 5,
                 "phase_message": "Complete",
                 "program_id": program_id,
             })

@@ -32,6 +32,7 @@ CREATE TABLE users (
     barriers JSONB,
     training_environment TEXT,
     focus_priority TEXT,
+    commitment_level TEXT,
     push_token TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );

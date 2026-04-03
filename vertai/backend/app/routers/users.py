@@ -234,9 +234,20 @@ def get_dashboard(user_id: str = Depends(get_current_user)):
     else:
         streak_days = 0
 
-    nudge_text = repo.get_nudge(user_id)
-    if not nudge_text:
+    nudge = repo.get_nudge(user_id)
+    if not nudge:
         nudge_text = generate_nudge(user_id)
+    else:
+        nudge_text = nudge["text"]
+        # Regenerate in background if older than 12 hours
+        nudge_age = nudge.get("updated_at")
+        if nudge_age:
+            try:
+                updated = datetime.fromisoformat(nudge_age.replace("Z", "+00:00"))
+                if datetime.now(timezone.utc) - updated > timedelta(hours=12):
+                    background_tasks.add_task(generate_nudge, user_id)
+            except (ValueError, TypeError):
+                background_tasks.add_task(generate_nudge, user_id)
 
     today = date.today()
     weekday = today.weekday()

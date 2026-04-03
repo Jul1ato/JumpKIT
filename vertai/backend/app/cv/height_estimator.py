@@ -2,7 +2,7 @@
 
 import math
 from app.cv.pose_estimation import FrameLandmarks
-from app.cv.constants import GRAVITY_MPS2, INCHES_PER_METER
+from app.cv.constants import GRAVITY_MPS2, INCHES_PER_METER, SHOULDER_TO_HEIGHT_RATIO
 
 
 def estimate_vertical(
@@ -69,12 +69,14 @@ def _landmark_method(
     if standing_lm is None:
         return None
 
-    # Calibrate: head-to-ankle distance in normalized coordinates
-    standing_height_norm = abs(standing_lm.nose.y - standing_lm.ankle.y)
+    # Calibrate: shoulder-to-ankle distance in normalized coordinates
+    # Using shoulder instead of nose — more stable (nose shifts with head tilt)
+    standing_height_norm = abs(standing_lm.shoulder.y - standing_lm.ankle.y)
     if standing_height_norm < 0.05:
         return None  # Landmarks too close together, unreliable
 
-    scale = user_height_inches / standing_height_norm
+    # Shoulder-to-ankle is ~82% of total height (standard anthropometric ratio)
+    scale = (user_height_inches * SHOULDER_TO_HEIGHT_RATIO) / standing_height_norm
 
     # Hip displacement from takeoff to peak (Y decreases = going up)
     hip_displacement_norm = takeoff_lm.hip.y - peak_lm.hip.y

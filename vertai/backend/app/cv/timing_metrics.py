@@ -10,6 +10,7 @@ class TimingResults:
     """Timing metrics extracted from the jump."""
     arm_swing_delta_ms: float   # Time between peak arm velocity and takeoff
     ground_contact_ms: float    # Duration from approach start to takeoff
+    takeoff_velocity_mps: float | None  # Vertical velocity at takeoff (m/s)
 
 
 def compute_timing(
@@ -17,17 +18,73 @@ def compute_timing(
     timestamps_ms: list[float],
     approach_idx: int,
     takeoff_idx: int,
+    user_height_inches: float = 0.0,
 ) -> TimingResults:
     """Compute timing metrics from landmark trajectories and timestamps."""
     ground_contact_ms = timestamps_ms[takeoff_idx] - timestamps_ms[approach_idx]
     arm_swing_delta_ms = _compute_arm_swing_delta(
         landmarks, timestamps_ms, approach_idx, takeoff_idx
     )
+    takeoff_velocity = _compute_takeoff_velocity(
+        landmarks, timestamps_ms, takeoff_idx, user_height_inches
+    )
 
     return TimingResults(
         arm_swing_delta_ms=round(arm_swing_delta_ms, 1),
         ground_contact_ms=round(ground_contact_ms, 1),
+        takeoff_velocity_mps=round(takeoff_velocity, 2) if takeoff_velocity is not None else None,
     )
+
+
+def _compute_takeoff_velocity(
+    landmarks: list[FrameLandmarks | None],
+    timestamps_ms: list[float],
+    takeoff_idx: int,
+    user_height_inches: float,
+) -> float | None:
+    """Compute vertical hip velocity at takeoff (m/s) using a 3-frame window.
+
+    Uses hip Y displacement across adjacent frames, calibrated against user height.
+    Returns None if insufficient data for reliable computation.
+    """
+    if user_height_inches <= 0:
+        return None
+
+    # Need at least 1 frame before and after takeoff
+    prev_idx = takeoff_idx - 1
+    next_idx = takeoff_idx + 1
+
+    if prev_idx < 0 or next_idx >= len(landmarks):
+        return None
+    if landmarks[prev_idx] is None or landmarks[next_idx] is None:
+        return None
+
+    # Find a standing frame for calibration
+    standing_lm = None
+    for i in range(max(0, takeoff_idx - 20), takeoff_idx):
+        if landmarks[i] is not None:
+            standing_lm = landmarks[i]
+            break
+    if standing_lm is None:
+        return None
+
+    # Calibrate: shoulder-to-ankle in normalized coords → real height
+    standing_height_norm = abs(standing_lm.shoulder.y - standing_lm.ankle.y)
+    if standing_height_norm < 0.05:
+        return None
+
+    # Convert to meters (0.82 = shoulder-to-height ratio)
+    scale_m = (user_height_inches * 0.82 * 0.0254) / standing_height_norm
+
+    # Hip Y displacement over 2-frame window (Y decreases = going up)
+    dy_norm = landmarks[prev_idx].hip.y - landmarks[next_idx].hip.y
+    dt_s = (timestamps_ms[next_idx] - timestamps_ms[prev_idx]) / 1000.0
+
+    if dt_s <= 0:
+        return None
+
+    velocity_mps = (dy_norm * scale_m) / dt_s
+    return velocity_mps if velocity_mps > 0 else None
 
 
 def _compute_arm_swing_delta(

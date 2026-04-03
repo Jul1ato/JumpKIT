@@ -8,7 +8,7 @@ import logging
 import uuid
 from app.cv.frame_extraction import extract_key_frames, refine_peak_with_landmarks
 from app.cv.pose_estimation import estimate_poses
-from app.cv.angle_calculator import compute_angles, _find_max_loading_frame
+from app.cv.angle_calculator import compute_angles, compute_landing_angles, _find_max_loading_frame
 from app.cv.timing_metrics import compute_timing
 from app.cv.height_estimator import estimate_vertical, compute_force_multiplier
 from app.cv.confidence import compute_scores
@@ -76,11 +76,13 @@ def run_pipeline(
     # Stage 4: Angle calculations
     logger.info("Stage 4: Computing joint angles...")
     angles = compute_angles(landmarks, takeoff_idx, peak_idx)
+    landing_angles = compute_landing_angles(landmarks, landing_idx)
 
     # Stage 5: Timing metrics
     logger.info("Stage 5: Computing timing metrics...")
     timing = compute_timing(
-        landmarks, key_frames.timestamps_ms, approach_idx, takeoff_idx
+        landmarks, key_frames.timestamps_ms, approach_idx, takeoff_idx,
+        user_height_inches=user_height_inches,
     )
 
     # Stage 6: Height estimation
@@ -116,7 +118,12 @@ def run_pipeline(
         ("peak", peak_idx, {
             "shoulder_angle": angles.shoulder_angle,
         }),
-        ("landing", landing_idx, {}),
+        ("landing", landing_idx, {
+            k: v for k, v in {
+                "knee_angle": landing_angles.landing_knee_angle if landing_angles else None,
+                "hip_angle": landing_angles.landing_hip_angle if landing_angles else None,
+            }.items() if v is not None
+        }),
     ]
     for phase, idx, phase_angles in frame_configs:
         if landmarks[idx] is not None:
@@ -140,6 +147,16 @@ def run_pipeline(
         "confidence_scores": confidence_scores,
         "annotated_frames": annotated_frames,
     }
+
+    # Takeoff velocity
+    if timing.takeoff_velocity_mps is not None:
+        result["takeoff_velocity_mps"] = timing.takeoff_velocity_mps
+
+    # Landing mechanics (injury prevention)
+    if landing_angles:
+        result["landing_knee_angle"] = round(landing_angles.landing_knee_angle, 1)
+        result["landing_hip_angle"] = round(landing_angles.landing_hip_angle, 1)
+        result["landing_trunk_lean"] = round(landing_angles.landing_trunk_lean, 1)
 
     logger.info("Pipeline complete: %s", result)
     return result
