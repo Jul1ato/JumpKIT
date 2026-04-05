@@ -364,7 +364,7 @@ function CoachFirstTimeHero({ onAnalyze }: { onAnalyze: () => void }) {
 export default function CoachScreen() {
   const { openChat } = useContext(ChatContext);
   const { formatInches } = useUnits();
-  const { session, coaching, loading, loadingMsg, startAnalysis } = useCoachAnalysis();
+  const { session, coaching, loading, loadingMsg, startAnalysis, cancelAnalysis } = useCoachAnalysis();
   const [tip, setTip] = useState<string | null>(null);
   const [resultsReady, setResultsReady] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -500,6 +500,12 @@ export default function CoachScreen() {
                     );
                   })}
                 </View>
+                <Pressable
+                  onPress={cancelAnalysis}
+                  style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </Pressable>
               </View>
             )}
 
@@ -685,6 +691,8 @@ const styles = StyleSheet.create({
   loadingStepDotActive: { backgroundColor: colors.signal },
   loadingStepText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3 },
   loadingStepTextActive: { color: colors.ink2, fontFamily: fonts.bodySemiBold },
+  cancelBtn: { marginTop: 16, alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 24 },
+  cancelBtnText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.ink3 },
 
   // ── Tip Card ──
   tipCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderLeftWidth: 3, borderLeftColor: 'rgba(26,79,255,0.45)', borderRadius: radii.lg, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 20, flexDirection: 'row', gap: 14, alignItems: 'flex-start' },

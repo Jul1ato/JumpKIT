@@ -51,17 +51,22 @@ SplashScreen.preventAutoHideAsync();
 /** Request permission and register the Expo push token with the backend.
  *  Skips silently if permission is denied or the token hasn't changed. */
 async function registerPushTokenIfNeeded(): Promise<void> {
-  const { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'granted') return;
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return;
 
-  const tokenData = await Notifications.getExpoPushTokenAsync();
-  const newToken = tokenData.data;
+    const tokenData = await Notifications.getExpoPushTokenAsync();
+    const newToken = tokenData.data;
 
-  const storedToken = await getPushToken();
-  if (storedToken === newToken) return; // already up to date
+    const storedToken = await getPushToken();
+    if (storedToken === newToken) return; // already up to date
 
-  await registerPushToken(newToken);
-  await savePushToken(newToken);
+    await registerPushToken(newToken);
+    await savePushToken(newToken);
+  } catch (e) {
+    // Keychain entitlement missing in dev builds — safe to ignore
+    if (__DEV__) console.log('[push] Skipping token registration (dev build)');
+  }
 }
 
 function RootNavigator() {

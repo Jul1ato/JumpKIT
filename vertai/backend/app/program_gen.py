@@ -15,6 +15,7 @@ Phase batches:
 import json
 import logging
 import re
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -721,7 +722,7 @@ def _build_skeleton_user_prompt(
 
 def _generate_batch_claude(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
     """Call Claude API for a batch of weeks. Returns dict with 'weeks' key."""
-    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=120.0)
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=90.0)
     tool = _build_batch_tool(week_numbers)
 
     # Cache the static system prompt (identical across all 3 phase batches and all users)
@@ -758,7 +759,7 @@ def _generate_batch_openai(system_prompt: str, user_prompt: str, week_numbers: l
     """Call OpenAI API for a batch of weeks. Returns dict with 'weeks' key."""
     import openai
 
-    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=120.0)
+    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=90.0)
     func = _build_batch_openai_function(week_numbers)
 
     response = client.chat.completions.create(
@@ -811,7 +812,7 @@ def _generate_batch(system_prompt: str, user_prompt: str, week_numbers: list[int
 
 def _generate_skeleton_claude(system_prompt: str, user_prompt: str, week_numbers: list[int]) -> dict:
     """Call Claude API for a skeleton batch. Returns dict with 'weeks' key."""
-    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=120.0)
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=60.0)
     tool = _build_skeleton_tool(week_numbers)
 
     system_blocks = [
@@ -845,7 +846,7 @@ def _generate_skeleton_openai(system_prompt: str, user_prompt: str, week_numbers
     """Call OpenAI API for a skeleton batch. Returns dict with 'weeks' key."""
     import openai
 
-    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=120.0)
+    client = openai.OpenAI(api_key=OPENAI_API_KEY, timeout=60.0)
     func = _build_skeleton_openai_function(week_numbers)
 
     response = client.chat.completions.create(
@@ -1332,6 +1333,8 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
     if not ANTHROPIC_API_KEY and not OPENAI_API_KEY:
         raise ProgramGenError("No API keys configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
 
+    deadline = time.monotonic() + 300  # 5-minute overall budget
+
     skeleton_system_prompt = _build_skeleton_system_prompt()
     training_days_per_week = profile.get("training_days_per_week", 4)
 
@@ -1342,6 +1345,8 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
 
     # ── Pass 1: Sequential skeleton generation ──
     for i, phase in enumerate(PHASES):
+        if time.monotonic() > deadline:
+            raise ProgramGenError("Generation exceeded 5-minute time budget")
         if on_progress:
             on_progress(
                 phase=i + 1,
@@ -1395,6 +1400,9 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
             total=len(PHASES) + 2,
             message="Adding exercise details & warmups...",
         )
+
+    if time.monotonic() > deadline:
+        raise ProgramGenError("Generation exceeded 5-minute time budget")
 
     # ── Pass 2: Parallel detail-fill + reasoning ──
     full_program_data = {

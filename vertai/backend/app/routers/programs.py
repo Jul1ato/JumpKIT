@@ -68,10 +68,21 @@ def start_program_generation(
     email: str = Depends(get_current_user_email),
 ):
     """Start async program generation. Returns a job_id to poll."""
-    # Idempotency: if there's already an active job, return it
+    # Idempotency: if there's already an active job, return it — unless it's stale
     existing_job = repo.get_active_job_for_user(user_id)
     if existing_job:
-        return StartJobResponse(job_id=existing_job["id"])
+        updated = datetime.fromisoformat(str(existing_job["updated_at"]))
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        age_s = (datetime.now(timezone.utc) - updated).total_seconds()
+        if age_s > 180:  # 3 min with no progress = dead thread
+            logger.warning("Expiring stale job %s (age %.0fs)", existing_job["id"], age_s)
+            repo.update_program_job(existing_job["id"], {
+                "status": "failed",
+                "error_message": "Previous generation timed out",
+            })
+        else:
+            return StartJobResponse(job_id=existing_job["id"])
 
     # If user already has a completed program, return it via a synthetic job
     existing_program = repo.get_active_program(user_id)
@@ -83,7 +94,8 @@ def start_program_generation(
         repo.update_program_job(job["id"], {
             "status": "complete",
             "program_id": existing_program["id"],
-            "current_phase": 4,
+            "current_phase": 5,
+            "total_phases": 5,
             "phase_message": "Complete",
         })
         return StartJobResponse(job_id=job["id"])
@@ -142,7 +154,7 @@ def get_job_status(job_id: str):
         updated = datetime.fromisoformat(str(job["updated_at"]))
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=timezone.utc)
-        if (datetime.now(timezone.utc) - updated).total_seconds() > 300:
+        if (datetime.now(timezone.utc) - updated).total_seconds() > 180:
             repo.update_program_job(job_id, {
                 "status": "failed",
                 "error_message": "Generation timed out. Please try again.",

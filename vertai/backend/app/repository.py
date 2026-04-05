@@ -562,7 +562,7 @@ def create_program_job(data: dict) -> dict:
         "profile_json": data["profile_json"],
         "status": "pending",
         "current_phase": 0,
-        "total_phases": 4,
+        "total_phases": 5,
     }
     result = get_client().table("program_jobs").insert(row).execute()
     return result.data[0]

@@ -15,6 +15,7 @@ type CoachAnalysisContextType = {
   showInstructions: boolean;
   startAnalysis: () => Promise<void>;
   analyzeVideo: (uri: string) => void;
+  cancelAnalysis: () => void;
   handleInstructionsDone: () => Promise<void>;
 };
 
@@ -26,6 +27,7 @@ const CoachAnalysisContext = createContext<CoachAnalysisContextType>({
   showInstructions: false,
   startAnalysis: async () => {},
   analyzeVideo: () => {},
+  cancelAnalysis: () => {},
   handleInstructionsDone: async () => {},
 });
 
@@ -41,11 +43,18 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
 
+  /** Cancel a stuck analysis */
+  const cancelAnalysis = useCallback(() => {
+    setLoading(false);
+    setLoadingMsg('');
+  }, []);
+
   /** Core upload + poll logic — accepts a video URI from camera or library */
   const analyzeVideo = useCallback((videoUri: string) => {
     if (loading) return;
 
     (async () => {
+      let msgTimer: ReturnType<typeof setInterval> | null = null;
       try {
         setLoading(true);
         setLoadingMsg('Uploading video...');
@@ -60,7 +69,7 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
           'Generating coaching...',
         ];
         let msgIdx = 0;
-        const msgTimer = setInterval(() => {
+        msgTimer = setInterval(() => {
           msgIdx++;
           if (msgIdx < statusMessages.length) {
             setLoadingMsg(statusMessages[msgIdx]);
@@ -80,8 +89,10 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
         setCoaching(completed.coaching ?? null);
         setLoading(false);
       } catch (err: any) {
+        if (msgTimer) clearInterval(msgTimer);
         setLoading(false);
-        Alert.alert('Error', err.message || 'Something went wrong');
+        setLoadingMsg('');
+        Alert.alert('Analysis Error', 'The analysis timed out or failed. Please try again.');
       }
     })();
   }, [loading]);
@@ -113,7 +124,7 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   }, [proceedToRecord]);
 
   return (
-    <CoachAnalysisContext.Provider value={{ session, coaching, loading, loadingMsg, showInstructions, startAnalysis, analyzeVideo, handleInstructionsDone }}>
+    <CoachAnalysisContext.Provider value={{ session, coaching, loading, loadingMsg, showInstructions, startAnalysis, analyzeVideo, cancelAnalysis, handleInstructionsDone }}>
       {children}
     </CoachAnalysisContext.Provider>
   );

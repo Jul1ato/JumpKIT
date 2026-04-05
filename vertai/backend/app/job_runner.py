@@ -65,11 +65,14 @@ def run_program_job(
 
         except Exception as e:
             logger.exception("Program job %s failed", job_id)
-            repo.update_program_job(job_id, {
-                "status": "failed",
-                "error_message": str(e),
-                "phase_message": "Generation failed",
-            })
+            try:
+                repo.update_program_job(job_id, {
+                    "status": "failed",
+                    "error_message": str(e)[:500],
+                    "phase_message": "Generation failed",
+                })
+            except Exception:
+                logger.critical("Failed to mark job %s as failed in DB — staleness check will recover", job_id)
 
     thread = threading.Thread(target=_worker, daemon=True)
     thread.start()
