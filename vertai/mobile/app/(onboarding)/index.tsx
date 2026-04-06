@@ -7,6 +7,7 @@ import {
   StyleSheet,
   SafeAreaView,
   Image,
+  Alert,
   Animated,
   Easing,
   Linking,
@@ -64,7 +65,7 @@ import type { AthleteProfile } from "../../services/types";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const TOTAL_STEPS = 26;
+const TOTAL_STEPS = 25;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_LABELS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -115,16 +116,6 @@ const SPORT_OPTIONS = [
   "General Fitness",
 ];
 
-const INJURY_CHIPS = [
-  { value: "knee_pain", label: "Knee pain" },
-  { value: "ankle_sprains", label: "Ankle sprains" },
-  { value: "lower_back", label: "Lower back" },
-  { value: "shin_splints", label: "Shin splints" },
-  { value: "achilles", label: "Achilles" },
-  { value: "hip_tightness", label: "Hip tightness" },
-  { value: "shoulder", label: "Shoulder" },
-  { value: "none", label: "None" },
-];
 
 const MOTIVATION_OPTIONS = [
   { value: "dunk", label: "Dunk a basketball", description: "Program prioritizes max single-effort power." },
@@ -800,16 +791,6 @@ function NoneIcon({ color = colors.ink3 }: { color?: string }) {
   );
 }
 
-const INJURY_ICONS: Record<string, (props: { color?: string }) => React.ReactNode> = {
-  knee_pain: KneeIcon,
-  ankle_sprains: AnkleIcon,
-  lower_back: BackIcon,
-  shin_splints: ShinIcon,
-  achilles: AchillesIcon,
-  hip_tightness: HipIcon,
-  shoulder: ShoulderIcon,
-  none: NoneIcon,
-};
 
 function NoTimeIcon({ color = colors.ink3 }: { color?: string }) {
   return (
@@ -1883,13 +1864,11 @@ function ProgramReadyScreen({
   currentVert,
   goalVert,
   trainingDays,
-  injuryNotes,
   onStart,
 }: {
   currentVert: number;
   goalVert: number;
   trainingDays: number;
-  injuryNotes: string;
   onStart: () => void;
 }) {
   const checkScale = useRef(new Animated.Value(0)).current;
@@ -2103,29 +2082,6 @@ function ProgramReadyScreen({
           </View>
         </Animated.View>
 
-        {/* Info note */}
-        {injuryNotes.length > 0 && (
-          <Animated.View
-            style={[
-              s.readyNote,
-              {
-                opacity: journeyOpacity,
-                transform: [{ translateY: journeyTranslate }],
-              },
-            ]}
-          >
-            <View style={s.readyNoteIcon}>
-              <ShieldIcon color={colors.signal} />
-            </View>
-            <Text style={s.readyNoteText}>
-              <Text style={{ color: colors.ink, fontFamily: fonts.bodySemiBold }}>
-                Injury caution noted.
-              </Text>{" "}
-              The AI avoided risky exercises. Your program is built around your abilities.
-            </Text>
-          </Animated.View>
-        )}
-
         <View style={{ flex: 1 }} />
 
         {/* CTAs */}
@@ -2203,8 +2159,6 @@ export default function OnboardingScreen() {
   const trainingDays = trainingDaysSelected.length;
   const [equipment, setEquipment] = useState<string[]>([]);
   const [workoutDuration, setWorkoutDuration] = useState(0);
-  const [injuries, setInjuries] = useState<string[]>([]);
-  const [injuryNotes, setInjuryNotes] = useState("");
   const [sport, setSport] = useState("");
 
   // New onboarding fields
@@ -2218,6 +2172,8 @@ export default function OnboardingScreen() {
   const [focusPriority, setFocusPriority] = useState("");
   const [commitmentLevel, setCommitmentLevel] = useState("");
   const [referralSource, setReferralSource] = useState("");
+  const [agreedTerms, setAgreedTerms] = useState(false);
+  const [agreedPrivacy, setAgreedPrivacy] = useState(false);
   const [editingCard, setEditingCard] = useState<string | null>(null);
 
   // Unit conversion helpers
@@ -2263,7 +2219,7 @@ export default function OnboardingScreen() {
   const ty_pulseOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (step === 24) {
+    if (step === 23) {
       // Reset all
       ty_circleDraw.setValue(SEAL_CIRCUMFERENCE);
       ty_circleOpacity.setValue(0);
@@ -2397,7 +2353,7 @@ export default function OnboardingScreen() {
   const bp_cardTranslateY = useRef([0, 1, 2, 3].map(() => new Animated.Value(20))).current;
 
   useEffect(() => {
-    if (step === 25 && prevStepRef.current !== 26) {
+    if (step === 24 && prevStepRef.current !== 25) {
       setBpPercent(0);
       setBpStepIdx(0);
       setBpChecked([]);
@@ -2490,7 +2446,7 @@ export default function OnboardingScreen() {
         bp_progress.removeListener(listenerId);
         timers.forEach(t => clearTimeout(t));
       };
-    } else if (step === 25 && prevStepRef.current === 26) {
+    } else if (step === 24 && prevStepRef.current === 25) {
       // Coming back from notifications — show results immediately
       setBlueprintReady(true);
       setBpPercent(100);
@@ -2514,10 +2470,11 @@ export default function OnboardingScreen() {
       useMetric, heightValue, weightValue,
       currentVert, vertUnknown, goalVert, goalSkipped,
       experience, trainingDaysSelected, equipment, workoutDuration,
-      injuries, injuryNotes, sport,
+      sport,
       motivation, trainingDuration, position, competitiveLevel,
       goalTimeline, barriers, trainingEnvironment, focusPriority,
       commitmentLevel, referralSource,
+      agreedTerms, agreedPrivacy,
     });
   }, [step]);
 
@@ -2541,8 +2498,6 @@ export default function OnboardingScreen() {
       if (draft.trainingDaysSelected !== undefined) setTrainingDaysSelected(draft.trainingDaysSelected as number[]);
       if (draft.equipment !== undefined) setEquipment(draft.equipment as string[]);
       if (draft.workoutDuration !== undefined) setWorkoutDuration(draft.workoutDuration as number);
-      if (draft.injuries !== undefined) setInjuries(draft.injuries as string[]);
-      if (draft.injuryNotes !== undefined) setInjuryNotes(draft.injuryNotes as string);
       if (draft.sport !== undefined) setSport(draft.sport as string);
       if (draft.motivation !== undefined) setMotivation(draft.motivation as string);
       if (draft.trainingDuration !== undefined) setTrainingDuration(draft.trainingDuration as string);
@@ -2554,6 +2509,8 @@ export default function OnboardingScreen() {
       if (draft.focusPriority !== undefined) setFocusPriority(draft.focusPriority as string);
       if (draft.commitmentLevel !== undefined) setCommitmentLevel(draft.commitmentLevel as string);
       if (draft.referralSource !== undefined) setReferralSource(draft.referralSource as string);
+      if (draft.agreedTerms !== undefined) setAgreedTerms(draft.agreedTerms as boolean);
+      if (draft.agreedPrivacy !== undefined) setAgreedPrivacy(draft.agreedPrivacy as boolean);
 
       // If the user already completed the notification step and was redirected to
       // sign-up, the component may remount due to _layout re-routing on session
@@ -2699,7 +2656,7 @@ export default function OnboardingScreen() {
         return gender !== "";
       case 10: {
         const a = computeAge();
-        return a >= 10 && a <= 80;
+        return a >= 13 && a <= 80;
       }
       case 11:
         return heightValue > 0;
@@ -2724,16 +2681,14 @@ export default function OnboardingScreen() {
         return referralSource !== "";
       // Phase 5: Final Stretch
       case 21:
-        return true; // injuries are optional
-      case 22:
-        return true; // notes are optional
-      case 23:
         return commitmentLevel !== "";
-      case 24:
+      case 22:
+        return agreedTerms && agreedPrivacy;
+      case 23:
         return true; // thank you screen, always can proceed
-      case 25:
+      case 24:
         return blueprintReady; // blueprint, enabled after animations
-      case 26:
+      case 25:
         return false; // notification step uses its own CTAs (hideNext=true)
       default:
         return false;
@@ -2813,7 +2768,6 @@ export default function OnboardingScreen() {
     else if (focusPriority === "strength") signals.strength += 3;
     else { signals.power += 1; signals.strength += 1; signals.technique += 1; }
 
-    if (barriers.includes("injury_concerns")) { signals.technique += 2; signals.conditioning += 1; }
     if (barriers.includes("plateaued")) signals.power += 2;
 
     const sorted = Object.entries(signals).sort((a, b) => b[1] - a[1]);
@@ -2847,7 +2801,7 @@ export default function OnboardingScreen() {
       training_days: trainingDaysSelected,
       equipment,
       workout_duration_minutes: workoutDuration || undefined,
-      injury_notes: injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes.trim() : ""),
+      injury_notes: "",
       sport,
       name: "Athlete",
       motivation: motivation || undefined,
@@ -2945,10 +2899,11 @@ export default function OnboardingScreen() {
       useMetric, heightValue, weightValue,
       currentVert, vertUnknown, goalVert, goalSkipped,
       experience, trainingDaysSelected, equipment, workoutDuration,
-      injuries, injuryNotes, sport,
+      sport,
       motivation, trainingDuration, position, competitiveLevel,
       goalTimeline, barriers, trainingEnvironment, focusPriority,
       commitmentLevel, referralSource,
+      agreedTerms, agreedPrivacy,
       pendingBuild: true,
     });
     if (session) {
@@ -2970,13 +2925,10 @@ export default function OnboardingScreen() {
     if (step === TOTAL_STEPS) {
       handleCreateAccount();
     } else {
-      // Auto-skip notes step if no real injuries selected
-      if (step === 21) {
-        const hasRealInjuries = injuries.length > 0 && !injuries.every(i => i === "none");
-        if (!hasRealInjuries) {
-          setStep(23); // skip notes step
-          return;
-        }
+      // Block users under 13
+      if (step === 10 && computeAge() < 13) {
+        Alert.alert("Age Requirement", "VertAI is not available for users under 13 years old.");
+        return;
       }
       // Show info interstitials at phase transition points
       if (step === 4) {
@@ -3017,14 +2969,6 @@ export default function OnboardingScreen() {
       setStep(2);
       return;
     }
-    // Skip back over notes step if no real injuries
-    if (step === 23) {
-      const hasRealInjuries = injuries.length > 0 && !injuries.every(i => i === "none");
-      if (!hasRealInjuries) {
-        setStep(21);
-        return;
-      }
-    }
     if (step > 1) setStep((prev) => prev - 1);
   }
 
@@ -3034,20 +2978,7 @@ export default function OnboardingScreen() {
     );
   }
 
-  function toggleInjury(val: string) {
-    if (val === "none") {
-      setInjuries(["none"]);
-      return;
-    }
-    setInjuries((prev) => {
-      const filtered = prev.filter((v) => v !== "none");
-      return filtered.includes(val)
-        ? filtered.filter((v) => v !== val)
-        : [...filtered, val];
-    });
-  }
-
-  // Account choice is now step 25 in the onboarding flow
+  // Account choice is now step 24 in the onboarding flow
 
   // ─── Program Ready ───
   if (programReady) {
@@ -3056,7 +2987,6 @@ export default function OnboardingScreen() {
         currentVert={vertUnknown ? 0 : currentVert}
         goalVert={goalSkipped ? 0 : goalVert}
         trainingDays={trainingDays}
-        injuryNotes={injuries.filter(i => i !== "none").join(", ") + (injuryNotes ? ". " + injuryNotes : "")}
         onStart={() => router.replace("/(tabs)")}
       />
     );
@@ -3853,55 +3783,8 @@ export default function OnboardingScreen() {
         );
       }
 
-      // ─── Phase 5: Final Stretch (21-25) ───
+      // ─── Phase 5: Final Stretch (21-24) ───
       case 21:
-        return (
-          <>
-            <View style={s.selectGrid}>
-              {INJURY_CHIPS.map((opt) => {
-                const active = injuries.includes(opt.value);
-                const IconComp = INJURY_ICONS[opt.value];
-                const iconColor = active ? colors.apex : colors.ink3;
-                return (
-                  <SelectionCard
-                    key={opt.value}
-                    label={opt.label}
-                    selected={active}
-                    onPress={() => toggleInjury(opt.value)}
-                    icon={IconComp ? <IconComp color={iconColor} /> : undefined}
-                    iconSize="sm"
-                    horizontal
-                  />
-                );
-              })}
-            </View>
-            <View style={s.infoBanner}>
-              <View style={s.infoBannerIcon}>
-                <ShieldIcon color={colors.signal} />
-              </View>
-              <Text style={s.infoBannerText}>
-                The AI will avoid risky exercises and progress you safely. It's not a doctor — consult one for active issues.
-              </Text>
-            </View>
-          </>
-        );
-
-      case 22:
-        return (
-          <>
-            <Text style={s.sectionLabel}>NOTES (OPTIONAL)</Text>
-            <TextInput
-              style={s.textArea}
-              value={injuryNotes}
-              onChangeText={setInjuryNotes}
-              placeholder="e.g. Had ACL surgery in 2024, still feels tight sometimes..."
-              placeholderTextColor={colors.borderDark}
-              multiline
-            />
-          </>
-        );
-
-      case 23:
         return (
           <View style={s.selectGrid}>
             {COMMITMENT_OPTIONS.map((opt) => {
@@ -3919,7 +3802,70 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 24:
+      case 22:
+        return (
+          <View style={{ gap: 20 }}>
+            {/* Terms of Service */}
+            <TouchableOpacity
+              style={s.legalRow}
+              onPress={() => setAgreedTerms(!agreedTerms)}
+              activeOpacity={0.7}
+            >
+              <View style={[s.legalCheckbox, agreedTerms && s.legalCheckboxChecked]}>
+                {agreedTerms && (
+                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                    <Path d="M5 13l4 4L19 7" stroke={colors.bg} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
+                )}
+              </View>
+              <Text style={s.legalText}>
+                I agree to the{" "}
+                <Text
+                  style={s.legalLink}
+                  onPress={() => Linking.openURL("https://www.vertaiapp.com/terms")}
+                >
+                  Terms of Service
+                </Text>
+              </Text>
+            </TouchableOpacity>
+
+            {/* Privacy Policy */}
+            <TouchableOpacity
+              style={s.legalRow}
+              onPress={() => setAgreedPrivacy(!agreedPrivacy)}
+              activeOpacity={0.7}
+            >
+              <View style={[s.legalCheckbox, agreedPrivacy && s.legalCheckboxChecked]}>
+                {agreedPrivacy && (
+                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                    <Path d="M5 13l4 4L19 7" stroke={colors.bg} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
+                )}
+              </View>
+              <Text style={s.legalText}>
+                I agree to the{" "}
+                <Text
+                  style={s.legalLink}
+                  onPress={() => Linking.openURL("https://www.vertaiapp.com/privacy")}
+                >
+                  Privacy Policy
+                </Text>
+              </Text>
+            </TouchableOpacity>
+
+            {/* Disclaimer */}
+            <View style={s.infoBanner}>
+              <View style={s.infoBannerIcon}>
+                <ShieldIcon color={colors.signal} />
+              </View>
+              <Text style={s.infoBannerText}>
+                VertAI generates AI-powered training programs. This is not medical advice — consult a healthcare professional before starting any exercise program.
+              </Text>
+            </View>
+          </View>
+        );
+
+      case 23:
         return (
           <View style={s.thankYouContainer}>
             {/* Checkmark Seal */}
@@ -4029,7 +3975,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 25: {
+      case 24: {
         if (blueprintReady) {
           // ── Results screen ──
           const vertGain = calcVerticalPotential();
@@ -4214,7 +4160,7 @@ export default function OnboardingScreen() {
         );
       }
 
-      case 26: {
+      case 25: {
         // ── Notification permission screen ──
         async function handleEnableNotifications() {
           try {
@@ -4377,23 +4323,20 @@ export default function OnboardingScreen() {
     },
     // Phase 5: Final Stretch
     21: {
-      title: "Anything the AI should know?",
-    },
-    22: {
-      title: "Add a note",
-      subtitle: "Optional — helps us work around your issue.",
-    },
-    23: {
       title: "How committed are you?",
       subtitle: "No wrong answer — this sets your intensity.",
+    },
+    22: {
+      title: "Almost there",
+      subtitle: "Please review and accept to continue.",
+    },
+    23: {
+      title: "",
     },
     24: {
       title: "",
     },
     25: {
-      title: "",
-    },
-    26: {
       title: "",
     },
   };
@@ -4408,11 +4351,11 @@ export default function OnboardingScreen() {
         step={step}
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
-        onBack={(step > 1 && step < 25) || step === 26 ? handleBack : undefined}
-        nextLabel={step === 25 && blueprintReady ? "Continue" : "Continue"}
+        onBack={(step > 1 && step < 24) || step === 25 ? handleBack : undefined}
+        nextLabel={step === 24 && blueprintReady ? "Continue" : "Continue"}
         nextDisabled={!canProceed()}
-        hideNext={(step === 25 && !blueprintReady) || step === 26}
-        fillContent={step === 5 || step === 6 || step === 11 || step === 12 || step === 26}
+        hideNext={(step === 24 && !blueprintReady) || step === 25}
+        fillContent={step === 5 || step === 6 || step === 11 || step === 12 || step === 25}
         secondaryAction={
           step === 5 ? (
             <TouchableOpacity
@@ -6436,5 +6379,36 @@ const s = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
     color: colors.ink3,
+  },
+  legalRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 14,
+    paddingVertical: 6,
+  },
+  legalCheckbox: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: colors.border,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: colors.bg,
+  },
+  legalCheckboxChecked: {
+    backgroundColor: colors.apex,
+    borderColor: colors.apex,
+  },
+  legalText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink,
+    lineHeight: 22,
+  },
+  legalLink: {
+    color: colors.apex,
+    textDecorationLine: "underline" as const,
   },
 });

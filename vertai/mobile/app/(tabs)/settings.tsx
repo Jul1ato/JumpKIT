@@ -10,15 +10,19 @@ import {
   ActivityIndicator,
   Modal,
   TextInput,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '@/constants/theme';
+import * as Notifications from 'expo-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
+import { registerPushToken, exportUserData } from '@/services/api';
+import { savePushToken, clearPushToken } from '@/services/storage';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -33,7 +37,46 @@ export default function SettingsScreen() {
   const [resendTimer, setResendTimer] = useState(0);
   const [canResend, setCanResend] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
 
+  useEffect(() => {
+    AsyncStorage.getItem('@vertai/push_token').then((token) => {
+      setNotificationsEnabled(!!token);
+    });
+  }, []);
+
+  const toggleNotifications = async () => {
+    if (notificationsEnabled) {
+      await registerPushToken(null);
+      await clearPushToken();
+      setNotificationsEnabled(false);
+    } else {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Notifications Disabled', 'Please enable notifications in your device Settings to receive workout reminders.');
+        return;
+      }
+      const tokenData = await Notifications.getExpoPushTokenAsync();
+      await registerPushToken(tokenData.data);
+      await savePushToken(tokenData.data);
+      setNotificationsEnabled(true);
+    }
+  };
+
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportData = async () => {
+    setExporting(true);
+    try {
+      const data = await exportUserData();
+      const json = JSON.stringify(data, null, 2);
+      await Share.share({ message: json, title: 'VertAI Data Export' });
+    } catch {
+      Alert.alert('Export Failed', 'Could not export your data. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
@@ -82,7 +125,7 @@ export default function SettingsScreen() {
   const handleDeleteAccount = () => {
     Alert.alert(
       'Delete Account',
-      'Are you sure you want to permanently delete your account? This will delete all your data including your training program, workout history, and progress. This action cannot be undone.',
+      'Are you sure you want to permanently delete your account? This will delete all your data including your training program, workout history, and progress. This action cannot be undone.\n\nIf you have an active subscription, please cancel it in the App Store first. Deleting your account does not automatically cancel Apple billing.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -184,6 +227,18 @@ export default function SettingsScreen() {
               <Text style={styles.unitsText}>{weightUnits === 'lbs' ? 'Pounds' : 'Kilograms'}</Text>
             </View>
           </Pressable>
+          <View style={styles.divider} />
+          <Pressable style={styles.row} onPress={toggleNotifications}>
+            <View style={styles.rowLeft}>
+              <Ionicons name="notifications-outline" size={20} color={colors.ink2} />
+              <Text style={styles.rowLabel}>Push Notifications</Text>
+            </View>
+            <View style={[styles.unitsPill, notificationsEnabled && { backgroundColor: colors.apex + '18' }]}>
+              <Text style={[styles.unitsText, notificationsEnabled && { color: colors.apex }]}>
+                {notificationsEnabled ? 'On' : 'Off'}
+              </Text>
+            </View>
+          </Pressable>
         </View>
 
         {/* Support */}
@@ -207,6 +262,22 @@ export default function SettingsScreen() {
             <View style={styles.rowLeft}>
               <Ionicons name="mail-outline" size={20} color={colors.ink2} />
               <Text style={styles.rowLabel}>Contact Support</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+          </Pressable>
+          <View style={styles.divider} />
+          <Pressable
+            style={styles.row}
+            onPress={handleExportData}
+            disabled={exporting}
+          >
+            <View style={styles.rowLeft}>
+              {exporting ? (
+                <ActivityIndicator size={20} color={colors.ink2} />
+              ) : (
+                <Ionicons name="download-outline" size={20} color={colors.ink2} />
+              )}
+              <Text style={styles.rowLabel}>Download My Data</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
           </Pressable>

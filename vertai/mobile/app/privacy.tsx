@@ -71,8 +71,8 @@ export default function PrivacyPolicyScreen() {
           We use the following third-party services:{'\n'}
           {'\n'}• <Text style={styles.bold}>Supabase</Text> — authentication and data storage{'\n'}•{' '}
           <Text style={styles.bold}>Apple Sign-In / Google Sign-In</Text> — account authentication
-          {'\n'}• <Text style={styles.bold}>AI Processing</Text> — video analysis for coaching
-          feedback{'\n'}
+          {'\n'}• <Text style={styles.bold}>Anthropic (Claude AI)</Text> — your athletic profile, workout measurements, and coaching data are processed by Anthropic's Claude AI to generate training programs, analyze jump form, and provide coaching feedback. Video recordings are NOT sent to Anthropic — only the extracted measurements.{'\n'}
+          {'\n'}• <Text style={styles.bold}>RevenueCat</Text> — subscription and payment management{'\n'}
           {'\n'}These services have their own privacy policies governing how they handle your data.
         </Text>
 

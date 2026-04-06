@@ -364,7 +364,7 @@ function CoachFirstTimeHero({ onAnalyze }: { onAnalyze: () => void }) {
 export default function CoachScreen() {
   const { openChat } = useContext(ChatContext);
   const { formatInches } = useUnits();
-  const { session, coaching, loading, loadingMsg, startAnalysis, cancelAnalysis } = useCoachAnalysis();
+  const { session, coaching, loading, initialLoading, loadingMsg, startAnalysis, cancelAnalysis } = useCoachAnalysis();
   const [tip, setTip] = useState<string | null>(null);
   const [resultsReady, setResultsReady] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -399,7 +399,7 @@ export default function CoachScreen() {
   }, []);
 
   // First-time free user: no measurements yet, not loading
-  const isFirstTimeView = !hasMeasurements && !loading && !hasCoaching;
+  const isFirstTimeView = !hasMeasurements && !loading && !hasCoaching && !initialLoading;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -423,8 +423,12 @@ export default function CoachScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── FIRST-TIME VIEW: full hero onboarding experience ── */}
-        {isFirstTimeView ? (
+        {/* ── INITIAL LOADING ── */}
+        {initialLoading ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 80 }}>
+            <ActivityIndicator size="large" color={colors.apex} />
+          </View>
+        ) : isFirstTimeView ? (
           <CoachFirstTimeHero
             onAnalyze={startAnalysis}
           />

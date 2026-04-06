@@ -296,6 +296,17 @@ export async function uploadVideo(
 }
 
 
+/** Fetch the user's most recent completed session (with measurements + coaching). */
+export async function fetchLatestSession(): Promise<JumpSession | null> {
+  const res = await fetchWithTimeout(`${API_BASE}/sessions/latest`, {
+    headers: await authHeaders(),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to fetch latest session (${res.status})`);
+  return res.json();
+}
+
+
 /** Fetch a session by ID (includes measurements + coaching when ready). */
 export async function getSession(sessionId: string): Promise<JumpSession> {
   const res = await fetchWithTimeout(`${API_BASE}/sessions/${sessionId}`, {
@@ -617,6 +628,16 @@ export async function registerPushToken(token: string | null): Promise<void> {
     const text = await res.text();
     throw new Error(`Push token registration failed (${res.status}): ${text}`);
   }
+}
+
+
+/** Export all user data as JSON (GDPR data portability). */
+export async function exportUserData(): Promise<Record<string, unknown>> {
+  const res = await fetchWithTimeout(`${API_BASE}/users/me/data-export`, {
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to export data");
+  return res.json();
 }
 
 

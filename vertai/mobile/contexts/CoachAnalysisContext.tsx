@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import { Alert, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router as expoRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { uploadVideo, pollSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { uploadVideo, pollSession, fetchLatestSession, type CoachingOutput, type JumpSession } from '@/services/api';
 
 const SEEN_INSTRUCTIONS_KEY = '@vertai_seen_record_instructions';
 
@@ -11,6 +11,7 @@ type CoachAnalysisContextType = {
   session: JumpSession | null;
   coaching: CoachingOutput | null;
   loading: boolean;
+  initialLoading: boolean;
   loadingMsg: string;
   showInstructions: boolean;
   startAnalysis: () => Promise<void>;
@@ -23,6 +24,7 @@ const CoachAnalysisContext = createContext<CoachAnalysisContextType>({
   session: null,
   coaching: null,
   loading: false,
+  initialLoading: true,
   loadingMsg: '',
   showInstructions: false,
   startAnalysis: async () => {},
@@ -40,8 +42,29 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState('');
+  const [initialLoading, setInitialLoading] = useState(true);
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
+
+  /** Load previous session data on mount */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const latest = await fetchLatestSession();
+        if (cancelled) return;
+        if (latest) {
+          setSession(latest);
+          setCoaching(latest.coaching ?? null);
+        }
+      } catch {
+        // Silently fail — fallback to first-time view
+      } finally {
+        if (!cancelled) setInitialLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   /** Cancel a stuck analysis */
   const cancelAnalysis = useCallback(() => {
@@ -124,7 +147,7 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   }, [proceedToRecord]);
 
   return (
-    <CoachAnalysisContext.Provider value={{ session, coaching, loading, loadingMsg, showInstructions, startAnalysis, analyzeVideo, cancelAnalysis, handleInstructionsDone }}>
+    <CoachAnalysisContext.Provider value={{ session, coaching, loading, initialLoading, loadingMsg, showInstructions, startAnalysis, analyzeVideo, cancelAnalysis, handleInstructionsDone }}>
       {children}
     </CoachAnalysisContext.Provider>
   );

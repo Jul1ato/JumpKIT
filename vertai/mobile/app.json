@@ -16,6 +16,12 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vertai.app",
       "usesAppleSignIn": true,
+      "infoPlist": {
+        "UIApplicationSceneManifest": {
+          "UIApplicationSupportsMultipleScenes": false,
+          "UISceneConfigurations": {}
+        }
+      },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {
