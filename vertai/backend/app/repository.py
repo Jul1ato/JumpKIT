@@ -1,6 +1,7 @@
 """Data access layer — replaces in-memory store.py with Supabase queries."""
 
 import logging
+import os
 import uuid
 from datetime import datetime, timezone
 
@@ -97,6 +98,13 @@ def delete_user(user_id: str) -> bool:
     sessions = get_user_sessions(user_id, limit=1000)
     for session in sessions:
         session_id = session["id"]
+        # Delete video file from disk
+        video_url = session.get("video_url")
+        if video_url and os.path.isfile(video_url):
+            try:
+                os.remove(video_url)
+            except OSError:
+                logger.warning("Could not delete video file: %s", video_url)
         client.table("coaching_outputs").delete().eq("session_id", session_id).execute()
         client.table("measurement_sets").delete().eq("session_id", session_id).execute()
     client.table("jump_sessions").delete().eq("user_id", user_id).execute()
@@ -284,6 +292,10 @@ def create_measurement(data: dict) -> dict:
         "vertical_inches": data.get("vertical_inches"),
         "confidence_scores": data.get("confidence_scores", {}),
         "annotated_frames": data.get("annotated_frames"),
+        "takeoff_velocity_mps": data.get("takeoff_velocity_mps"),
+        "landing_knee_angle": data.get("landing_knee_angle"),
+        "landing_hip_angle": data.get("landing_hip_angle"),
+        "landing_trunk_lean": data.get("landing_trunk_lean"),
     }
     result = get_client().table("measurement_sets").insert(row).execute()
     return result.data[0]

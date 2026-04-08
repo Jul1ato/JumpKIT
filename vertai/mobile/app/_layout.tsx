@@ -25,6 +25,7 @@ import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { SubscriptionProvider, useSubscription } from '../contexts/SubscriptionContext';
 import { UnitsProvider } from '../contexts/UnitsContext';
+import { CoachAnalysisProvider } from '../contexts/CoachAnalysisContext';
 import { isOnboardingComplete, setOnboardingComplete, getPushToken, savePushToken } from '../services/storage';
 import { checkUserExists, registerPushToken } from '../services/api';
 
@@ -205,7 +206,9 @@ export default function RootLayout() {
       <AuthProvider>
         <SubscriptionProvider>
           <UnitsProvider>
-            <RootNavigator />
+            <CoachAnalysisProvider>
+              <RootNavigator />
+            </CoachAnalysisProvider>
           </UnitsProvider>
         </SubscriptionProvider>
       </AuthProvider>

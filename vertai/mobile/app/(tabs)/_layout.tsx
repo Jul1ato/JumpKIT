@@ -7,7 +7,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import ChatModal from '@/components/ChatModal';
 import RecordInstructionsModal from '@/components/RecordInstructionsModal';
 
-import { CoachAnalysisProvider, useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
+import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 
 // Context so child screens can open the chat modal
 export const ChatContext = createContext<{ openChat: () => void }>({ openChat: () => {} });
@@ -169,9 +169,7 @@ export default function TabLayout() {
 
   return (
     <ChatContext.Provider value={{ openChat: () => setChatVisible(true) }}>
-      <CoachAnalysisProvider>
-        <TabLayoutInner />
-      </CoachAnalysisProvider>
+      <TabLayoutInner />
       <ChatModal visible={chatVisible} onClose={() => setChatVisible(false)} />
     </ChatContext.Provider>
   );

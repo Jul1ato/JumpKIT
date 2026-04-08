@@ -12,7 +12,7 @@ from app.cv.constants import OPTIMAL_RANGES
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "v1.0"
-MODEL_ID = "claude-sonnet-4-5-20250514"
+MODEL_ID = "claude-3-haiku-20240307"
 
 # ---------- Exceptions ----------
 
@@ -231,8 +231,7 @@ def _build_user_prompt(
     if focus:
         lines.append(f"Focus priority: {focus}")
 
-    injury = user.get("injury_notes")
-    lines.append(f"Injury notes: {injury}" if injury else "No injuries noted.")
+    lines.append("No injuries noted.")
     lines.append("")
 
     # Previous sessions (most recent first, max 5)

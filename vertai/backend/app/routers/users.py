@@ -206,6 +206,40 @@ def delete_user_account(
     return {"status": "deleted", "user_id": user_id}
 
 
+@router.get("/me/data-export")
+def export_user_data(user_id: str = Depends(get_current_user)):
+    """Return all user data as JSON for GDPR data portability."""
+    user = repo.get_user(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    program = repo.get_active_program(user_id)
+    workout_logs = repo.get_workout_logs(user_id, limit=10000)
+    sessions = repo.get_user_sessions(user_id, limit=10000)
+    milestones = repo.get_milestones(user_id)
+    chat_history = repo.get_chat_history(user_id, limit=10000)
+
+    # Enrich sessions with measurements and coaching
+    for session in sessions:
+        session["measurements"] = repo.get_measurement(session["id"])
+        session["coaching"] = repo.get_coaching(session["id"])
+        # Don't include local file paths
+        session.pop("video_url", None)
+
+    # Remove sensitive/internal fields from user profile
+    user.pop("push_token", None)
+
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "profile": user,
+        "program": program,
+        "workout_logs": workout_logs,
+        "jump_sessions": sessions,
+        "milestones": milestones,
+        "chat_history": chat_history,
+    }
+
+
 @router.get("/me/dashboard", response_model=DashboardData)
 def get_dashboard(user_id: str = Depends(get_current_user)):
     user = repo.get_user(user_id)

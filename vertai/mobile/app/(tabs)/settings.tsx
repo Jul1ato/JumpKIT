@@ -284,7 +284,7 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <Pressable
             style={styles.row}
-            onPress={() => router.push('/privacy')}
+            onPress={() => Linking.openURL('https://www.vertaiapp.com/privacy')}
           >
             <View style={styles.rowLeft}>
               <Ionicons name="document-text-outline" size={20} color={colors.ink2} />
@@ -295,7 +295,7 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <Pressable
             style={styles.row}
-            onPress={() => router.push('/terms')}
+            onPress={() => Linking.openURL('https://www.vertaiapp.com/terms')}
           >
             <View style={styles.rowLeft}>
               <Ionicons name="reader-outline" size={20} color={colors.ink2} />

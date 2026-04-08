@@ -9,7 +9,7 @@ import { supabase } from "./supabase";
 
 // Change this to your machine's LAN IP when testing on a physical device.
 // For simulators: "http://localhost:8000" usually works.
-const API_BASE = __DEV__ ? "http://172.20.10.4:8000" : "http://localhost:8000";
+const API_BASE = __DEV__ ? "http://192.168.1.4:8000" : "http://localhost:8000";
 
 const DEFAULT_TIMEOUT_MS = 10_000; // 10 seconds
 

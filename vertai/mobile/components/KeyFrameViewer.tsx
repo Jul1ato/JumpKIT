@@ -7,15 +7,13 @@ import {
   ScrollView,
   Pressable,
   Dimensions,
+  Modal,
+  StatusBar,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
 } from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { colors, fonts, radii, spacing } from '@/constants/theme';
 import type { MeasurementSet, AnalysisItem } from '@/services/api';
@@ -72,6 +70,7 @@ export default function KeyFrameViewer({
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [showOverlay, setShowOverlay] = useState<string | null>(null);
+  const [zoomEntry, setZoomEntry] = useState<{ key: string; label: string; uri: string } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
 
   if (entries.length === 0) return null;
@@ -149,7 +148,8 @@ export default function KeyFrameViewer({
           <Pressable
             key={entry.key}
             style={styles.card}
-            onPress={() => toggleOverlay(entry.key)}
+            onPress={() => setZoomEntry(entry)}
+            onLongPress={() => toggleOverlay(entry.key)}
           >
             <View style={styles.imageWrap}>
               <Image source={{ uri: entry.uri }} style={styles.image} resizeMode="contain" />
@@ -186,10 +186,10 @@ export default function KeyFrameViewer({
                 </View>
               )}
 
-              {/* Tap to explore hint when no overlay */}
+              {/* Tap to zoom hint */}
               {showOverlay !== entry.key && (
                 <View style={styles.exploreHint}>
-                  <Text style={styles.exploreHintText}>Tap to explore</Text>
+                  <Text style={styles.exploreHintText}>Tap to zoom</Text>
                 </View>
               )}
             </View>
@@ -227,7 +227,130 @@ export default function KeyFrameViewer({
           );
         })}
       </View>
+
+      {/* Zoom modal */}
+      {zoomEntry && (
+        <ZoomModal
+          entries={entries}
+          initialIndex={entries.findIndex((e) => e.key === zoomEntry.key)}
+          measurements={measurements}
+          analysis={analysis}
+          onClose={() => setZoomEntry(null)}
+          getMetricValue={getMetricValue}
+          getMetricStatus={getMetricStatus}
+          statusBg={statusBg}
+        />
+      )}
     </View>
+  );
+}
+
+const SCREEN_HEIGHT = Dimensions.get('window').height;
+
+function ZoomModal({
+  entries,
+  initialIndex,
+  measurements,
+  onClose,
+  getMetricValue,
+  getMetricStatus,
+  statusBg,
+}: {
+  entries: { key: string; label: string; uri: string }[];
+  initialIndex: number;
+  measurements?: MeasurementSet | null;
+  analysis?: AnalysisItem[];
+  onClose: () => void;
+  getMetricValue: (key: string) => string;
+  getMetricStatus: (key: string) => string;
+  statusBg: (status: string) => string;
+}) {
+  const insets = useSafeAreaInsets();
+  const [currentIdx, setCurrentIdx] = useState(Math.max(0, initialIndex));
+  const zoomScrollRef = useRef<ScrollView>(null);
+  const didLayout = useRef(false);
+
+  const onLayout = useCallback(() => {
+    if (!didLayout.current && initialIndex > 0) {
+      didLayout.current = true;
+      setTimeout(() => {
+        zoomScrollRef.current?.scrollTo({ x: initialIndex * SCREEN_WIDTH, animated: false });
+      }, 50);
+    }
+  }, [initialIndex]);
+
+  const onZoomScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    setCurrentIdx(Math.min(idx, entries.length - 1));
+  }, [entries.length]);
+
+  const current = entries[currentIdx];
+  const metrics = PHASE_METRICS[current?.key] || [];
+
+  return (
+    <Modal visible animationType="fade" onRequestClose={onClose}>
+      <StatusBar barStyle="light-content" />
+      <View style={styles.zoomBg}>
+        {/* Header */}
+        <View style={[styles.zoomHeader, { paddingTop: insets.top + 8 }]}>
+          <Text style={styles.zoomTitle}>{current?.label}</Text>
+          <Text style={styles.zoomCounter}>{currentIdx + 1} / {entries.length}</Text>
+          <Pressable onPress={onClose} hitSlop={16} style={styles.zoomCloseBtn}>
+            <Text style={styles.zoomCloseText}>Done</Text>
+          </Pressable>
+        </View>
+
+        {/* Swipeable frames */}
+        <ScrollView
+          ref={zoomScrollRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={onZoomScroll}
+          scrollEventThrottle={16}
+          onLayout={onLayout}
+          style={styles.zoomScroll}
+        >
+          {entries.map((entry) => (
+            <View key={entry.key} style={styles.zoomPage}>
+              <Image
+                source={{ uri: entry.uri }}
+                style={styles.zoomImage}
+                resizeMode="contain"
+              />
+            </View>
+          ))}
+        </ScrollView>
+
+        {/* Dot indicators */}
+        <View style={styles.zoomDots}>
+          {entries.map((_, i) => (
+            <View key={i} style={[styles.zoomDot, i === currentIdx && styles.zoomDotActive]} />
+          ))}
+        </View>
+
+        {/* Metrics bar at bottom */}
+        {measurements && metrics.length > 0 && (
+          <View style={[styles.zoomMetrics, { paddingBottom: insets.bottom + 12 }]}>
+            {metrics.map((metric) => {
+              const value = getMetricValue(metric.key);
+              const status = getMetricStatus(metric.key);
+              return (
+                <View key={metric.key} style={[styles.zoomMetricChip, { backgroundColor: statusBg(status) }]}>
+                  <Text style={styles.zoomMetricLabel}>{metric.label}</Text>
+                  <Text style={styles.zoomMetricValue}>{value}</Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {/* Swipe hint */}
+        <View style={[styles.zoomHint, { bottom: insets.bottom + (metrics.length > 0 ? 80 : 20) }]}>
+          <Text style={styles.zoomHintText}>Swipe to see other frames</Text>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -369,5 +492,111 @@ const styles = StyleSheet.create({
   },
   timelineLabelActive: {
     color: colors.signal,
+  },
+
+  // Zoom modal
+  zoomBg: { flex: 1, backgroundColor: '#000' },
+  zoomHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    zIndex: 10,
+  },
+  zoomTitle: {
+    fontFamily: fonts.display700,
+    fontSize: 18,
+    color: '#fff',
+    flex: 1,
+  },
+  zoomCounter: {
+    fontFamily: fonts.data,
+    fontSize: 12,
+    letterSpacing: 2,
+    color: 'rgba(255,255,255,0.5)',
+    marginRight: 12,
+  },
+  zoomCloseBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: radii.full,
+  },
+  zoomCloseText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: '#fff',
+  },
+  zoomScroll: {
+    flex: 1,
+  },
+  zoomPage: {
+    width: SCREEN_WIDTH,
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomImage: {
+    width: SCREEN_WIDTH,
+    height: SCREEN_WIDTH * (4 / 3),
+  },
+  zoomDots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  zoomDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+  },
+  zoomDotActive: {
+    backgroundColor: '#fff',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  zoomMetrics: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 10,
+    paddingTop: 8,
+    paddingHorizontal: 20,
+  },
+  zoomMetricChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: radii.full,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  zoomMetricLabel: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: 'rgba(255,255,255,0.8)',
+    textTransform: 'uppercase',
+  },
+  zoomMetricValue: {
+    fontFamily: fonts.data,
+    fontSize: 16,
+    color: '#fff',
+  },
+  zoomHint: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  zoomHintText: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: 'rgba(255,255,255,0.35)',
+    textTransform: 'uppercase',
   },
 });

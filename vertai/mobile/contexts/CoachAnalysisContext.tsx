@@ -3,7 +3,9 @@ import { Alert, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router as expoRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
 import { uploadVideo, pollSession, fetchLatestSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { useAuth } from './AuthContext';
 
 const SEEN_INSTRUCTIONS_KEY = '@vertai_seen_record_instructions';
 
@@ -38,6 +40,7 @@ export function useCoachAnalysis() {
 }
 
 export function CoachAnalysisProvider({ children }: { children: React.ReactNode }) {
+  const { session: authSession, loading: authLoading } = useAuth();
   const [session, setSession] = useState<JumpSession | null>(null);
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,10 +48,25 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [initialLoading, setInitialLoading] = useState(true);
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
+  const hasFetchedRef = useRef(false);
 
-  /** Load previous session data on mount */
+  /** Load previous session data once auth is ready */
   useEffect(() => {
+    // Wait for auth to finish loading
+    if (authLoading) return;
+
+    // No authenticated user — skip fetch, show first-time view
+    if (!authSession) {
+      setInitialLoading(false);
+      return;
+    }
+
+    // Only fetch once
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
+
     let cancelled = false;
+
     (async () => {
       try {
         const latest = await fetchLatestSession();
@@ -64,7 +82,7 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [authLoading, authSession]);
 
   /** Cancel a stuck analysis */
   const cancelAnalysis = useCallback(() => {
@@ -76,14 +94,16 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const analyzeVideo = useCallback((videoUri: string) => {
     if (loading) return;
 
+    setLoading(true);
+    setLoadingMsg('Uploading video...');
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+
     (async () => {
       let msgTimer: ReturnType<typeof setInterval> | null = null;
       try {
-        setLoading(true);
-        setLoadingMsg('Uploading video...');
-
         const { session_id } = await uploadVideo(videoUri);
         setLoadingMsg('Detecting pose...');
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
         // Poll with progressive status messages
         const statusMessages = [
@@ -96,6 +116,7 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
           msgIdx++;
           if (msgIdx < statusMessages.length) {
             setLoadingMsg(statusMessages[msgIdx]);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
           }
         }, 5000);
 
@@ -103,11 +124,13 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
         clearInterval(msgTimer);
 
         if (completed.status === 'failed') {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
           Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
           setLoading(false);
           return;
         }
 
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         setSession(completed);
         setCoaching(completed.coaching ?? null);
         setLoading(false);

@@ -434,7 +434,40 @@ export default function CoachScreen() {
           />
         ) : (
           <>
-            {/* ── MEASUREMENTS (visible to all users who have them) ── */}
+            {/* ── FULL-SCREEN LOADING ── */}
+            {loading ? (
+              <View style={styles.loadingScreen}>
+                <View style={styles.loadingCard}>
+                  <View style={styles.loadingIconWrap}>
+                    <ActivityIndicator size="large" color={colors.signal} />
+                  </View>
+                  <Text style={styles.loadingTitle}>Analyzing Your Jump</Text>
+                  <Text style={styles.loadingSubtitle}>This usually takes 15–30 seconds</Text>
+                  <View style={styles.loadingSteps}>
+                    {['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching'].map((step, i) => {
+                      const allSteps = ['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching'];
+                      const currentIdx = allSteps.findIndex(s => loadingMsg.toLowerCase().includes(s.toLowerCase().split(' ')[0]));
+                      const isCurrent = i === currentIdx;
+                      const isPast = i < currentIdx;
+                      return (
+                        <View key={i} style={styles.loadingStepRow}>
+                          <View style={[styles.loadingStepDot, isPast && styles.loadingStepDotDone, isCurrent && styles.loadingStepDotActive]} />
+                          <Text style={[styles.loadingStepText, (isCurrent || isPast) && styles.loadingStepTextActive, isCurrent && styles.loadingStepTextCurrent]}>{step}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                  <Pressable
+                    onPress={cancelAnalysis}
+                    style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={styles.cancelBtnText}>Cancel</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+            <>
+            {/* ── MEASUREMENTS ── */}
             {hasMeasurements && (
               <>
                 {session?.recorded_at && (
@@ -446,75 +479,21 @@ export default function CoachScreen() {
               </>
             )}
 
-            {/* Primary CTA */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                styles.primaryBtnSignal,
-                styles.primaryBtnFull,
-                pressed && { opacity: 0.88 },
-                loading && { opacity: 0.7 },
-              ]}
-              onPress={startAnalysis}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <CameraIcon />
-              )}
-              <Text style={styles.primaryBtnText}>
-                {loading ? loadingMsg : 'Record New Jump'}
-              </Text>
-            </Pressable>
-
-            {/* Secondary Actions */}
-            <View style={styles.secondaryRow}>
-              <Pressable style={styles.secondaryBtn} onPress={() => openChat()}>
-                <CoachIcon color={colors.apex} size={15} />
-                <Text style={styles.secondaryBtnText}>Ask Coach</Text>
-              </Pressable>
-              <View style={styles.secondaryDivider} />
-              <Pressable style={styles.secondaryBtn}>
-                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={colors.ink2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="M12 20h9" /><Path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </Svg>
-                <Text style={styles.secondaryBtnText}>History</Text>
-              </Pressable>
-            </View>
-
-            {/* Loading State */}
-            {loading && (
-              <View style={styles.loadingCard}>
-                <View style={styles.loadingIconWrap}>
-                  <ActivityIndicator size="large" color={colors.signal} />
-                </View>
-                <Text style={styles.loadingText}>{loadingMsg}</Text>
-                <View style={styles.loadingSteps}>
-                  {['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching'].map((step, i) => {
-                    const isCurrent = loadingMsg.toLowerCase().includes(step.toLowerCase().split(' ')[0]);
-                    const isPast = ['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching']
-                      .indexOf(step) < ['Uploading video', 'Detecting pose', 'Measuring joint angles', 'Calculating jump height', 'Generating coaching']
-                      .findIndex(s => loadingMsg.toLowerCase().includes(s.toLowerCase().split(' ')[0]));
-                    return (
-                      <View key={i} style={styles.loadingStepRow}>
-                        <View style={[styles.loadingStepDot, (isCurrent || isPast) && styles.loadingStepDotActive]} />
-                        <Text style={[styles.loadingStepText, (isCurrent || isPast) && styles.loadingStepTextActive]}>{step}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-                <Pressable
-                  onPress={cancelAnalysis}
-                  style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}
-                >
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
-                </Pressable>
-              </View>
+            {/* ── ANNOTATED KEY FRAMES ── */}
+            {session?.measurements?.annotated_frames && (
+              <AnimatedSection animate={resultsReady} delay={120}>
+                <SectionLabel label="Key Frames" />
+                <KeyFrameViewer
+                  frames={session.measurements.annotated_frames}
+                  measurements={session.measurements}
+                  analysis={analysis}
+                  onMetricTap={handleMetricTap}
+                />
+              </AnimatedSection>
             )}
 
-            {/* ── COACHING (Pro only) ── */}
-            {hasCoaching ? (
+            {/* ── COACHING FEEDBACK ── */}
+            {hasCoaching && (
               <>
                 {/* Today's Coaching Tip */}
                 {tip && (
@@ -532,21 +511,8 @@ export default function CoachScreen() {
                   </>
                 )}
 
-                {/* Annotated Key Frames */}
-                {!loading && session?.measurements?.annotated_frames && (
-                  <AnimatedSection animate={resultsReady} delay={120}>
-                    <SectionLabel label="Key Frames" />
-                    <KeyFrameViewer
-                      frames={session.measurements.annotated_frames}
-                      measurements={session.measurements}
-                      analysis={analysis}
-                      onMetricTap={handleMetricTap}
-                    />
-                  </AnimatedSection>
-                )}
-
                 {/* Analysis */}
-                {!loading && analysis.length > 0 && (
+                {analysis.length > 0 && (
                   <AnimatedSection animate={resultsReady} delay={300}>
                     <SectionLabel label="Latest Analysis" />
                     {analysis.map((item, i) => (
@@ -572,7 +538,7 @@ export default function CoachScreen() {
                 )}
 
                 {/* Recommendations */}
-                {!loading && recommendations.length > 0 && (
+                {recommendations.length > 0 && (
                   <AnimatedSection animate={resultsReady} delay={480}>
                     <SectionLabel label="Recommendations" />
                     {recommendations.map((rec) => (
@@ -587,7 +553,7 @@ export default function CoachScreen() {
                 )}
 
                 {/* Nudge */}
-                {!loading && coaching?.nudge_text && (
+                {coaching?.nudge_text && (
                   <AnimatedSection animate={resultsReady} delay={600}>
                     <View style={styles.nudgeCard}>
                       <Text style={styles.nudgeText}>{coaching.nudge_text}</Text>
@@ -595,7 +561,21 @@ export default function CoachScreen() {
                   </AnimatedSection>
                 )}
               </>
-            ) : null}
+            )}
+
+            {/* Record again — bottom of results */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.recordAgainBtn,
+                pressed && { opacity: 0.88 },
+              ]}
+              onPress={startAnalysis}
+            >
+              <CameraIcon />
+              <Text style={styles.recordAgainText}>Record New Jump</Text>
+            </Pressable>
+            </>
+            )}
           </>
         )}
 
@@ -652,6 +632,10 @@ const styles = StyleSheet.create({
   primaryBtnSignal: { backgroundColor: colors.signal },
   primaryBtnText: { fontFamily: fonts.display700, fontSize: 15, color: '#fff', letterSpacing: 0.1 },
 
+  // ── Record Again (bottom of results) ──
+  recordAgainBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radii.lg, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, marginTop: 20 },
+  recordAgainText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.ink2 },
+
   // ── Secondary Actions Row ──
   secondaryRow: { flexDirection: 'row', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, marginBottom: 20, overflow: 'hidden' },
   secondaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 13 },
@@ -686,16 +670,20 @@ const styles = StyleSheet.create({
   feedbackDesc: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, lineHeight: 20 },
 
   // ── Loading Card ──
-  loadingCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 32, alignItems: 'center', marginVertical: 8 },
-  loadingIconWrap: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.signalLight, borderWidth: 1.5, borderColor: 'rgba(26,79,255,0.15)', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  loadingText: { fontFamily: fonts.display700, fontSize: 15, color: colors.ink, marginBottom: 16 },
-  loadingSteps: { gap: 8, alignItems: 'flex-start', width: '100%', paddingHorizontal: 16 },
-  loadingStepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  loadingStepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
-  loadingStepDotActive: { backgroundColor: colors.signal },
-  loadingStepText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3 },
+  loadingScreen: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 40 },
+  loadingCard: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.lg, padding: 32, alignItems: 'center', width: '100%' },
+  loadingIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.signalLight, borderWidth: 1.5, borderColor: 'rgba(26,79,255,0.15)', alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+  loadingTitle: { fontFamily: fonts.display700, fontSize: 18, color: colors.ink, marginBottom: 6 },
+  loadingSubtitle: { fontFamily: fonts.body, fontSize: 13, color: colors.ink3, marginBottom: 24 },
+  loadingSteps: { gap: 12, alignItems: 'flex-start', width: '100%', paddingHorizontal: 16 },
+  loadingStepRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  loadingStepDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.border },
+  loadingStepDotActive: { backgroundColor: colors.signal, shadowColor: colors.signal, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.5, shadowRadius: 4 },
+  loadingStepDotDone: { backgroundColor: colors.gain },
+  loadingStepText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink3 },
   loadingStepTextActive: { color: colors.ink2, fontFamily: fonts.bodySemiBold },
-  cancelBtn: { marginTop: 16, alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 24 },
+  loadingStepTextCurrent: { color: colors.signal, fontFamily: fonts.bodySemiBold },
+  cancelBtn: { marginTop: 20, alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 24 },
   cancelBtnText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.ink3 },
 
   // ── Tip Card ──

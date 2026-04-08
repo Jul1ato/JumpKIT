@@ -1737,7 +1737,7 @@ function GeneratingScreen({
   error: string | null;
   onRetry: () => void;
 }) {
-  const ESTIMATED_SECONDS = 35;
+  const ESTIMATED_SECONDS = 180;
   const [elapsed, setElapsed] = useState(0);
   const progressAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -2543,37 +2543,14 @@ export default function OnboardingScreen() {
     }
   });
 
-  // Resume build when the screen regains focus after returning from sign-up or paywall.
-  // After sign-up: navigates to the custom paywall-intro screen.
-  // After paywall: if isPro → build program, otherwise wait for isPro useEffect below.
+  // Resume build when the screen regains focus after returning from sign-up.
   useFocusEffect(
     useCallback(() => {
       if (!pendingBuild.current || !session) return;
-
-      if (isPro) {
-        // User purchased — proceed to build
-        pendingBuild.current = false;
-        paywallShown.current = false;
-        handleAuthenticatedSubmit();
-      } else if (!paywallShown.current) {
-        // Just came back from sign-up — push so onboarding stays in stack
-        paywallShown.current = true;
-        router.push("/paywall-intro");
-      }
-      // else: returned from paywall but isPro not yet true — useEffect below handles it
-    }, [session, isPro])
-  );
-
-  // Catch isPro turning true after returning from paywall.
-  // useFocusEffect only fires on focus gain; this handles the case where
-  // isPro updates while the screen is already focused.
-  useEffect(() => {
-    if (isPro && pendingBuild.current && session) {
       pendingBuild.current = false;
-      paywallShown.current = false;
       handleAuthenticatedSubmit();
-    }
-  }, [isPro]);
+    }, [session])
+  );
 
   // Recover pending job on mount (handles app crash / reopen)
   useEffect(() => {
@@ -2907,14 +2884,8 @@ export default function OnboardingScreen() {
       pendingBuild: true,
     });
     if (session) {
-      if (isPro) {
-        // Already paid — just build the program
-        handleAuthenticatedSubmit();
-      } else {
-        // Has session but not pro — push so onboarding stays in stack
-        paywallShown.current = true;
-        router.push("/paywall-intro");
-      }
+      // Always generate — paywall is shown after on ProgramReadyScreen
+      handleAuthenticatedSubmit();
     } else {
       // No session — navigate to sign-up. useFocusEffect picks up after return.
       router.push("/(auth)/sign-up");
@@ -2987,7 +2958,13 @@ export default function OnboardingScreen() {
         currentVert={vertUnknown ? 0 : currentVert}
         goalVert={goalSkipped ? 0 : goalVert}
         trainingDays={trainingDays}
-        onStart={() => router.replace("/(tabs)")}
+        onStart={() => {
+          if (isPro) {
+            router.replace("/(tabs)");
+          } else {
+            router.replace("/paywall-intro");
+          }
+        }}
       />
     );
   }

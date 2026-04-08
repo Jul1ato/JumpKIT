@@ -1,8 +1,10 @@
 /**
  * Paywall screen — renders RevenueCat's built-in paywall UI full-screen.
+ *
+ * Shown AFTER program generation on ProgramReadyScreen.
+ * After purchase/restore → navigate to tabs. The program is already generated.
  */
 
-import { useEffect } from "react";
 import { View, StyleSheet, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,15 +15,13 @@ import { useSubscription } from "@/contexts/SubscriptionContext";
 
 export default function PaywallScreen() {
   const router = useRouter();
-  const { isPro, setPaywallSeen } = useSubscription();
-
-  const goBack = () => {
-    // Replace to onboarding — it will detect pendingBuild + isPro
-    // from the saved draft and trigger AI generation immediately.
-    router.replace("/(onboarding)");
-  };
-
+  const { setPaywallSeen } = useSubscription();
   const insets = useSafeAreaInsets();
+
+  const enterApp = async () => {
+    await setPaywallSeen();
+    router.replace("/(tabs)");
+  };
 
   return (
     <View style={styles.container}>
@@ -29,11 +29,11 @@ export default function PaywallScreen() {
         options={{
           displayCloseButton: false,
         }}
-        onDismiss={goBack}
-        onPurchaseCompleted={goBack}
+        onDismiss={() => router.back()}
+        onPurchaseCompleted={() => enterApp()}
         onRestoreCompleted={async ({ customerInfo }) => {
           const active = typeof customerInfo.entitlements.active["VertAI Pro"] !== "undefined";
-          if (active) goBack();
+          if (active) enterApp();
         }}
       />
       <TouchableOpacity

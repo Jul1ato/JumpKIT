@@ -198,7 +198,7 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
                 <Path d="M22 2L15 22 11 13 2 9z" />
               </Svg>
             </Pressable>
-          </View>}
+          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>

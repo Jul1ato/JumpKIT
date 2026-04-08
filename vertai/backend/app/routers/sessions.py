@@ -17,6 +17,38 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 
+def _normalize_coaching(coaching: dict) -> dict:
+    """Remap DB column names to API field names expected by the mobile client."""
+    if not coaching:
+        return coaching
+    result = {**coaching}
+    for db_col, api_col in [
+        ("analysis_json", "analysis"),
+        ("recommendations_json", "recommendations"),
+        ("program_deltas_json", "program_deltas"),
+    ]:
+        if db_col in result:
+            result[api_col] = result.pop(db_col)
+    return result
+
+
+@router.get("/latest")
+def get_latest_session(user_id: str = Depends(get_current_user)):
+    """Return the user's most recent completed session with measurements and coaching."""
+    sessions = repo.get_user_sessions(user_id, status="complete", limit=1)
+    if not sessions:
+        raise HTTPException(status_code=404, detail="No completed sessions")
+    s = sessions[0]
+    result = {**s}
+    m = repo.get_measurement(s["id"])
+    if m:
+        result["measurements"] = m
+    c = repo.get_coaching(s["id"])
+    if c:
+        result["coaching"] = _normalize_coaching(c)
+    return result
+
+
 @router.get("/{session_id}")
 def get_session(session_id: str, user_id: str = Depends(get_current_user)):
     session = repo.get_session(session_id)
@@ -32,7 +64,7 @@ def get_session(session_id: str, user_id: str = Depends(get_current_user)):
         result["measurements"] = measurement
     coaching = repo.get_coaching(session_id)
     if coaching:
-        result["coaching"] = coaching
+        result["coaching"] = _normalize_coaching(coaching)
     return result
 
 
@@ -45,7 +77,7 @@ def get_coaching(session_id: str, user_id: str = Depends(get_current_user)):
     coaching = repo.get_coaching(session_id)
     if not coaching:
         raise HTTPException(status_code=404, detail="Coaching output not found")
-    return coaching
+    return _normalize_coaching(coaching)
 
 
 @router.post("/upload", response_model=UploadResponse)
@@ -110,8 +142,7 @@ def _process_jump_video(
         measurement["session_id"] = session_id
 
         repo.create_measurement(measurement)
-        repo.update_session(session_id, {"status": "complete"})
-        logger.info("Session %s processing complete", session_id)
+        logger.info("Session %s measurements complete", session_id)
 
         # Generate coaching from measurements via LLM
         try:
@@ -151,6 +182,11 @@ def _process_jump_video(
 
         except (CoachingError, Exception):
             logger.exception("Coaching generation failed for session %s", session_id)
+
+        # Mark complete AFTER coaching is generated (or attempted),
+        # so the mobile poll doesn't return before coaching is ready.
+        repo.update_session(session_id, {"status": "complete"})
+        logger.info("Session %s processing complete", session_id)
 
     except Exception:
         repo.update_session(session_id, {"status": "failed"})

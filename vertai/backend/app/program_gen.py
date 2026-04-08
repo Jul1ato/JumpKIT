@@ -593,11 +593,7 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
         lines.append(f"Max workout duration: {duration} minutes")
     lines.append("")
 
-    injury = profile.get("injury_notes")
-    if injury:
-        lines.append(f"Injuries / limitations: {injury}")
-    else:
-        lines.append("No injuries or limitations reported.")
+    lines.append("No injuries or limitations reported.")
 
     # Extended profile fields from onboarding
     motivation = profile.get("motivation")
