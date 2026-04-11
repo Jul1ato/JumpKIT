@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -14,26 +14,28 @@ import {
 import { useRouter } from "expo-router";
 import { colors, fonts, spacing, radii } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/services/supabase";
 import Svg, { Path } from "react-native-svg";
 
-type ResetStep = "none" | "email" | "code";
+type Step = "options" | "email" | "otp";
+
+const RESEND_COOLDOWN_SECONDS = 30;
 
 export default function SignInScreen() {
   const router = useRouter();
-  const { signInWithApple, signInWithGoogle, signInWithEmail } = useAuth();
+  const { signInWithApple, signInWithGoogle, sendOtp, verifyOtp } = useAuth();
 
+  const [step, setStep] = useState<Step>("options");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showEmail, setShowEmail] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Reset password state
-  const [resetStep, setResetStep] = useState<ResetStep>("none");
-  const [resetEmail, setResetEmail] = useState("");
-  const [resetCode, setResetCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [resetLoading, setResetLoading] = useState(false);
+  // Tick down the resend cooldown every second while active
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleAppleSignIn = async () => {
     setLoading(true);
@@ -59,88 +61,73 @@ export default function SignInScreen() {
     }
   };
 
-  const handleEmailSignIn = async () => {
-    if (!email || !password) {
-      Alert.alert("Missing Fields", "Please enter your email and password");
+  const handleSendOtp = async () => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      Alert.alert("Enter Email", "Please enter your email address");
       return;
     }
     setLoading(true);
     try {
-      await signInWithEmail(email.trim(), password);
-      // Sign-in succeeded — root layout will handle navigation via session change
+      await sendOtp(trimmed);
+      setStep("otp");
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err: any) {
-      Alert.alert("Sign In Failed", err.message || "Invalid credentials");
+      Alert.alert("Error", err.message || "Could not send code");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendResetCode = async () => {
-    if (!resetEmail) {
-      Alert.alert("Enter Email", "Please enter your email address");
-      return;
-    }
-    setResetLoading(true);
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0) return;
+    setLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        resetEmail.trim()
-      );
-      if (error) throw error;
-      setResetStep("code");
+      await sendOtp(email.trim());
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      Alert.alert("Code Sent", "A new code has been sent to your email.");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Something went wrong");
+      Alert.alert("Error", err.message || "Could not resend code");
     } finally {
-      setResetLoading(false);
+      setLoading(false);
     }
   };
 
-  const handleVerifyAndReset = async () => {
-    if (!resetCode || !newPassword) {
-      Alert.alert("Missing Fields", "Please enter the code and new password");
+  const handleVerifyOtp = async () => {
+    const code = otpCode.trim();
+    if (!code) {
+      Alert.alert("Enter Code", "Please enter the code sent to your email");
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert("Weak Password", "Password must be at least 6 characters");
-      return;
-    }
-    setResetLoading(true);
+    setLoading(true);
     try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: resetEmail.trim(),
-        token: resetCode.trim(),
-        type: "recovery",
-      });
-      if (error) throw error;
-
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-      if (updateError) throw updateError;
-
-      Alert.alert("Password Reset", "Your password has been updated.");
-      setResetStep("none");
-      setResetEmail("");
-      setResetCode("");
-      setNewPassword("");
+      await verifyOtp(email.trim(), code);
+      // Session is created — root layout handles navigation via onAuthStateChange
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Invalid code or something went wrong");
+      Alert.alert("Invalid Code", err.message || "The code is invalid or expired");
     } finally {
-      setResetLoading(false);
+      setLoading(false);
     }
   };
 
-  const cancelReset = () => {
-    setResetStep("none");
-    setResetEmail("");
-    setResetCode("");
-    setNewPassword("");
+  const handleBack = () => {
+    if (step === "otp") {
+      setStep("email");
+      setOtpCode("");
+      return;
+    }
+    if (step === "email") {
+      setStep("options");
+      return;
+    }
+    router.back();
   };
 
-  // Reset password: enter email
-  if (resetStep === "email") {
+  // OTP verification step
+  if (step === "otp") {
     return (
       <SafeAreaView style={styles.container}>
-        <Pressable style={styles.backButton} onPress={cancelReset}>
+        <Pressable style={styles.backButton} onPress={handleBack}>
           <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
             <Path
               d="M15 18l-6-6 6-6"
@@ -156,94 +143,43 @@ export default function SignInScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View style={styles.titleSection}>
-            <Text style={styles.title}>Reset Password</Text>
+            <Text style={styles.title}>Check your email</Text>
             <Text style={styles.subtitle}>
-              Enter your email and we'll send you a code
+              Enter the 6-digit code sent to {email.trim()}
             </Text>
           </View>
           <View style={styles.formSection}>
             <TextInput
               style={styles.input}
-              placeholder="Email"
+              placeholder="6-digit code"
               placeholderTextColor={colors.ink3}
-              value={resetEmail}
-              onChangeText={setResetEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoComplete="email"
-              autoFocus
-            />
-            <Pressable
-              style={styles.signInButton}
-              onPress={handleSendResetCode}
-              disabled={resetLoading}
-            >
-              {resetLoading ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.signInButtonText}>SEND CODE</Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    );
-  }
-
-  // Reset password: enter code + new password
-  if (resetStep === "code") {
-    return (
-      <SafeAreaView style={styles.container}>
-        <Pressable style={styles.backButton} onPress={cancelReset}>
-          <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M15 18l-6-6 6-6"
-              stroke={colors.ink2}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </Pressable>
-        <KeyboardAvoidingView
-          style={styles.inner}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
-          <View style={styles.titleSection}>
-            <Text style={styles.title}>Enter Code</Text>
-            <Text style={styles.subtitle}>
-              Check your email for a reset code
-            </Text>
-          </View>
-          <View style={styles.formSection}>
-            <TextInput
-              style={styles.input}
-              placeholder="Reset code"
-              placeholderTextColor={colors.ink3}
-              value={resetCode}
-              onChangeText={setResetCode}
-              autoCapitalize="none"
+              value={otpCode}
+              onChangeText={setOtpCode}
               keyboardType="number-pad"
+              maxLength={6}
               autoFocus
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="New password"
-              placeholderTextColor={colors.ink3}
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry
             />
             <Pressable
               style={styles.signInButton}
-              onPress={handleVerifyAndReset}
-              disabled={resetLoading}
+              onPress={handleVerifyOtp}
+              disabled={loading}
             >
-              {resetLoading ? (
+              {loading ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.signInButtonText}>RESET PASSWORD</Text>
+                <Text style={styles.signInButtonText}>VERIFY</Text>
               )}
+            </Pressable>
+            <Pressable
+              onPress={handleResendOtp}
+              style={styles.backToOptions}
+              disabled={resendCooldown > 0 || loading}
+            >
+              <Text style={styles.backToOptionsText}>
+                {resendCooldown > 0
+                  ? `Resend code in ${resendCooldown}s`
+                  : "Resend code"}
+              </Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -251,11 +187,10 @@ export default function SignInScreen() {
     );
   }
 
-  // Default: sign in screen
+  // Default options + email entry
   return (
     <SafeAreaView style={styles.container}>
-      {/* Back button */}
-      <Pressable style={styles.backButton} onPress={() => router.back()}>
+      <Pressable style={styles.backButton} onPress={handleBack}>
         <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
           <Path
             d="M15 18l-6-6 6-6"
@@ -271,15 +206,13 @@ export default function SignInScreen() {
         style={styles.inner}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        {/* Title section */}
         <View style={styles.titleSection}>
-          <Text style={styles.title}>Welcome Back</Text>
-          <Text style={styles.subtitle}>Sign in to continue your training</Text>
+          <Text style={styles.title}>Welcome</Text>
+          <Text style={styles.subtitle}>Sign in or create an account</Text>
         </View>
 
-        {/* Form section */}
         <View style={styles.formSection}>
-          {!showEmail ? (
+          {step === "options" ? (
             <>
               {Platform.OS === "ios" && (
                 <Pressable
@@ -310,7 +243,7 @@ export default function SignInScreen() {
 
               <Pressable
                 style={styles.emailButton}
-                onPress={() => setShowEmail(true)}
+                onPress={() => setStep("email")}
               >
                 <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
                   <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" stroke={colors.ink2} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
@@ -330,44 +263,28 @@ export default function SignInScreen() {
                 autoCapitalize="none"
                 keyboardType="email-address"
                 autoComplete="email"
+                autoFocus
               />
-              <TextInput
-                style={styles.input}
-                placeholder="Password"
-                placeholderTextColor={colors.ink3}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                autoComplete="password"
-              />
-              <Pressable
-                style={styles.forgotLink}
-                onPress={() => {
-                  setResetEmail(email);
-                  setResetStep("email");
-                }}
-              >
-                <Text style={styles.forgotText}>Forgot your password?</Text>
-              </Pressable>
-
               <Pressable
                 style={styles.signInButton}
-                onPress={handleEmailSignIn}
+                onPress={handleSendOtp}
                 disabled={loading}
               >
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.signInButtonText}>SIGN IN</Text>
+                  <Text style={styles.signInButtonText}>CONTINUE</Text>
                 )}
               </Pressable>
 
-              <Pressable onPress={() => setShowEmail(false)} style={styles.backToOptions}>
+              <Pressable
+                onPress={() => setStep("options")}
+                style={styles.backToOptions}
+              >
                 <Text style={styles.backToOptionsText}>Other sign in options</Text>
               </Pressable>
             </>
           )}
-
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -498,15 +415,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
     color: colors.ink3,
-  },
-
-  forgotLink: {
-    alignSelf: "flex-end",
-  },
-  forgotText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.apex,
   },
   signInButton: {
     alignItems: "center",

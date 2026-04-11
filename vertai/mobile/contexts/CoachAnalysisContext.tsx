@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router as expoRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,16 +9,27 @@ import { useAuth } from './AuthContext';
 
 const SEEN_INSTRUCTIONS_KEY = '@vertai_seen_record_instructions';
 
+export type AnalysisError = {
+  title: string;
+  message: string;
+  hint?: string;
+  canRetry: boolean;
+};
+
 type CoachAnalysisContextType = {
   session: JumpSession | null;
   coaching: CoachingOutput | null;
   loading: boolean;
   initialLoading: boolean;
   loadingMsg: string;
+  loadingStepIdx: number;
+  error: AnalysisError | null;
   showInstructions: boolean;
   startAnalysis: () => Promise<void>;
   analyzeVideo: (uri: string) => void;
   cancelAnalysis: () => void;
+  retryAnalysis: () => void;
+  dismissError: () => void;
   handleInstructionsDone: () => Promise<void>;
 };
 
@@ -28,10 +39,14 @@ const CoachAnalysisContext = createContext<CoachAnalysisContextType>({
   loading: false,
   initialLoading: true,
   loadingMsg: '',
+  loadingStepIdx: 0,
+  error: null,
   showInstructions: false,
   startAnalysis: async () => {},
   analyzeVideo: () => {},
   cancelAnalysis: () => {},
+  retryAnalysis: () => {},
+  dismissError: () => {},
   handleInstructionsDone: async () => {},
 });
 
@@ -45,10 +60,14 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [coaching, setCoaching] = useState<CoachingOutput | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState('');
+  const [loadingStepIdx, setLoadingStepIdx] = useState(0);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [error, setError] = useState<AnalysisError | null>(null);
   const [showInstructions, setShowInstructions] = useState(false);
   const pendingAnalyzeRef = useRef(false);
   const hasFetchedRef = useRef(false);
+  const lastVideoUriRef = useRef<string | null>(null);
+  const cancelledRef = useRef(false);
 
   /** Load previous session data once auth is ready */
   useEffect(() => {
@@ -86,47 +105,69 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
 
   /** Cancel a stuck analysis */
   const cancelAnalysis = useCallback(() => {
+    cancelledRef.current = true;
     setLoading(false);
     setLoadingMsg('');
+    setLoadingStepIdx(0);
+  }, []);
+
+  const dismissError = useCallback(() => {
+    setError(null);
   }, []);
 
   /** Core upload + poll logic — accepts a video URI from camera or library */
   const analyzeVideo = useCallback((videoUri: string) => {
     if (loading) return;
 
+    lastVideoUriRef.current = videoUri;
+    cancelledRef.current = false;
+    setError(null);
     setLoading(true);
-    setLoadingMsg('Uploading video...');
+    setLoadingMsg('Uploading video…');
+    setLoadingStepIdx(0);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
     (async () => {
       let msgTimer: ReturnType<typeof setInterval> | null = null;
       try {
         const { session_id } = await uploadVideo(videoUri);
-        setLoadingMsg('Detecting pose...');
+        if (cancelledRef.current) return;
+        setLoadingMsg('Detecting pose…');
+        setLoadingStepIdx(1);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
         // Poll with progressive status messages
         const statusMessages = [
-          'Measuring joint angles...',
-          'Calculating jump height...',
-          'Generating coaching...',
+          { msg: 'Measuring joint angles…', idx: 2 },
+          { msg: 'Calculating jump height…', idx: 3 },
+          { msg: 'Generating coaching…', idx: 4 },
         ];
         let msgIdx = 0;
         msgTimer = setInterval(() => {
-          msgIdx++;
           if (msgIdx < statusMessages.length) {
-            setLoadingMsg(statusMessages[msgIdx]);
+            const { msg, idx } = statusMessages[msgIdx];
+            setLoadingMsg(msg);
+            setLoadingStepIdx(idx);
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            msgIdx++;
           }
         }, 5000);
 
         const completed = await pollSession(session_id);
-        clearInterval(msgTimer);
+        if (msgTimer) clearInterval(msgTimer);
+        if (cancelledRef.current) return;
 
         if (completed.status === 'failed') {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-          Alert.alert('Analysis Failed', 'The video could not be processed. Try recording again with better lighting.');
           setLoading(false);
+          setLoadingMsg('');
+          setLoadingStepIdx(0);
+          setError({
+            title: "We couldn't analyze that jump",
+            message: "The AI couldn't detect a clean jump in your video.",
+            hint: 'Try recording in brighter light, keep your full body in frame, and make sure the camera stays still.',
+            canRetry: true,
+          });
           return;
         }
 
@@ -134,14 +175,39 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
         setSession(completed);
         setCoaching(completed.coaching ?? null);
         setLoading(false);
+        setLoadingMsg('');
+        setLoadingStepIdx(0);
       } catch (err: any) {
         if (msgTimer) clearInterval(msgTimer);
+        if (cancelledRef.current) return;
         setLoading(false);
         setLoadingMsg('');
-        Alert.alert('Analysis Error', 'The analysis timed out or failed. Please try again.');
+        setLoadingStepIdx(0);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+
+        const errMsg = String(err?.message ?? err ?? '').toLowerCase();
+        const isNetwork = errMsg.includes('network') || errMsg.includes('fetch') || errMsg.includes('timeout') || errMsg.includes('timed out');
+        setError({
+          title: isNetwork ? 'Connection lost' : 'Something went wrong',
+          message: isNetwork
+            ? "We couldn't reach the server to finish analyzing your jump."
+            : 'The analysis ran into an unexpected error.',
+          hint: isNetwork
+            ? 'Check your internet connection and try again.'
+            : 'Your video is safe — just tap retry to analyze it again.',
+          canRetry: true,
+        });
       }
     })();
   }, [loading]);
+
+  const retryAnalysis = useCallback(() => {
+    const uri = lastVideoUriRef.current;
+    setError(null);
+    if (uri) {
+      analyzeVideo(uri);
+    }
+  }, [analyzeVideo]);
 
   /** Navigate to camera record screen (or show instructions first time) */
   const proceedToRecord = useCallback(() => {
@@ -170,7 +236,24 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   }, [proceedToRecord]);
 
   return (
-    <CoachAnalysisContext.Provider value={{ session, coaching, loading, initialLoading, loadingMsg, showInstructions, startAnalysis, analyzeVideo, cancelAnalysis, handleInstructionsDone }}>
+    <CoachAnalysisContext.Provider
+      value={{
+        session,
+        coaching,
+        loading,
+        initialLoading,
+        loadingMsg,
+        loadingStepIdx,
+        error,
+        showInstructions,
+        startAnalysis,
+        analyzeVideo,
+        cancelAnalysis,
+        retryAnalysis,
+        dismissError,
+        handleInstructionsDone,
+      }}
+    >
       {children}
     </CoachAnalysisContext.Provider>
   );

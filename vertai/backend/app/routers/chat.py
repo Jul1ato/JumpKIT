@@ -7,12 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.models import ChatRequest, ChatResponse
 from app.chat import generate_chat_reply, generate_coaching_tip, ChatError
 from app.auth import get_current_user
-from app.subscription import require_pro
 from app import repository as repo
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-
-TRIAL_DAILY_MESSAGE_LIMIT = 20
 
 
 @router.post("/message", response_model=ChatResponse)
@@ -20,18 +17,6 @@ def send_message(
     req: ChatRequest,
     user_id: str = Depends(get_current_user),
 ):
-    require_pro(user_id)
-
-    # Enforce daily message cap for trial users
-    sub = repo.get_subscription(user_id)
-    if sub and sub.get("status") == "trial":
-        count = repo.count_chat_messages_today(user_id)
-        if count >= TRIAL_DAILY_MESSAGE_LIMIT:
-            raise HTTPException(
-                status_code=429,
-                detail="Daily message limit reached. Upgrade to Pro for unlimited coaching.",
-            )
-
     try:
         # Save the user message
         repo.save_chat_message(user_id, "user", req.message)
@@ -59,9 +44,7 @@ def get_chat_history(user_id: str = Depends(get_current_user)):
 
 @router.get("/tip")
 def get_tip(user_id: str = Depends(get_current_user)):
-    """Get a coaching tip for the authenticated Pro user. Cached for 12 hours."""
-    require_pro(user_id)
-
+    """Get a coaching tip for the authenticated user. Cached for 12 hours."""
     existing = repo.get_coaching_tip(user_id)
     if existing and existing.get("updated_at"):
         updated = datetime.fromisoformat(existing["updated_at"].replace("Z", "+00:00"))

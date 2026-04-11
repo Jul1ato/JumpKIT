@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Line } from 'react-native-svg';
+import Markdown from 'react-native-markdown-display';
 import { colors, fonts, spacing, radii } from '@/constants/theme';
 import { sendChatMessage, ChatMessage } from '@/services/api';
 import { saveChatHistory, getChatHistory } from '@/services/storage';
@@ -94,9 +95,11 @@ export default function ChatModal({ visible, onClose }: ChatModalProps) {
             <CoachIcon color={colors.apex} size={14} />
           </View>
         )}
-        <Text style={[styles.messageText, isUser ? styles.userText : styles.assistantText]}>
-          {item.content}
-        </Text>
+        {isUser ? (
+          <Text style={[styles.messageText, styles.userText]}>{item.content}</Text>
+        ) : (
+          <Markdown style={markdownStyles}>{item.content}</Markdown>
+        )}
       </View>
     );
   };
@@ -383,5 +386,110 @@ const styles = StyleSheet.create({
   sendBtnDisabled: {
     backgroundColor: colors.ink3,
     opacity: 0.5,
+  },
+});
+
+// Markdown rendering styles for assistant messages — keyed to react-native-markdown-display.
+const markdownStyles = StyleSheet.create({
+  body: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.ink,
+  },
+  paragraph: {
+    marginTop: 0,
+    marginBottom: 6,
+  },
+  strong: {
+    fontFamily: fonts.bodySemiBold,
+  },
+  em: {
+    fontStyle: 'italic',
+  },
+  heading1: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 18,
+    lineHeight: 24,
+    marginTop: 4,
+    marginBottom: 4,
+    color: colors.ink,
+  },
+  heading2: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 16,
+    lineHeight: 22,
+    marginTop: 4,
+    marginBottom: 4,
+    color: colors.ink,
+  },
+  heading3: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 4,
+    marginBottom: 2,
+    color: colors.ink,
+  },
+  bullet_list: {
+    marginVertical: 2,
+  },
+  ordered_list: {
+    marginVertical: 2,
+  },
+  list_item: {
+    flexDirection: 'row',
+    marginVertical: 1,
+  },
+  bullet_list_icon: {
+    color: colors.ink2,
+    marginRight: 6,
+    lineHeight: 22,
+  },
+  ordered_list_icon: {
+    color: colors.ink2,
+    marginRight: 6,
+    lineHeight: 22,
+  },
+  code_inline: {
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    fontSize: 13,
+    backgroundColor: colors.bg,
+    paddingHorizontal: 4,
+    borderRadius: 4,
+    color: colors.ink,
+  },
+  code_block: {
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    fontSize: 13,
+    backgroundColor: colors.bg,
+    padding: 8,
+    borderRadius: 6,
+    color: colors.ink,
+  },
+  fence: {
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    fontSize: 13,
+    backgroundColor: colors.bg,
+    padding: 8,
+    borderRadius: 6,
+    color: colors.ink,
+  },
+  blockquote: {
+    backgroundColor: colors.bg,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.apex,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginVertical: 4,
+  },
+  link: {
+    color: colors.signal,
+    textDecorationLine: 'underline',
+  },
+  hr: {
+    backgroundColor: colors.border,
+    height: 1,
+    marginVertical: 6,
   },
 });

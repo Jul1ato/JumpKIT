@@ -171,11 +171,11 @@ def _build_context(user_id: str) -> str:
                 parts.append(f"grade={c.get('form_grade')}")
                 parts.append(f"score={c.get('form_score')}")
                 # Top recommendation
-                recs = c.get("recommendations_json") or c.get("recommendations") or []
+                recs = c.get("recommendations_json") or []
                 if recs and isinstance(recs, list):
                     parts.append(f"top rec: {recs[0].get('title', '')}")
                 # Per-metric statuses
-                analysis = c.get("analysis_json") or c.get("analysis") or []
+                analysis = c.get("analysis_json") or []
                 if analysis and isinstance(analysis, list):
                     statuses = [f"{a.get('category', '?')}={a.get('status', '?')}" for a in analysis]
                     parts.append(f"[{', '.join(statuses)}]")

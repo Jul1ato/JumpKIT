@@ -131,6 +131,13 @@ CREATE TABLE nudges (
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Coaching tips (cached per user — daily AI tip shown on Coach tab)
+CREATE TABLE coaching_tips (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+
 -- Subscriptions (future payment support)
 CREATE TABLE subscriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -142,15 +149,6 @@ CREATE TABLE subscriptions (
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
-);
-
--- Support Requests
-CREATE TABLE support_requests (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    subject TEXT NOT NULL,
-    message TEXT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT now()
 );
 
 -- Program Generation Jobs (async polling)
@@ -187,7 +185,6 @@ CREATE INDEX idx_workout_logs_user ON workout_logs(user_id);
 CREATE INDEX idx_workout_logs_date ON workout_logs(user_id, date);
 CREATE INDEX idx_milestones_user ON milestones(user_id);
 CREATE INDEX idx_chat_messages_user ON chat_messages(user_id);
-CREATE INDEX idx_support_requests_user ON support_requests(user_id);
 CREATE INDEX idx_program_jobs_user ON program_jobs(user_id);
 CREATE INDEX idx_deletion_codes_user ON deletion_codes(user_id);
 
@@ -201,8 +198,8 @@ ALTER TABLE workout_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE milestones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nudges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE coaching_tips ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE support_requests ENABLE ROW LEVEL SECURITY;
 
 -- RLS policies: users can only access their own data
 CREATE POLICY "Users can view own data" ON users FOR SELECT USING (auth.uid() = id);

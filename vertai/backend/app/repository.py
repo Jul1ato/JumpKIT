@@ -74,7 +74,7 @@ def delete_user(user_id: str) -> bool:
 
     This cascades through: programs, workout_logs, jump_sessions,
     measurement_sets, coaching_outputs, milestones, chat_messages,
-    nudges, subscriptions, and support_requests.
+    nudges, and subscriptions.
 
     Returns True if user was deleted, False if user not found.
     """
@@ -90,7 +90,6 @@ def delete_user(user_id: str) -> bool:
     client.table("chat_messages").delete().eq("user_id", user_id).execute()
     client.table("nudges").delete().eq("user_id", user_id).execute()
     client.table("milestones").delete().eq("user_id", user_id).execute()
-    client.table("support_requests").delete().eq("user_id", user_id).execute()
     client.table("subscriptions").delete().eq("user_id", user_id).execute()
     client.table("workout_logs").delete().eq("user_id", user_id).execute()
 
@@ -490,20 +489,6 @@ def upsert_subscription(user_id: str, data: dict) -> dict:
     }
     result = get_client().table("subscriptions").upsert(row, on_conflict="user_id").execute()
     return result.data[0] if result.data else row
-
-
-# ── Support Requests ──────────────────────────────────────────────────
-
-def create_support_request(user_id: str, subject: str, message: str) -> dict:
-    """Insert a support request."""
-    row = {
-        "id": str(uuid.uuid4()),
-        "user_id": user_id,
-        "subject": subject,
-        "message": message,
-    }
-    result = get_client().table("support_requests").insert(row).execute()
-    return result.data[0]
 
 
 # ── Deletion Codes ───────────────────────────────────────────────────

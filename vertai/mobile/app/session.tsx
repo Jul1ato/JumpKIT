@@ -1403,16 +1403,18 @@ export default function SessionScreen() {
         )}
       </View>
 
-      {/* Progress bar + estimated time */}
-      <View style={s.progressWrap}>
-        <View style={s.progressTrack}>
-          <View style={[s.progressFill, { width: totalSets > 0 ? `${(doneSets / totalSets) * 100}%` : '0%' }]} />
+      {/* Progress bar + estimated time (hidden while customizing) */}
+      {!editMode && (
+        <View style={s.progressWrap}>
+          <View style={s.progressTrack}>
+            <View style={[s.progressFill, { width: totalSets > 0 ? `${(doneSets / totalSets) * 100}%` : '0%' }]} />
+          </View>
+          <View style={s.progressRow}>
+            <Text style={s.progressLabel}>{totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0}% — {completedExerciseCount}/{activeKeys.length} exercises</Text>
+            <Text style={s.progressLabel}>~{remainingMinutes} min left</Text>
+          </View>
         </View>
-        <View style={s.progressRow}>
-          <Text style={s.progressLabel}>{totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0}% — {completedExerciseCount}/{activeKeys.length} exercises</Text>
-          <Text style={s.progressLabel}>~{remainingMinutes} min left</Text>
-        </View>
-      </View>
+      )}
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent}>
         {/* Warmup */}

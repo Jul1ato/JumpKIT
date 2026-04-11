@@ -184,6 +184,32 @@ export async function getProgressSections(): Promise<BenchmarkSection[] | null> 
 }
 
 
+// ── Jumps Cache (for All Activity screen) ─────────────────────────────
+
+const JUMPS_CACHE_KEY = "@vertai/jumps_cache";
+
+export type CachedJump = {
+  date: string;
+  vertical_inches: number;
+  form_grade: string;
+};
+
+export async function getCachedJumps(): Promise<CachedJump[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(JUMPS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setCachedJumps(jumps: CachedJump[]): Promise<void> {
+  await AsyncStorage.setItem(JUMPS_CACHE_KEY, JSON.stringify(jumps));
+}
+
+
 // ── Push Notification Token ────────────────────────────────────────────
 
 const PUSH_TOKEN_KEY = "@vertai/push_token";

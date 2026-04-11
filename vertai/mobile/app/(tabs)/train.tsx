@@ -216,7 +216,7 @@ function ExerciseRow({ name, desc, sets, isLast }: ExerciseRowProps) {
     <View style={[styles.exerciseRow, isLast && { borderBottomWidth: 0 }]}>
       <View style={{ flex: 1 }}>
         <Text style={styles.exerciseRowName}>{name}</Text>
-        <Text style={styles.exerciseRowDesc}>{desc}</Text>
+        {desc ? <Text style={styles.exerciseRowDesc}>{desc}</Text> : null}
       </View>
       <Text style={styles.exerciseRowSets}>{sets}</Text>
     </View>
@@ -505,7 +505,7 @@ export default function TrainScreen() {
             <Text style={styles.sectionLabel}>Warm-Up</Text>
             <WorkoutBlock exercises={dayData.warmup.map(ex => ({
               name: ex.name,
-              desc: ex.notes || '',
+              desc: '',
               sets: formatSets(ex),
             }))} />
           </>
@@ -521,7 +521,7 @@ export default function TrainScreen() {
 
                 exercises={block.exercises.map(ex => ({
                   name: ex.name,
-                  desc: ex.notes || '',
+                  desc: '',
                   sets: formatSets(ex),
                 }))}
               />

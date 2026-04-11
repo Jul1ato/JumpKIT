@@ -9,7 +9,7 @@ import { supabase } from "./supabase";
 
 // Change this to your machine's LAN IP when testing on a physical device.
 // For simulators: "http://localhost:8000" usually works.
-const API_BASE = __DEV__ ? "http://192.168.1.4:8000" : "http://localhost:8000";
+const API_BASE = __DEV__ ? "http://192.168.178.129:8000" : "http://localhost:8000";
 
 const DEFAULT_TIMEOUT_MS = 10_000; // 10 seconds
 
@@ -537,23 +537,6 @@ export async function customizeProgram(
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Customize program failed (${res.status}): ${text}`);
-  }
-  return res.json();
-}
-
-/** Submit an in-app support request. */
-export async function submitSupportRequest(
-  subject: string,
-  message: string,
-): Promise<{ id: string; status: string }> {
-  const res = await fetchWithTimeout(`${API_BASE}/support/submit`, {
-    method: "POST",
-    headers: await authHeaders(),
-    body: JSON.stringify({ subject, message }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Support request failed (${res.status}): ${text}`);
   }
   return res.json();
 }

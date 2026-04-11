@@ -225,14 +225,3 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     model_used: str
-
-
-# --- Support ---
-class SupportRequest(BaseModel):
-    subject: str
-    message: str
-
-
-class SupportResponse(BaseModel):
-    id: str
-    status: str

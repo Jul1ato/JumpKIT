@@ -257,7 +257,7 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <Pressable
             style={styles.row}
-            onPress={() => router.push('/support')}
+            onPress={() => Linking.openURL('https://www.vertaiapp.com/contact')}
           >
             <View style={styles.rowLeft}>
               <Ionicons name="mail-outline" size={20} color={colors.ink2} />

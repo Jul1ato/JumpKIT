@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useContext } from 'react';
+import { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -206,6 +206,7 @@ export default function HomeScreen() {
   const { session: analysisSession, coaching: analysisCoaching } = useCoachAnalysis();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const dashboardRef = useRef<DashboardData | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -262,7 +263,7 @@ export default function HomeScreen() {
         };
       });
 
-    setDashboard({
+    const built: DashboardData = {
       user: { id: '', email: '', name: (profile as any)?.name ?? 'Athlete', vertical_goal_inches: profile?.vertical_goal_inches ?? null },
       current_vertical_inches: profile?.current_vertical_inches ?? 0,
       vertical_goal_inches: profile?.vertical_goal_inches ?? 0,
@@ -288,18 +289,23 @@ export default function HomeScreen() {
         };
       }),
       recent_activity: recentActivity,
-    });
+    };
+    dashboardRef.current = built;
+    setDashboard(built);
   }
 
   async function loadDashboard() {
     try {
-      // Show local data immediately so the screen isn't blank
-      const program = await getProgramData();
-      const nudge = program
-        ? "Keep pushing — consistency is everything."
-        : "Head to the Train tab to start your program.";
-      await buildLocalDashboard(nudge);
-      setLoading(false);
+      // Only build local fallback on first load — on refocus, keep the
+      // existing dashboard so the AI Coach nudge doesn't flash the default text.
+      if (!dashboardRef.current) {
+        const program = await getProgramData();
+        const nudge = program
+          ? "Keep pushing — consistency is everything."
+          : "Head to the Train tab to start your program.";
+        await buildLocalDashboard(nudge);
+        setLoading(false);
+      }
 
       // No session → done, skip API calls
       if (!session) return;
@@ -319,6 +325,7 @@ export default function HomeScreen() {
       // Fetch fresh data from API in the background
       try {
         const data = await fetchDashboard();
+        dashboardRef.current = data;
         setDashboard(data);
       } catch {
         // API failed — local data is already showing

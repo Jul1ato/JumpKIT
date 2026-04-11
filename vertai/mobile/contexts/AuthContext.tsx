@@ -3,7 +3,7 @@
  *
  * Listens to Supabase auth state changes and exposes:
  * - session / user
- * - signInWithApple, signInWithEmail, signUp, signOut
+ * - signInWithApple, signInWithGoogle, sendOtp, verifyOtp, signOut
  * - loading state
  */
 
@@ -19,8 +19,8 @@ interface AuthContextType {
   loading: boolean;
   signInWithApple: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, name?: string) => Promise<void>;
+  sendOtp: (email: string) => Promise<void>;
+  verifyOtp: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   requestDeletionCode: () => Promise<void>;
   deleteAccount: (verificationCode: string) => Promise<void>;
@@ -32,8 +32,8 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   signInWithApple: async () => {},
   signInWithGoogle: async () => {},
-  signInWithEmail: async () => {},
-  signUp: async () => {},
+  sendOtp: async () => {},
+  verifyOtp: async () => {},
   signOut: async () => {},
   requestDeletionCode: async () => {},
   deleteAccount: async () => {},
@@ -123,21 +123,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
   };
 
-  const signInWithEmail = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+  const sendOtp = async (email: string) => {
+    const { error } = await supabase.auth.signInWithOtp({ email });
     if (error) throw error;
   };
 
-  const signUp = async (email: string, password: string, name?: string) => {
-    const { error } = await supabase.auth.signUp({
+  const verifyOtp = async (email: string, code: string) => {
+    const { error } = await supabase.auth.verifyOtp({
       email,
-      password,
-      options: {
-        data: { name: name || "" },
-      },
+      token: code,
+      type: "email",
     });
     if (error) throw error;
   };
@@ -166,8 +161,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         signInWithApple,
         signInWithGoogle,
-        signInWithEmail,
-        signUp,
+        sendOtp,
+        verifyOtp,
         signOut,
         requestDeletionCode,
         deleteAccount,

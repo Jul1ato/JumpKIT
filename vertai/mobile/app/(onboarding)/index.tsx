@@ -2845,7 +2845,7 @@ export default function OnboardingScreen() {
           pendingBuild.current = true;
           setLoading(false);
           setError(null);
-          router.push("/(auth)/sign-up");
+          router.push("/(auth)/sign-in");
           return;
         }
       }
@@ -2888,7 +2888,7 @@ export default function OnboardingScreen() {
       handleAuthenticatedSubmit();
     } else {
       // No session — navigate to sign-up. useFocusEffect picks up after return.
-      router.push("/(auth)/sign-up");
+      router.push("/(auth)/sign-in");
     }
   }
 

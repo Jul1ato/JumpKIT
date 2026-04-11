@@ -1,0 +1,459 @@
+/**
+ * ARCHIVED: Progress-screen widget editor
+ *
+ * This is the "customize widgets" feature that used to live in
+ * `app/(tabs)/progress.tsx`. It allowed users to enter an edit mode,
+ * drag/reorder widget cards, add hidden widgets from a gallery modal,
+ * and reset to defaults.
+ *
+ * Archived on 2026-04-11. The feature was removed from the Progress
+ * screen at the user's request. Restore from here if it ever needs to
+ * come back.
+ *
+ * Required dependencies that were dropped from progress.tsx when this
+ * code was removed:
+ *   - react-native: Modal, Dimensions
+ *   - react-native-reanimated: Animated, useSharedValue, useAnimatedStyle,
+ *     withRepeat, withSequence, withTiming
+ *   - react-native-draggable-flatlist: DraggableFlatList, ScaleDecorator
+ *   - expo-haptics
+ *   - @expo/vector-icons: Ionicons
+ *   - services/storage: getProgressSections, saveProgressSections
+ */
+
+/* ── Section icon mapping for gallery ── */
+const SECTION_ICONS: Record<string, string> = {
+  consistency: 'flame-outline',
+  training_stats: 'stats-chart-outline',
+  summary_stats: 'grid-outline',
+  training_chart: 'bar-chart-outline',
+  strength_chart: 'trending-up-outline',
+  volume_chart: 'analytics-outline',
+  heatmap: 'calendar-outline',
+  jump_analysis: 'rocket-outline',
+  milestones: 'trophy-outline',
+};
+
+/* ── Edit-mode widget card (shows actual widget content) ── */
+
+function EditableWidgetCard({ section, onRemove, drag, isActive, children }: {
+  section: BenchmarkSection;
+  onRemove: () => void;
+  drag: () => void;
+  isActive: boolean;
+  children: React.ReactNode;
+}) {
+  const rotation = useSharedValue(0);
+
+  useEffect(() => {
+    rotation.value = withRepeat(
+      withSequence(
+        withTiming(0.6, { duration: 150 }),
+        withTiming(-0.6, { duration: 150 }),
+      ),
+      -1,
+      true,
+    );
+    return () => { rotation.value = 0; };
+  }, []);
+
+  const jiggleStyle = useAnimatedStyle(() => ({
+    transform: [{ rotateZ: `${rotation.value}deg` }, { scale: 0.97 }],
+  }));
+
+  return (
+    <ScaleDecorator>
+      <Animated.View style={[editStyles.widgetCard, jiggleStyle, isActive && editStyles.widgetCardDragging]}>
+        {/* Red minus badge */}
+        <Pressable onPress={onRemove} style={editStyles.removeBadge} hitSlop={8}>
+          <View style={editStyles.removeBadgeInner}>
+            <Svg width={10} height={2} viewBox="0 0 10 2">
+              <Rect x={0} y={0} width={10} height={2} rx={1} fill="#fff" />
+            </Svg>
+          </View>
+        </Pressable>
+
+        {/* Section label header */}
+        <View style={editStyles.widgetHeader}>
+          <Text style={editStyles.widgetLabel}>{section.label}</Text>
+          {section.proOnly && (
+            <View style={editStyles.proBadge}>
+              <Text style={editStyles.proBadgeText}>PRO</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Actual widget content — non-interactive during edit */}
+        <Pressable
+          onLongPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            drag();
+          }}
+          delayLongPress={150}
+        >
+          <View pointerEvents="none" style={editStyles.widgetContent}>
+            {children}
+          </View>
+        </Pressable>
+
+        {/* Drag handle affordance */}
+        <View style={editStyles.dragAffordance}>
+          <View style={editStyles.dragPill} />
+        </View>
+      </Animated.View>
+    </ScaleDecorator>
+  );
+}
+
+/* ── State/handlers that lived on ProgressScreen ── */
+
+// const [sections, setSections] = useState<BenchmarkSection[]>(DEFAULT_SECTIONS);
+// const [editMode, setEditMode] = useState(false);
+// const [showGallery, setShowGallery] = useState(false);
+
+async function loadSections() {
+  const saved = await getProgressSections();
+  if (saved) {
+    // Merge: keep saved prefs but add any new default sections that don't exist yet
+    const savedIds = new Set(saved.map(s => s.id));
+    const merged = [
+      ...saved,
+      ...DEFAULT_SECTIONS.filter(d => !savedIds.has(d.id)).map((d, i) => ({ ...d, order: saved.length + i })),
+    ];
+    setSections(merged.sort((a, b) => a.order - b.order));
+  }
+}
+
+function toggleSection(id: string) {
+  setSections(prev => {
+    const updated = prev.map(s => s.id === id ? { ...s, visible: !s.visible } : s);
+    saveProgressSections(updated);
+    return updated;
+  });
+}
+
+function resetSections() {
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  setSections(DEFAULT_SECTIONS);
+  saveProgressSections(DEFAULT_SECTIONS);
+}
+
+function reorderSections(reordered: BenchmarkSection[]) {
+  const updated = reordered.map((s, i) => ({ ...s, order: i }));
+  const hidden = sections.filter(s => !s.visible).map((s, i) => ({ ...s, order: updated.length + i }));
+  const all = [...updated, ...hidden];
+  setSections(all);
+  saveProgressSections(all);
+}
+
+function handleRemoveSection(id: string) {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  toggleSection(id);
+}
+
+function handleAddSection(id: string) {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  toggleSection(id);
+}
+
+const renderEditableItem = useCallback(({ item, drag, isActive }: { item: BenchmarkSection; drag: () => void; isActive: boolean }) => (
+  <EditableWidgetCard
+    section={item}
+    onRemove={() => handleRemoveSection(item.id)}
+    drag={drag}
+    isActive={isActive}
+  >
+    {renderSectionContent(item.id)}
+  </EditableWidgetCard>
+), [sections, data, dayCounts, goal]);
+
+/* ── Edit-mode title-row JSX (replaces the plain Edit / Share buttons) ── */
+
+// {editMode ? (
+//   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+//     <Pressable
+//       onPress={() => {
+//         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+//         setShowGallery(true);
+//       }}
+//       style={[editStyles.addWidgetHeaderBtn, hiddenSections.length === 0 && { opacity: 0.35 }]}
+//       disabled={hiddenSections.length === 0}
+//       hitSlop={6}
+//     >
+//       <Ionicons name="add-circle" size={22} color={colors.gain} />
+//     </Pressable>
+//     <Pressable
+//       style={editStyles.doneBtn}
+//       onPress={() => {
+//         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+//         setEditMode(false);
+//         setShowGallery(false);
+//       }}
+//     >
+//       <Text style={editStyles.doneBtnText}>Done</Text>
+//     </Pressable>
+//   </View>
+// ) : (
+//   <Pressable
+//     style={styles.shareBtn}
+//     onPress={() => {
+//       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+//       setEditMode(true);
+//     }}
+//   >
+//     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+//       <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+//       <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+//     </Svg>
+//     <Text style={styles.shareBtnText}>Edit</Text>
+//   </Pressable>
+// )}
+
+/* ── Edit-mode body JSX (replaced by the normal visible-sections render) ── */
+
+// {editMode ? (
+//   <>
+//     <DraggableFlatList
+//       data={visibleSections}
+//       keyExtractor={(item) => item.id}
+//       renderItem={renderEditableItem}
+//       onDragEnd={({ data }) => reorderSections(data)}
+//       scrollEnabled={false}
+//       containerStyle={{ overflow: 'visible' }}
+//     />
+//
+//     <Pressable onPress={resetSections} style={editStyles.resetBtn}>
+//       <Text style={editStyles.resetBtnText}>Reset to Default</Text>
+//     </Pressable>
+//
+//     <Modal visible={showGallery} animationType="slide" transparent>
+//       <Pressable style={editStyles.galleryBackdrop} onPress={() => setShowGallery(false)}>
+//         <Pressable style={editStyles.gallerySheet} onPress={(e) => e.stopPropagation()}>
+//           <View style={editStyles.galleryHandle} />
+//           <Text style={editStyles.galleryTitle}>Add Widgets</Text>
+//           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
+//             {hiddenSections.map(s => (
+//               <Pressable
+//                 key={s.id}
+//                 style={editStyles.galleryCard}
+//                 onPress={() => {
+//                   handleAddSection(s.id);
+//                   if (hiddenSections.length <= 1) setShowGallery(false);
+//                 }}
+//               >
+//                 <View style={editStyles.galleryCardIcon}>
+//                   <Ionicons
+//                     name={(SECTION_ICONS[s.id] || 'apps-outline') as any}
+//                     size={22}
+//                     color={colors.ink2}
+//                   />
+//                 </View>
+//                 <Text style={editStyles.galleryCardLabel}>{s.label}</Text>
+//                 {s.proOnly && (
+//                   <View style={editStyles.proBadge}>
+//                     <Text style={editStyles.proBadgeText}>PRO</Text>
+//                   </View>
+//                 )}
+//                 <View style={editStyles.galleryAddBadge}>
+//                   <Ionicons name="add" size={18} color="#fff" />
+//                 </View>
+//               </Pressable>
+//             ))}
+//           </ScrollView>
+//         </Pressable>
+//       </Pressable>
+//     </Modal>
+//   </>
+// ) : (/* normal render */)}
+
+/* ── Edit-mode styles ── */
+const editStyles = StyleSheet.create({
+  // Done button (blue pill)
+  doneBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    backgroundColor: colors.signal,
+    borderRadius: 20,
+  },
+  doneBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: '#fff',
+    letterSpacing: 0.5,
+  },
+
+  // Widget card (shows actual widget content in edit mode)
+  widgetCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    marginBottom: 12,
+    marginHorizontal: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 3,
+    overflow: 'visible',
+  },
+  widgetCardDragging: {
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    borderColor: colors.apex,
+    elevation: 10,
+  },
+  widgetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 4,
+  },
+  widgetLabel: {
+    fontFamily: fonts.data,
+    fontSize: 10,
+    letterSpacing: 3,
+    textTransform: 'uppercase',
+    color: colors.ink3,
+  },
+  widgetContent: {
+    overflow: 'hidden',
+    borderRadius: 12,
+  },
+  dragAffordance: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  dragPill: {
+    width: 36,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+  },
+
+  // Remove badge (red minus, top-left)
+  removeBadge: {
+    position: 'absolute',
+    top: -8,
+    left: -8,
+    zIndex: 10,
+  },
+  removeBadgeInner: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FF3B30',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#FF3B30',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+
+  // Pro badge
+  proBadge: {
+    backgroundColor: colors.apexLight,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  proBadgeText: {
+    fontFamily: fonts.data,
+    fontSize: 9,
+    letterSpacing: 2,
+    color: colors.apex,
+    textTransform: 'uppercase',
+  },
+
+  // Add Widget header button (+ icon next to Done)
+  addWidgetHeaderBtn: {
+    padding: 4,
+  },
+
+  // Gallery modal
+  galleryBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-end',
+  },
+  gallerySheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 40,
+    maxHeight: Dimensions.get('window').height * 0.6,
+  },
+  galleryHandle: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  galleryTitle: {
+    fontFamily: fonts.display,
+    fontSize: 22,
+    color: colors.ink,
+    paddingHorizontal: 20,
+    marginBottom: 16,
+  },
+  galleryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 14,
+    marginHorizontal: 20,
+    marginBottom: 10,
+  },
+  galleryCardIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  galleryCardLabel: {
+    flex: 1,
+    fontFamily: fonts.display700,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  galleryAddBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.gain,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+    shadowColor: colors.gain,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+
+  // Reset
+  resetBtn: {
+    alignItems: 'center',
+    marginTop: 24,
+    paddingVertical: 12,
+  },
+  resetBtnText: {
+    fontFamily: fonts.displaySemiBold,
+    fontSize: 14,
+    color: colors.ink3,
+  },
+});
