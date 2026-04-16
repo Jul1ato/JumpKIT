@@ -61,6 +61,7 @@ import Svg, {
   Rect,
   Ellipse,
 } from "react-native-svg";
+import RevenueCatUI from "react-native-purchases-ui";
 import type { AthleteProfile } from "../../services/types";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -2128,6 +2129,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const { isPro, setPaywallSeen } = useSubscription();
+  const [showInlinePaywall, setShowInlinePaywall] = useState(false);
   const [step, setStep] = useState(0);
   const prevStepRef = useRef(0);
   const [welcomePage, setWelcomePage] = useState(0);
@@ -2793,7 +2795,12 @@ export default function OnboardingScreen() {
     };
   }
 
-  async function handleAuthenticatedSubmit() {
+  async function handleAuthenticatedSubmit({ skipPaywallGate = false }: { skipPaywallGate?: boolean } = {}) {
+    if (!skipPaywallGate && !isPro) {
+      setLoading(false); // clear any loading state set by draft-restore path (line 2524)
+      setShowInlinePaywall(true);
+      return;
+    }
     setLoading(true);
     setError(null);
     setGenStepIdx(0);
@@ -2884,7 +2891,7 @@ export default function OnboardingScreen() {
       pendingBuild: true,
     });
     if (session) {
-      // Always generate — paywall is shown after on ProgramReadyScreen
+      // Paywall is shown inline before generation if user is not yet Pro
       handleAuthenticatedSubmit();
     } else {
       // No session — navigate to sign-up. useFocusEffect picks up after return.
@@ -2951,6 +2958,32 @@ export default function OnboardingScreen() {
 
   // Account choice is now step 24 in the onboarding flow
 
+  // ─── Inline Paywall (shown before generation for non-Pro users) ───
+  if (showInlinePaywall) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.white }}>
+        <RevenueCatUI.Paywall
+          options={{ displayCloseButton: true }}
+          onDismiss={() => setShowInlinePaywall(false)}
+          onPurchaseCompleted={async () => {
+            setShowInlinePaywall(false);
+            await setPaywallSeen();
+            handleAuthenticatedSubmit({ skipPaywallGate: true });
+          }}
+          onRestoreCompleted={async ({ customerInfo }) => {
+            const active =
+              typeof customerInfo.entitlements.active["VertAI Pro"] !== "undefined";
+            if (active) {
+              setShowInlinePaywall(false);
+              await setPaywallSeen();
+              handleAuthenticatedSubmit({ skipPaywallGate: true });
+            }
+          }}
+        />
+      </View>
+    );
+  }
+
   // ─── Program Ready ───
   if (programReady) {
     return (
@@ -2958,13 +2991,7 @@ export default function OnboardingScreen() {
         currentVert={vertUnknown ? 0 : currentVert}
         goalVert={goalSkipped ? 0 : goalVert}
         trainingDays={trainingDays}
-        onStart={() => {
-          if (isPro) {
-            router.replace("/(tabs)");
-          } else {
-            router.replace("/paywall-intro");
-          }
-        }}
+        onStart={() => router.replace("/(tabs)")}
       />
     );
   }
