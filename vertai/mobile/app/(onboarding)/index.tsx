@@ -62,6 +62,8 @@ import Svg, {
   Ellipse,
 } from "react-native-svg";
 import RevenueCatUI from "react-native-purchases-ui";
+import { Ionicons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import type { AthleteProfile } from "../../services/types";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -2128,8 +2130,8 @@ function ProgramReadyScreen({
 export default function OnboardingScreen() {
   const router = useRouter();
   const { session } = useAuth();
-  const { isPro, setPaywallSeen } = useSubscription();
-  const [showInlinePaywall, setShowInlinePaywall] = useState(false);
+  const { isPro, setPaywallSeen, offerings, restorePurchases } = useSubscription();
+  const [inlinePaywallStep, setInlinePaywallStep] = useState<null | 'intro' | 'rc'>(null);
   const [step, setStep] = useState(0);
   const prevStepRef = useRef(0);
   const [welcomePage, setWelcomePage] = useState(0);
@@ -2797,8 +2799,8 @@ export default function OnboardingScreen() {
 
   async function handleAuthenticatedSubmit({ skipPaywallGate = false }: { skipPaywallGate?: boolean } = {}) {
     if (!skipPaywallGate && !isPro) {
-      setLoading(false); // clear any loading state set by draft-restore path (line 2524)
-      setShowInlinePaywall(true);
+      setLoading(false); // clear any loading state set by draft-restore path
+      setInlinePaywallStep('intro');
       return;
     }
     setLoading(true);
@@ -2958,15 +2960,69 @@ export default function OnboardingScreen() {
 
   // Account choice is now step 24 in the onboarding flow
 
-  // ─── Inline Paywall (shown before generation for non-Pro users) ───
-  if (showInlinePaywall) {
+  // ─── Inline Paywall Step 1: Bell intro ───
+  if (inlinePaywallStep === 'intro') {
+    const yearlyPrice =
+      offerings?.current?.annual?.product?.priceString ?? "$29.99";
+    const yearlyPerMonth = offerings?.current?.annual?.product?.price
+      ? `$${(offerings.current.annual.product.price / 12).toFixed(2)}`
+      : "$2.49";
+
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+        {/* Top bar */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 }}>
+          <TouchableOpacity onPress={() => setInlinePaywallStep(null)} hitSlop={12}>
+            <Ionicons name="arrow-back" size={24} color={colors.ink} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={async () => { try { await restorePurchases(); } catch {} }} hitSlop={12}>
+            <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 15, color: colors.ink3 }}>Restore</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Center */}
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 }}>
+          <Text style={{ fontFamily: fonts.display700, fontSize: 28, lineHeight: 36, color: colors.ink, textAlign: 'center', marginBottom: -20, zIndex: 1 }}>
+            We'll send you{"\n"}a reminder before your{"\n"}free trial ends
+          </Text>
+          <ExpoImage
+            source={require("../../assets/images/bell.gif")}
+            style={{ width: 400, height: 400 }}
+            contentFit="contain"
+            autoplay
+          />
+        </View>
+
+        {/* Bottom */}
+        <View style={{ paddingHorizontal: 24, paddingBottom: 28 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 14 }}>
+            <Ionicons name="checkmark" size={20} color={colors.ink} />
+            <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 15, color: colors.ink }}>No Payment Due Now</Text>
+          </View>
+          <TouchableOpacity
+            style={{ backgroundColor: colors.apex, borderRadius: radii.md, paddingVertical: 16, alignItems: 'center', marginBottom: 12 }}
+            onPress={() => setInlinePaywallStep('rc')}
+            activeOpacity={0.85}
+          >
+            <Text style={{ fontFamily: fonts.displaySemiBold, fontSize: 17, color: colors.white }}>Start Free Trial</Text>
+          </TouchableOpacity>
+          <Text style={{ fontFamily: fonts.body, fontSize: 13, color: colors.ink3, textAlign: 'center' }}>
+            Just {yearlyPrice} per year ({yearlyPerMonth}/mo)
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // ─── Inline Paywall Step 2: RevenueCat paywall ───
+  if (inlinePaywallStep === 'rc') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.white }}>
         <RevenueCatUI.Paywall
           options={{ displayCloseButton: true }}
-          onDismiss={() => setShowInlinePaywall(false)}
+          onDismiss={() => setInlinePaywallStep('intro')}
           onPurchaseCompleted={async () => {
-            setShowInlinePaywall(false);
+            setInlinePaywallStep(null);
             await setPaywallSeen();
             handleAuthenticatedSubmit({ skipPaywallGate: true });
           }}
@@ -2974,7 +3030,7 @@ export default function OnboardingScreen() {
             const active =
               typeof customerInfo.entitlements.active["VertAI Pro"] !== "undefined";
             if (active) {
-              setShowInlinePaywall(false);
+              setInlinePaywallStep(null);
               await setPaywallSeen();
               handleAuthenticatedSubmit({ skipPaywallGate: true });
             }
