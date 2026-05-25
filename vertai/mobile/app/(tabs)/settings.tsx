@@ -24,6 +24,10 @@ import { useSubscription } from '@/contexts/SubscriptionContext';
 import { registerPushToken, exportUserData } from '@/services/api';
 import { savePushToken, clearPushToken } from '@/services/storage';
 
+// Apple App Store ID — set after App Store Connect creates the app record.
+// While empty, the "Rate JumpKit" row is hidden so the link is never broken.
+const APP_STORE_ID: string | null = null;
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, session, signOut, requestDeletionCode, deleteAccount } = useAuth();
@@ -40,7 +44,7 @@ export default function SettingsScreen() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem('@vertai/push_token').then((token) => {
+    AsyncStorage.getItem('@jumpkit/push_token').then((token) => {
       setNotificationsEnabled(!!token);
     });
   }, []);
@@ -70,7 +74,7 @@ export default function SettingsScreen() {
     try {
       const data = await exportUserData();
       const json = JSON.stringify(data, null, 2);
-      await Share.share({ message: json, title: 'VertAI Data Export' });
+      await Share.share({ message: json, title: 'JumpKit Data Export' });
     } catch {
       Alert.alert('Export Failed', 'Could not export your data. Please try again.');
     } finally {
@@ -244,17 +248,21 @@ export default function SettingsScreen() {
         {/* Support */}
         <Text style={styles.sectionHeader}>SUPPORT</Text>
         <View style={styles.card}>
-          <Pressable
-            style={styles.row}
-            onPress={() => Linking.openURL('https://apps.apple.com/app/id000000000')}
-          >
-            <View style={styles.rowLeft}>
-              <Ionicons name="star-outline" size={20} color={colors.ink2} />
-              <Text style={styles.rowLabel}>Rate VertAI</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
-          </Pressable>
-          <View style={styles.divider} />
+          {APP_STORE_ID && (
+            <>
+              <Pressable
+                style={styles.row}
+                onPress={() => Linking.openURL(`https://apps.apple.com/app/id${APP_STORE_ID}`)}
+              >
+                <View style={styles.rowLeft}>
+                  <Ionicons name="star-outline" size={20} color={colors.ink2} />
+                  <Text style={styles.rowLabel}>Rate JumpKit</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+              </Pressable>
+              <View style={styles.divider} />
+            </>
+          )}
           <Pressable
             style={styles.row}
             onPress={() => Linking.openURL('https://www.vertaiapp.com/contact')}

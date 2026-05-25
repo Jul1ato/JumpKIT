@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { StyleSheet, ScrollView, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import Svg, { Circle, Polygon, Polyline, Path, Rect, Line } from 'react-native-svg';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
 import Animated, {
@@ -809,6 +810,7 @@ function ErrorScreen({
 // ---------- Main Screen ----------
 
 export default function CoachScreen() {
+  const router = useRouter();
   const { openChat } = useContext(ChatContext);
   const { formatInches } = useUnits();
   const {
@@ -822,6 +824,8 @@ export default function CoachScreen() {
     cancelAnalysis,
     retryAnalysis,
     dismissError,
+    lastAnalysisSource,
+    lastWorkoutContext,
   } = useCoachAnalysis();
   const [tip, setTip] = useState<string | null>(null);
   const [resultsReady, setResultsReady] = useState(false);
@@ -870,6 +874,28 @@ export default function CoachScreen() {
             <GradeRing grade={grade} score={score} animate={resultsReady} />
           )}
         </View>
+        {/* "Back to workout" pill — shown when the most recent analysis was
+            launched from a scheduled training day, so the athlete can return
+            to their in-progress test day without navigating through Train. */}
+        {lastAnalysisSource === 'workout' && lastWorkoutContext && !loading && (
+          <Pressable
+            style={styles.backToWorkoutPill}
+            onPress={() => {
+              router.push({
+                pathname: '/session',
+                params: {
+                  week: String(lastWorkoutContext.week),
+                  day: lastWorkoutContext.day,
+                },
+              } as any);
+            }}
+          >
+            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.apex} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <Polyline points="15 18 9 12 15 6" />
+            </Svg>
+            <Text style={styles.backToWorkoutText}>Back to workout</Text>
+          </Pressable>
+        )}
       </View>
 
       <ScrollView
@@ -1747,5 +1773,25 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
     color: colors.ink3,
+  },
+
+  // "Back to workout" pill — shown in the Coach header when the last analysis
+  // was launched from a scheduled test day inside the training program.
+  backToWorkoutPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.apexLight,
+    borderRadius: radii.full,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 10,
+  },
+  backToWorkoutText: {
+    fontFamily: fonts.dataSemiBold,
+    fontSize: 12,
+    letterSpacing: 0.5,
+    color: colors.apex,
   },
 });

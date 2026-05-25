@@ -12,7 +12,7 @@ from app.cv.constants import OPTIMAL_RANGES
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "v1.0"
-MODEL_ID = "claude-3-haiku-20240307"
+MODEL_ID = "claude-haiku-4-5-20251001"
 
 # ---------- Exceptions ----------
 
@@ -124,6 +124,18 @@ COACHING_TOOL = {
 
 # ---------- Prompt builders ----------
 
+_TEST_DAY_SYSTEM_ADDENDUM = """
+
+## Test Day Awareness
+
+When a "## Test Day Context" section is present in the user prompt, the athlete recorded this jump as a SCHEDULED test inside their training program — not a casual self-analysis. In this case:
+- Be decisive: emit at least one entry in `program_deltas` if mechanics are sub-optimal. Use real exercise IDs from the athlete's active program. Scoped changes are fine (e.g. increase sets on an accessory, swap a plyometric for a safer variant).
+- Tailor `nudge_text` to reference the athlete's baseline delta where possible (e.g. '+2.3" since week 1', 'down 1.5° on hip extension vs baseline'). Treat this as a milestone moment.
+- Recommendations should prioritize changes the athlete can action in the REMAINING weeks of their program.
+
+When there is NO "## Test Day Context" section, only include `program_deltas` if mechanics strongly justify it — this is the default casual-coach behavior and the deltas will not be automatically applied."""
+
+
 def _build_system_prompt() -> str:
     return """You are VertAI Coach, an expert sports biomechanics analyst specializing in vertical jump performance. You analyze jump measurements from computer vision and provide actionable coaching feedback.
 
@@ -165,7 +177,29 @@ Important guidelines:
 - If previous sessions are provided, reference trends (improving, plateauing, regressing) in your narratives.
 - Only include program_deltas when the athlete's mechanics justify changing their training load. Reference real exercise IDs from their active program.
 
-You MUST respond by calling the coaching_output tool with valid JSON."""
+You MUST respond by calling the coaching_output tool with valid JSON.""" + _TEST_DAY_SYSTEM_ADDENDUM
+
+
+def _find_baseline_session(history: list[dict], program_id: str | None) -> dict | None:
+    """Return the earliest recorded baseline session for this program, if any.
+
+    `history` is expected to contain completed sessions (dicts with measurements
+    + optional program_id/purpose fields). Baselines are identified by
+    purpose == 'baseline'. If program_id is provided, we only consider sessions
+    from the same program.
+    """
+    candidates = []
+    for entry in history:
+        if entry.get("purpose") != "baseline":
+            continue
+        if program_id and entry.get("program_id") not in (program_id, None):
+            continue
+        candidates.append(entry)
+    if not candidates:
+        return None
+    # Earliest (oldest) wins — baselines are by definition the first test.
+    candidates.sort(key=lambda e: e.get("recorded_at") or "")
+    return candidates[0]
 
 
 def _build_user_prompt(
@@ -173,6 +207,7 @@ def _build_user_prompt(
     user: dict,
     history: list[dict],
     program: dict | None,
+    workout_context: dict | None = None,
 ) -> list[dict]:
     """Build user prompt as a list of content blocks (text + images).
 
@@ -275,6 +310,47 @@ def _build_user_prompt(
         lines.append("No active program.")
     lines.append("")
 
+    # Test-day context block (only present when this jump was launched from a scheduled training day)
+    if workout_context:
+        lines.append("")
+        lines.append("## Test Day Context")
+        wc_week = workout_context.get("week")
+        wc_day = workout_context.get("day")
+        wc_purpose = workout_context.get("purpose")
+        wc_program_id = workout_context.get("program_id")
+        lines.append(
+            f"Program week: {wc_week} | Day: {wc_day} | Purpose: {wc_purpose}"
+        )
+
+        # Baseline comparison — find the earliest baseline jump for this program
+        baseline = _find_baseline_session(history, wc_program_id)
+        if baseline and wc_purpose != "baseline":
+            bm = baseline.get("measurements", {})
+            cur_vert = measurements.get("vertical_inches")
+            base_vert = bm.get("vertical_inches")
+            if cur_vert is not None and base_vert is not None:
+                delta = cur_vert - base_vert
+                sign = "+" if delta >= 0 else ""
+                lines.append(
+                    f"Baseline (W1): {base_vert}\" | Current: {cur_vert}\" | Delta: {sign}{delta:.1f}\""
+                )
+            lines.append("Baseline takeoff angles:")
+            lines.append(
+                f"  knee={bm.get('knee_angle')} hip={bm.get('hip_angle')} "
+                f"ankle={bm.get('ankle_angle')} trunk={bm.get('trunk_lean')} "
+                f"shoulder={bm.get('shoulder_angle')}"
+            )
+            lines.append(
+                "Use this baseline explicitly in your nudge and recommendations — "
+                "the athlete is watching for signs of progress."
+            )
+        elif wc_purpose == "baseline":
+            lines.append(
+                "This IS the baseline jump. Frame your analysis as establishing "
+                "the starting point — no delta comparison expected."
+            )
+        lines.append("")
+
     lines.append("Analyze this jump and provide coaching output.")
 
     # Build content blocks: text first, then annotated frame images
@@ -307,8 +383,15 @@ def generate_coaching(
     user: dict,
     history: list[dict],
     program: dict | None = None,
+    workout_context: dict | None = None,
 ) -> dict:
     """Generate coaching output from CV measurements using Claude.
+
+    If `workout_context` is provided (set when the jump was launched from a
+    scheduled training day), the prompt gains a "## Test Day Context" section
+    with baseline comparison data, and the system prompt nudges the LLM to be
+    more decisive about emitting `program_deltas`. The caller decides whether
+    to actually apply those deltas — see `app.program_deltas.apply_program_deltas`.
 
     Returns a dict matching the CoachingOutput schema (without session_id — caller fills that in).
     Raises CoachingError on failure.
@@ -324,7 +407,9 @@ def generate_coaching(
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=30.0)
 
     system_prompt = _build_system_prompt()
-    user_content = _build_user_prompt(measurements, user, history, program)
+    user_content = _build_user_prompt(
+        measurements, user, history, program, workout_context=workout_context,
+    )
 
     # Cache the static system prompt (biomechanics rules are identical across all users)
     system_blocks = [

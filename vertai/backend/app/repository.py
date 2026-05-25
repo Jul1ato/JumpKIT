@@ -186,6 +186,10 @@ def create_workout_log(data: dict) -> dict:
         "duration_min": data.get("duration_min"),
         "intensity_tag": data.get("intensity_tag"),
     }
+    # Optional test-day linkage — only included when the log came from a
+    # scheduled test day (set by routers/workouts.py from WorkoutLogIn).
+    if data.get("test_jump_session_id") is not None:
+        row["test_jump_session_id"] = data["test_jump_session_id"]
     result = get_client().table("workout_logs").insert(row).execute()
     return result.data[0]
 
@@ -236,6 +240,10 @@ def create_session(data: dict) -> dict:
         "video_url": data.get("video_url"),
         "status": data.get("status", "processing"),
     }
+    # Optional test-day linkage fields (set when launched from a scheduled training day)
+    for key in ("program_id", "program_week", "program_day", "purpose"):
+        if data.get(key) is not None:
+            row[key] = data[key]
     result = get_client().table("jump_sessions").insert(row).execute()
     return result.data[0]
 

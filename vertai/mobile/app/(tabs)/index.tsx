@@ -13,11 +13,11 @@ import { useUnits } from '@/contexts/UnitsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 
-function VertLogo() {
+function JumpLogo() {
   return (
     <View style={styles.logoRow}>
       <Image source={require('@/assets/images/logo.png')} style={[styles.logoImage, { tintColor: '#0d0d0b' }]} resizeMode="contain" />
-      <Text style={styles.logoText}>Vert<Text style={styles.logoAccent}>AI</Text></Text>
+      <Text style={styles.logoText}>Jump<Text style={styles.logoAccent}>Kit</Text></Text>
     </View>
   );
 }
@@ -340,7 +340,7 @@ export default function HomeScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.logoPad}><VertLogo /></View>
+        <View style={styles.logoPad}><JumpLogo /></View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator size="large" color={colors.apex} />
         </View>
@@ -351,9 +351,9 @@ export default function HomeScreen() {
   if (!dashboard) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.logoPad}><VertLogo /></View>
+        <View style={styles.logoPad}><JumpLogo /></View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
-          <Text style={{ fontFamily: fonts.display700, fontSize: 18, color: colors.ink, textAlign: 'center' }}>Welcome to VertAI</Text>
+          <Text style={{ fontFamily: fonts.display700, fontSize: 18, color: colors.ink, textAlign: 'center' }}>Welcome to JumpKit</Text>
           <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.ink3, textAlign: 'center', marginTop: 8 }}>Complete onboarding to get started.</Text>
         </View>
       </SafeAreaView>
@@ -362,7 +362,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.logoPad}><VertLogo /></View>
+      <View style={styles.logoPad}><JumpLogo /></View>
       <WeekStrip calendar={dashboard.week_calendar} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <HeroGrid data={dashboard} />

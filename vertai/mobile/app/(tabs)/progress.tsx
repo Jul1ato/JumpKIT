@@ -758,7 +758,7 @@ export default function ProgressScreen() {
   const visibleSections = sections.filter(s => s.visible).sort((a, b) => a.order - b.order);
 
   async function handleShare() {
-    const lines: string[] = ['My VertAI progress'];
+    const lines: string[] = ['My JumpKit progress'];
     if (progress.personal_best > 0) {
       lines.push(`• Vertical: ${formatInches(progress.personal_best)}`);
     }
@@ -771,7 +771,7 @@ export default function ProgressScreen() {
     if (training.current_streak_weeks > 0) {
       lines.push(`• Streak: ${training.current_streak_weeks} week${training.current_streak_weeks === 1 ? '' : 's'}`);
     }
-    lines.push('', 'Train with VertAI.');
+    lines.push('', 'Train with JumpKit.');
 
     try {
       await Share.share({ message: lines.join('\n') });

@@ -2,17 +2,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AthleteProfile } from "./types";
 import type { Program } from "./api";
 
-const ONBOARDING_KEY = "@vertai/onboarding_complete";
-const PROFILE_KEY = "@vertai/user_profile";
-const USER_ID_KEY = "@vertai/user_id";
-const PROGRAM_ID_KEY = "@vertai/program_id";
-const PROGRAM_DATA_KEY = "@vertai/program_data";
-const WORKOUT_LOGS_KEY = "@vertai/workout_logs";
-const CHAT_HISTORY_KEY = "@vertai/chat_history";
-const SELECTED_WEEK_KEY = "@vertai/selected_week";
-const SELECTED_DAY_KEY = "@vertai/selected_day";
-const EXERCISE_HISTORY_KEY = "@vertai/exercise_history";
-const PENDING_JOB_KEY = "@vertai/pending_job_id";
+const ONBOARDING_KEY = "@jumpkit/onboarding_complete";
+const PROFILE_KEY = "@jumpkit/user_profile";
+const USER_ID_KEY = "@jumpkit/user_id";
+const PROGRAM_ID_KEY = "@jumpkit/program_id";
+const PROGRAM_DATA_KEY = "@jumpkit/program_data";
+const WORKOUT_LOGS_KEY = "@jumpkit/workout_logs";
+const CHAT_HISTORY_KEY = "@jumpkit/chat_history";
+const SELECTED_WEEK_KEY = "@jumpkit/selected_week";
+const SELECTED_DAY_KEY = "@jumpkit/selected_day";
+const EXERCISE_HISTORY_KEY = "@jumpkit/exercise_history";
+const PENDING_JOB_KEY = "@jumpkit/pending_job_id";
 
 export async function isOnboardingComplete(): Promise<boolean> {
   const value = await AsyncStorage.getItem(ONBOARDING_KEY);
@@ -146,7 +146,7 @@ export async function clearPendingJobId(): Promise<void> {
 
 // ── Onboarding Draft (resume on reopen) ───────────────────────────────
 
-const ONBOARDING_DRAFT_KEY = "@vertai/onboarding_draft";
+const ONBOARDING_DRAFT_KEY = "@jumpkit/onboarding_draft";
 
 export async function saveOnboardingDraft(draft: Record<string, unknown>): Promise<void> {
   await AsyncStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
@@ -164,7 +164,7 @@ export async function clearOnboardingDraft(): Promise<void> {
 
 // ── Progress Section Preferences ──────────────────────────────────────
 
-const PROGRESS_SECTIONS_KEY = "@vertai/progress_sections";
+const PROGRESS_SECTIONS_KEY = "@jumpkit/progress_sections";
 
 export type BenchmarkSection = {
   id: string;
@@ -186,7 +186,7 @@ export async function getProgressSections(): Promise<BenchmarkSection[] | null> 
 
 // ── Jumps Cache (for All Activity screen) ─────────────────────────────
 
-const JUMPS_CACHE_KEY = "@vertai/jumps_cache";
+const JUMPS_CACHE_KEY = "@jumpkit/jumps_cache";
 
 export type CachedJump = {
   date: string;
@@ -212,7 +212,7 @@ export async function setCachedJumps(jumps: CachedJump[]): Promise<void> {
 
 // ── Push Notification Token ────────────────────────────────────────────
 
-const PUSH_TOKEN_KEY = "@vertai/push_token";
+const PUSH_TOKEN_KEY = "@jumpkit/push_token";
 
 export async function savePushToken(token: string): Promise<void> {
   await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);

@@ -93,6 +93,13 @@ CREATE TABLE programs (
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Jump session → training program linkage (additive, for test-day flow).
+-- NULL for casual/Coach-tab recordings; set when the jump was launched from a scheduled test day.
+ALTER TABLE jump_sessions ADD COLUMN program_id UUID REFERENCES programs(id) ON DELETE SET NULL;
+ALTER TABLE jump_sessions ADD COLUMN program_week INTEGER;
+ALTER TABLE jump_sessions ADD COLUMN program_day TEXT;
+ALTER TABLE jump_sessions ADD COLUMN purpose TEXT;  -- 'baseline' | 'mid_check' | 'final' | 'weekly_check'
+
 -- Workout Logs
 CREATE TABLE workout_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -104,6 +111,11 @@ CREATE TABLE workout_logs (
     intensity_tag TEXT CHECK (intensity_tag IN ('low', 'moderate', 'high', 'max')),
     logged_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Test-day linkage: points at the jump session recorded as part of this
+-- workout log. NULL for normal training-day logs; set when the day's
+-- `day_type === 'test'` and the athlete actually recorded a jump.
+ALTER TABLE workout_logs ADD COLUMN test_jump_session_id UUID REFERENCES jump_sessions(id) ON DELETE SET NULL;
 
 -- Milestones
 CREATE TABLE milestones (

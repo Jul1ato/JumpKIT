@@ -1,0 +1,27 @@
+# Vendored Python packages — Railway installs from requirements.txt
+anthropic/
+pydantic/
+pydantic_core/
+anyio/
+httpcore/
+httpx/
+httptools/
+idna/
+jiter/
+certifi/
+h11/
+distro/
+docstring_parser/
+sniffio/
+uvloop/
+watchfiles/
+websockets/
+__pycache__/
+*.pyc
+
+# Uploaded videos — not needed in deployment
+uploads/
+
+# Local dev files
+.env
+*.sqlite

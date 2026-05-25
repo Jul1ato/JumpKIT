@@ -21,6 +21,7 @@ def log_workout(
         "exercises_completed": workout.exercises_completed,
         "duration_min": workout.duration_min,
         "intensity_tag": workout.intensity_tag,
+        "test_jump_session_id": workout.test_jump_session_id,
     })
 
     background_tasks.add_task(generate_nudge, user_id)

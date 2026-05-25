@@ -1,8 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const UNITS_KEY = '@vertai_units';
-const WEIGHT_UNITS_KEY = '@vertai_weight_units';
+const UNITS_KEY = '@jumpkit_units';
+const WEIGHT_UNITS_KEY = '@jumpkit_weight_units';
 
 type Units = 'in' | 'cm';
 type WeightUnits = 'lbs' | 'kg';

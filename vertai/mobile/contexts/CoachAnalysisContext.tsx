@@ -4,10 +4,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router as expoRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
-import { uploadVideo, pollSession, fetchLatestSession, type CoachingOutput, type JumpSession } from '@/services/api';
+import { uploadVideo, pollSession, fetchLatestSession, type CoachingOutput, type JumpSession, type WorkoutContext } from '@/services/api';
 import { useAuth } from './AuthContext';
+import { maybeRequestReview } from '@/utils/reviewPrompt';
 
-const SEEN_INSTRUCTIONS_KEY = '@vertai_seen_record_instructions';
+/** Where did the current analysis originate from? Drives the "Back to workout" CTA on Coach tab. */
+export type AnalysisSource = 'coach' | 'workout';
+
+const SEEN_INSTRUCTIONS_KEY = '@jumpkit_seen_record_instructions';
 
 export type AnalysisError = {
   title: string;
@@ -25,8 +29,17 @@ type CoachAnalysisContextType = {
   loadingStepIdx: number;
   error: AnalysisError | null;
   showInstructions: boolean;
+  /**
+   * Origin of the most recent analysis. 'coach' = casual Coach-tab jump.
+   * 'workout' = launched from a scheduled test day inside session.tsx.
+   * Drives where the user is returned post-analysis and whether session.tsx
+   * picks up the finished result.
+   */
+  lastAnalysisSource: AnalysisSource;
+  /** Context forwarded from session.tsx when launched from a workout. */
+  lastWorkoutContext: WorkoutContext | null;
   startAnalysis: () => Promise<void>;
-  analyzeVideo: (uri: string) => void;
+  analyzeVideo: (uri: string, context?: WorkoutContext) => void;
   cancelAnalysis: () => void;
   retryAnalysis: () => void;
   dismissError: () => void;
@@ -42,6 +55,8 @@ const CoachAnalysisContext = createContext<CoachAnalysisContextType>({
   loadingStepIdx: 0,
   error: null,
   showInstructions: false,
+  lastAnalysisSource: 'coach',
+  lastWorkoutContext: null,
   startAnalysis: async () => {},
   analyzeVideo: () => {},
   cancelAnalysis: () => {},
@@ -64,9 +79,12 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
   const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState<AnalysisError | null>(null);
   const [showInstructions, setShowInstructions] = useState(false);
+  const [lastAnalysisSource, setLastAnalysisSource] = useState<AnalysisSource>('coach');
+  const [lastWorkoutContext, setLastWorkoutContext] = useState<WorkoutContext | null>(null);
   const pendingAnalyzeRef = useRef(false);
   const hasFetchedRef = useRef(false);
   const lastVideoUriRef = useRef<string | null>(null);
+  const lastContextRef = useRef<WorkoutContext | null>(null);
   const cancelledRef = useRef(false);
 
   /** Load previous session data once auth is ready */
@@ -115,11 +133,21 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
     setError(null);
   }, []);
 
-  /** Core upload + poll logic — accepts a video URI from camera or library */
-  const analyzeVideo = useCallback((videoUri: string) => {
+  /** Core upload + poll logic — accepts a video URI from camera or library.
+   *
+   * When `context` is provided, the jump is flagged as a scheduled test day
+   * (baseline/mid_check/final), the backend applies any coaching-emitted
+   * `program_deltas` to future weeks of the athlete's program, and
+   * `lastAnalysisSource` flips to 'workout' so the UI can route the user back
+   * to session.tsx once processing finishes.
+   */
+  const analyzeVideo = useCallback((videoUri: string, context?: WorkoutContext) => {
     if (loading) return;
 
     lastVideoUriRef.current = videoUri;
+    lastContextRef.current = context ?? null;
+    setLastAnalysisSource(context ? 'workout' : 'coach');
+    setLastWorkoutContext(context ?? null);
     cancelledRef.current = false;
     setError(null);
     setLoading(true);
@@ -130,7 +158,7 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
     (async () => {
       let msgTimer: ReturnType<typeof setInterval> | null = null;
       try {
-        const { session_id } = await uploadVideo(videoUri);
+        const { session_id } = await uploadVideo(videoUri, context);
         if (cancelledRef.current) return;
         setLoadingMsg('Detecting pose…');
         setLoadingStepIdx(1);
@@ -177,6 +205,18 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
         setLoading(false);
         setLoadingMsg('');
         setLoadingStepIdx(0);
+
+        // Trigger review prompt after the user's first successful analysis from the Coach tab.
+        // Skipped for workout test days (separate emotional flow) and bad-grade results.
+        if (!context) {
+          const score = (completed.coaching as any)?.form_score ?? (completed.coaching as any)?.score ?? null;
+          const grade = (completed.coaching as any)?.form_grade ?? (completed.coaching as any)?.grade ?? null;
+          const okScore = score == null || score >= 60;
+          const okGrade = grade == null || (typeof grade === 'string' && !grade.toUpperCase().startsWith('F'));
+          if (okScore && okGrade) {
+            setTimeout(() => { maybeRequestReview('first-analysis'); }, 2500);
+          }
+        }
       } catch (err: any) {
         if (msgTimer) clearInterval(msgTimer);
         if (cancelledRef.current) return;
@@ -203,9 +243,10 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
 
   const retryAnalysis = useCallback(() => {
     const uri = lastVideoUriRef.current;
+    const ctx = lastContextRef.current ?? undefined;
     setError(null);
     if (uri) {
-      analyzeVideo(uri);
+      analyzeVideo(uri, ctx);
     }
   }, [analyzeVideo]);
 
@@ -246,6 +287,8 @@ export function CoachAnalysisProvider({ children }: { children: React.ReactNode 
         loadingStepIdx,
         error,
         showInstructions,
+        lastAnalysisSource,
+        lastWorkoutContext,
         startAnalysis,
         analyzeVideo,
         cancelAnalysis,

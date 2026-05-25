@@ -32,7 +32,7 @@ export default function PaywallScreen() {
         onDismiss={() => router.back()}
         onPurchaseCompleted={() => enterApp()}
         onRestoreCompleted={async ({ customerInfo }) => {
-          const active = typeof customerInfo.entitlements.active["VertAI Pro"] !== "undefined";
+          const active = typeof customerInfo.entitlements.active["pro"] !== "undefined";
           if (active) enterApp();
         }}
       />

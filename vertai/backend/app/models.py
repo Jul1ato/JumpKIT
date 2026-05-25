@@ -84,6 +84,12 @@ class JumpSession(BaseModel):
     recorded_at: Optional[datetime] = None
     video_url: Optional[str] = None
     status: str  # processing | complete | failed
+    # Optional linkage to a scheduled test day inside a training program.
+    # NULL for casual/Coach-tab recordings.
+    program_id: Optional[str] = None
+    program_week: Optional[int] = None
+    program_day: Optional[str] = None
+    purpose: Optional[str] = None  # baseline | mid_check | final | weekly_check
     measurements: Optional[MeasurementSet] = None
     coaching: Optional[CoachingOutput] = None
 
@@ -117,6 +123,9 @@ class WorkoutLogIn(BaseModel):
     exercises_completed: list[dict]
     duration_min: Optional[int] = None
     intensity_tag: Optional[str] = None
+    # Present only when this log wraps a scheduled test day — points at the
+    # jump_sessions row the athlete recorded during the day.
+    test_jump_session_id: Optional[str] = None
 
 
 class WorkoutLog(WorkoutLogIn):

@@ -15,17 +15,19 @@ import Purchases, {
 } from "react-native-purchases";
 import RevenueCatUI from "react-native-purchases-ui";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
 import { useAuth } from "./AuthContext";
 
-const IS_PRO_KEY = "@vertai/is_pro";
-const HAS_SEEN_PAYWALL_KEY = "@vertai/has_seen_paywall";
+const IS_PRO_KEY = "@jumpkit/is_pro";
+const HAS_SEEN_PAYWALL_KEY = "@jumpkit/has_seen_paywall";
 
-// RevenueCat API key (Apple — use platform-specific keys if you add Android)
-// TODO: Replace with production API key from RevenueCat dashboard before App Store submission
-// Production keys start with "appl_" (e.g., "appl_xxxxxxxxxxxxxxxxxxxxxxxxx")
-const REVENUECAT_API_KEY = "test_dQaYJpLvipFnZFUhTFLydPhFthP";
+// RevenueCat API key — reads from app.json > extra.revenueCatApiKey.
+// Must be a production iOS key (starts with "appl_") before App Store submission.
+// No fallback by design: a missing key fails loudly so prod builds can't silently ship with test config.
+const REVENUECAT_API_KEY: string | undefined =
+  Constants.expoConfig?.extra?.revenueCatApiKey;
 
-const PRO_ENTITLEMENT = "VertAI Pro";
+const PRO_ENTITLEMENT = "pro";
 
 interface SubscriptionContextType {
   isPro: boolean;
@@ -84,6 +86,11 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     if (configured) return;
 
     try {
+      if (!REVENUECAT_API_KEY) {
+        throw new Error(
+          "RevenueCat API key missing — set extra.revenueCatApiKey in app.json (must start with 'appl_' for production iOS)",
+        );
+      }
       Purchases.setLogLevel(LOG_LEVEL.VERBOSE);
       Purchases.configure({ apiKey: REVENUECAT_API_KEY });
       setConfigured(true);

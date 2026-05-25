@@ -46,7 +46,14 @@ PHASES = [
         "guidance": (
             "Accumulation Phase: Build work capacity, movement quality, and base strength. "
             "Higher volume, moderate intensity. Focus on bilateral movements, technique mastery. "
-            "Plyometric volume: low-moderate, emphasize landing mechanics."
+            "Plyometric volume: low-moderate, emphasize landing mechanics.\n\n"
+            "TEST DAYS (required): Week 1, Day 1 MUST be a test day with day_type='test' and "
+            "test_jump.purpose='baseline'. This is the athlete's baseline measurement — the reference point "
+            "for all future progress. Decide whether to make it jump-only (replace_workout=true) or keep a "
+            "short warmup + test + reduced lifts (replace_workout=false) based on the athlete's experience "
+            "level — beginners benefit from replace_workout=true so they learn the recording setup without "
+            "fatigue; experienced athletes can do replace_workout=false. Write a short notes string "
+            "explaining your choice to the user."
         ),
     },
     {
@@ -56,7 +63,12 @@ PHASES = [
             "Intensification Phase: Increase intensity, reduce volume slightly. "
             "Introduce more advanced plyometrics (depth jumps, reactive work). "
             "Shift toward unilateral exercises. Strength work at higher %1RM. "
-            "Add sport-specific movement patterns."
+            "Add sport-specific movement patterns.\n\n"
+            "TEST DAYS (optional): Consider adding ONE test day with purpose='mid_check' if the athlete is "
+            "a beginner, if their starting vertical is uncertain, or if you want a progression checkpoint "
+            "before realization. Place it in week 5. Prefer replace_workout=false (test at the start of a "
+            "training day) to preserve training volume mid-cycle. Skip this test day for advanced athletes "
+            "on tight programs where every session matters."
         ),
     },
     {
@@ -64,14 +76,52 @@ PHASES = [
         "weeks": [7, 8],
         "guidance": (
             "Realization / Peaking Phase: Reduce volume significantly, maintain or increase intensity. "
-            "Max-effort plyometrics with full recovery. Test/measure vertical jump in week 8. "
-            "Deload elements to allow supercompensation."
+            "Max-effort plyometrics with full recovery. Deload elements to allow supercompensation.\n\n"
+            "TEST DAYS (required): Week 8 MUST contain a test day with day_type='test' and "
+            "test_jump.purpose='final'. This is the athlete's final measurement to celebrate progress vs "
+            "the baseline. Prefer replace_workout=true (jump-only, max-effort) — the athlete should be "
+            "fresh for their best jump. Place it on a day when the athlete is well-rested (not the day "
+            "after a hard lift). Write a short notes string framing this as a peaking-day celebration."
         ),
     },
 ]
 
 
 # ---------- Tool schemas ----------
+
+# Test-day subschema — shared between skeleton and full schemas.
+_TEST_JUMP_SCHEMA = {
+    "type": "object",
+    "required": ["purpose", "replace_workout"],
+    "properties": {
+        "purpose": {
+            "type": "string",
+            "enum": ["baseline", "mid_check", "final", "weekly_check"],
+            "description": (
+                "Why this test exists. 'baseline' = first measurement (mandatory W1D1). "
+                "'final' = end-of-program peak test (mandatory W8). 'mid_check' = optional "
+                "progression checkpoint (recommended W5 for beginners). 'weekly_check' = "
+                "reserved for future programs."
+            ),
+        },
+        "replace_workout": {
+            "type": "boolean",
+            "description": (
+                "true = jump-only day (no lifts, no blocks — rest and record). "
+                "false = augment a reduced training day: warmup + jump test up front, "
+                "then lighter lifts afterwards."
+            ),
+        },
+        "notes": {
+            "type": "string",
+            "description": (
+                "Short human-readable rationale (1-2 sentences) shown to the athlete in the UI. "
+                "Explain why this test is here and what they should focus on."
+            ),
+        },
+    },
+}
+
 
 # Full schema (used in detail-fill pass)
 _DAY_SCHEMA = {
@@ -80,8 +130,18 @@ _DAY_SCHEMA = {
     "properties": {
         "name": {
             "type": "string",
-            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Rest Day', 'Active Recovery'.",
+            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Rest Day', 'Active Recovery', 'Baseline Test'.",
         },
+        "day_type": {
+            "type": "string",
+            "enum": ["training", "rest", "test"],
+            "description": (
+                "Kind of day. 'training' (default) = normal strength/plyo day. 'rest' = recovery. "
+                "'test' = scheduled jump-test day (the athlete records a jump through the AI coach). "
+                "Set to 'test' whenever test_jump is present."
+            ),
+        },
+        "test_jump": _TEST_JUMP_SCHEMA,
         "warmup": {
             "type": "array",
             "description": "Warm-up activities before main blocks.",
@@ -210,8 +270,17 @@ _DAY_SCHEMA_SKELETON = {
     "properties": {
         "name": {
             "type": "string",
-            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Rest Day', 'Active Recovery'.",
+            "description": "Day label, e.g. 'Power Day', 'Speed Day', 'Rest Day', 'Active Recovery', 'Baseline Test'.",
         },
+        "day_type": {
+            "type": "string",
+            "enum": ["training", "rest", "test"],
+            "description": (
+                "Kind of day. 'training' (default) = normal strength/plyo day. 'rest' = recovery. "
+                "'test' = scheduled jump-test day. Set to 'test' whenever test_jump is present."
+            ),
+        },
+        "test_jump": _TEST_JUMP_SCHEMA,
         "blocks": {
             "type": "array",
             "description": "Training blocks. Empty array [] for rest days.",
@@ -390,6 +459,12 @@ CRITICAL: Every week MUST have exactly 7 days (keys '1' through '7', representin
 1. **name**: "Rest Day" or "Active Recovery"
 2. **blocks**: empty array `[]`
 
+**Test days** (see "Test Days" section below):
+1. **day_type**: "test"
+2. **name**: Descriptive label (e.g. "Baseline Test", "Peak Test")
+3. **test_jump**: object with purpose, replace_workout, notes
+4. **blocks**: if replace_workout=true → `[]`. If replace_workout=false → 1-2 reduced blocks.
+
 Spread training days and rest days intelligently across the week — avoid stacking all training days consecutively. Place rest days after the most intense training days. Example layouts:
 - 3 training days: Train / Rest / Train / Rest / Train / Rest / Rest
 - 4 training days: Train / Train / Rest / Train / Train / Rest / Rest
@@ -399,6 +474,23 @@ Spread training days and rest days intelligently across the week — avoid stack
 ## CRITICAL: Rest Days
 
 You MUST include rest days. If the athlete trains N days per week, then (7 - N) days MUST be rest days. Rest days have name "Rest Day" or "Active Recovery" and blocks as an empty array []. DO NOT fill every day with training — recovery is essential for adaptation.
+
+## Test Days
+
+Test days are first-class days where the athlete records their vertical jump through the AI coach so the system can measure progress. They count as training days (not rest days) — if training_days_per_week=4, one of those 4 days can be a test day.
+
+**Mandatory test days:**
+- Week 1 MUST include a test day with `day_type: "test"` and `test_jump: { purpose: "baseline", replace_workout: <your call>, notes: "..." }`. Place it on Day 1 — it is the program's baseline measurement.
+- Week 8 MUST include a test day with `test_jump: { purpose: "final", replace_workout: true, notes: "..." }`. Place it on a day after a rest day so the athlete is fresh for their peak jump.
+
+**Optional test days:**
+- Consider ONE mid-program test day in Week 5 with `purpose: "mid_check"` for beginners or uncertain starting points. Skip for advanced athletes on tight plans.
+
+**replace_workout decision:**
+- `true` → jump-only day. blocks must be `[]`. Use this when you want a fresh max-effort jump (e.g. final test W8, or baseline test for nervous beginners).
+- `false` → augment day. Include a short warmup + 1-2 small blocks of reduced-volume work so the athlete still trains. Use when preserving weekly training volume matters more than peak jump output.
+
+Always include a short `test_jump.notes` string (1-2 sentences) explaining your reasoning to the athlete.
 
 ## Progressive Overload
 
@@ -461,6 +553,13 @@ CRITICAL: Every week MUST have exactly 7 days (keys '1' through '7', representin
 2. **blocks**: empty array `[]`
 3. **warmup**: optional — can include light mobility/stretching or be empty
 
+**Test days** (see "Test Days" section below):
+1. **day_type**: "test"
+2. **name**: Descriptive label (e.g. "Baseline Test", "Peak Test")
+3. **test_jump**: object with purpose, replace_workout, notes
+4. If replace_workout=true → blocks=`[]`, optional light warmup only.
+5. If replace_workout=false → short warmup + 1-2 reduced-volume blocks.
+
 Spread training days and rest days intelligently across the week — avoid stacking all training days consecutively. Place rest days after the most intense training days. Example layouts:
 - 3 training days: Train / Rest / Train / Rest / Train / Rest / Rest
 - 4 training days: Train / Train / Rest / Train / Train / Rest / Rest
@@ -470,6 +569,16 @@ Spread training days and rest days intelligently across the week — avoid stack
 ## CRITICAL: Rest Days
 
 You MUST include rest days. If the athlete trains N days per week, then (7 - N) days MUST be rest days. For example, if training_days_per_week is 4, then 3 days must be rest days. Rest days have name "Rest Day" or "Active Recovery" and blocks as an empty array []. DO NOT fill every day with training — recovery is essential for adaptation.
+
+## Test Days
+
+Test days are first-class days where the athlete records their vertical jump through the AI coach so the system can measure progress. They count as training days (not rest days).
+
+**Mandatory:** Week 1 Day 1 must have `day_type: "test"` with `test_jump.purpose: "baseline"`. Week 8 must include a test day with `test_jump.purpose: "final"` and `replace_workout: true`, placed on a well-rested day.
+
+**Optional:** Consider a `mid_check` test day in Week 5 for beginners or uncertain starting points.
+
+For each test day, always include a `test_jump.notes` string (1-2 sentences) explaining your reasoning to the athlete.
 
 ## Progressive Overload
 
@@ -1082,7 +1191,14 @@ def _day_volume(day: dict) -> int:
 
 
 def _is_rest(day: dict) -> bool:
-    """Check if a day is already a rest / recovery day."""
+    """Check if a day is already a rest / recovery day.
+
+    Test days (day_type='test') are NEVER treated as rest days even when blocks
+    are empty (replace_workout=true), so they aren't overwritten by the rest-day
+    enforcement pass.
+    """
+    if day.get("day_type") == "test":
+        return False
     name = (day.get("name") or "").lower()
     blocks = day.get("blocks", [])
     return (not blocks or len(blocks) == 0) or "rest" in name or "off" in name or "recovery" in name
@@ -1156,6 +1272,93 @@ def _ensure_rest_days(program_data: dict, training_days_per_week: int, training_
                     )
 
         week_val["days"] = days
+
+    program_data["weeks"] = weeks
+    return program_data
+
+
+# ---------- Post-processing: guarantee mandatory test days ----------
+
+def _week_has_test_day(week: dict, purpose: str | None = None) -> bool:
+    """True if any day in the week is a test day (optionally matching a purpose)."""
+    for day in week.get("days", {}).values():
+        if day.get("day_type") != "test":
+            continue
+        if purpose is None:
+            return True
+        if (day.get("test_jump") or {}).get("purpose") == purpose:
+            return True
+    return False
+
+
+def _inject_test_day(
+    week: dict,
+    purpose: str,
+    prefer_replace_workout: bool,
+    default_notes: str,
+) -> bool:
+    """Mutate an existing training day inside `week` into a test day.
+
+    Picks the earliest training day (lowest day key not already a rest day or
+    existing test day). Sets day_type='test' and adds test_jump metadata. If
+    prefer_replace_workout is true, also clears blocks so it's a jump-only day.
+    Returns True on success, False if no suitable day was found.
+    """
+    days = week.get("days", {})
+    for dk in sorted(days.keys(), key=lambda x: int(x) if x.isdigit() else 99):
+        day = days[dk]
+        if day.get("day_type") == "test":
+            return False  # already has one
+        if _is_rest(day):
+            continue
+        # Found a training day — convert it
+        day["day_type"] = "test"
+        day["test_jump"] = {
+            "purpose": purpose,
+            "replace_workout": prefer_replace_workout,
+            "notes": default_notes,
+        }
+        if prefer_replace_workout:
+            day["blocks"] = []
+            # Keep any warmup so the athlete can move before the test
+        return True
+    return False
+
+
+def _ensure_mandatory_test_days(program_data: dict) -> dict:
+    """Guarantee W1 has a baseline test day and W8 has a final test day.
+
+    Idempotent — no-op if the LLM already placed them correctly.
+    """
+    weeks = program_data.get("weeks", {})
+    if not weeks:
+        return program_data
+
+    w1 = weeks.get("1")
+    if w1 and not _week_has_test_day(w1, purpose="baseline"):
+        ok = _inject_test_day(
+            w1,
+            purpose="baseline",
+            prefer_replace_workout=False,  # keep training volume in W1
+            default_notes=(
+                "Baseline jump test — record a max-effort vertical jump so we can track "
+                "your progress across the program."
+            ),
+        )
+        logger.info("Injected W1 baseline test day: %s", ok)
+
+    w8 = weeks.get("8")
+    if w8 and not _week_has_test_day(w8, purpose="final"):
+        ok = _inject_test_day(
+            w8,
+            purpose="final",
+            prefer_replace_workout=True,  # fresh max-effort jump for the peak test
+            default_notes=(
+                "Final jump test — this is your peak day. Skip the lifts, warm up "
+                "thoroughly, and record your best possible vertical."
+            ),
+        )
+        logger.info("Injected W8 final test day: %s", ok)
 
     program_data["weeks"] = weeks
     return program_data
@@ -1449,6 +1652,10 @@ def generate_program(profile: dict, previous_program: dict | None = None, on_pro
     # Ensure rest days are present
     training_days_list = profile.get("training_days")
     program_data = _ensure_rest_days(program_data, training_days_per_week, training_days_list)
+
+    # Guarantee mandatory test days (baseline W1 + final W8) — the LLM is asked
+    # to include these but this pass makes it deterministic.
+    program_data = _ensure_mandatory_test_days(program_data)
 
     program_data["reasoning"] = reasoning
 

@@ -14,11 +14,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Circle, Polyline, Line, Path } from 'react-native-svg';
 import { colors, fonts, radii } from '@/constants/theme';
-import type { TrainingDay, ProgramExercise, TrainingBlock } from '@/services/api';
-import { logWorkout, fetchExerciseInfo, fetchBatchHistory } from '@/services/api';
-import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog, saveExerciseHistory, getExerciseHistory } from '@/services/storage';
+import type { TrainingDay, ProgramExercise, TrainingBlock, TestJumpMeta, JumpSession } from '@/services/api';
+import { logWorkout, fetchExerciseInfo, fetchBatchHistory, getSession } from '@/services/api';
+import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog, saveExerciseHistory, getExerciseHistory, getWorkoutLogs } from '@/services/storage';
 import { estimateDayDuration } from '@/utils/estimateTime';
 import { useUnits } from '@/contexts/UnitsContext';
+import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
+import { maybeRequestReview } from '@/utils/reviewPrompt';
 
 // ---------- Helpers ----------
 
@@ -722,9 +724,23 @@ function AddExerciseButton({ onPress }: { onPress: () => void }) {
 export default function SessionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ week: string; day: string; editMode: string }>();
+  const params = useLocalSearchParams<{
+    week: string;
+    day: string;
+    editMode: string;
+    jumpPending: string;
+  }>();
   const week = params.week ?? '1';
   const day = params.day ?? '1';
+
+  // Test-day integration with CoachAnalysisContext. When this screen is a test
+  // day, we launch the recorder with a workout context and wait for the
+  // context's `session` to come back with a matching program_day.
+  const {
+    session: coachSession,
+    coaching: coachCoaching,
+    loading: coachLoading,
+  } = useCoachAnalysis();
 
   const [dayData, setDayData] = useState<TrainingDay | null>(null);
   const [loading, setLoading] = useState(true);
@@ -759,6 +775,39 @@ export default function SessionScreen() {
   } | null>(null);
 
   const startTime = useRef(Date.now());
+
+  // ── Test-day state ────────────────────────────────────────────────────
+  // The jump result captured for this specific test day. Hydrated either from
+  // a fresh analysis (via CoachAnalysisContext) or a historical completed log.
+  const [testJumpResult, setTestJumpResult] = useState<JumpSession | null>(null);
+  // Delta modal visibility — shown once after a fresh test-day analysis
+  // returns applied program_deltas from the backend.
+  const [showDeltaModal, setShowDeltaModal] = useState(false);
+  // Latch so we only consume the coach context once per mounted session.
+  const consumedCoachSessionIdRef = useRef<string | null>(null);
+
+  const isTestDay = dayData?.day_type === 'test' && !!dayData?.test_jump;
+  const testMeta: TestJumpMeta | undefined = dayData?.test_jump;
+  const jumpReplacesWorkout = testMeta?.replace_workout === true;
+  const jumpIsPending = params.jumpPending === '1' && !testJumpResult && coachLoading;
+
+  // Launch the recorder with full workout context so the backend can persist
+  // the linkage and apply program_deltas on return.
+  const startTestJump = useCallback(async () => {
+    if (!isTestDay || !testMeta) return;
+    const programId = await getProgramId();
+    if (!programId) return;
+    router.push({
+      pathname: '/record',
+      params: {
+        source: 'workout',
+        program_id: programId,
+        week: String(week),
+        day,
+        purpose: testMeta.purpose,
+      },
+    } as any);
+  }, [isTestDay, testMeta, router, week, day]);
 
   // Load day data from cached program
   useEffect(() => {
@@ -828,6 +877,67 @@ export default function SessionScreen() {
       setPreviousPerformance(buildPrevPerf(history));
     }).catch(() => {});
   }, [dayData]);
+
+  // ── Test-day: hydrate historical jump result from workout_logs ────────
+  // When reopening a previously-completed test day, look up the stored
+  // workout log entry for this week+day, pull test_jump_session_id, and
+  // fetch the full jump session via GET /sessions/{id}.
+  useEffect(() => {
+    if (!isTestDay) return;
+    if (testJumpResult) return; // already hydrated (fresh or cached)
+    let cancelled = false;
+    (async () => {
+      try {
+        // Narrow shape of the workout log records we actually care about
+        // here — storage.ts returns Record<string, unknown>[] so we narrow
+        // locally instead of sprinkling `as any` through the closure.
+        type LogLike = {
+          week?: number | string;
+          day?: string | number;
+          test_jump_session_id?: string | null;
+        };
+        const logs = (await getWorkoutLogs()) as LogLike[];
+        const match = logs.find((l) =>
+          Number(l.week) === Number(week)
+          && String(l.day) === String(day)
+          && typeof l.test_jump_session_id === 'string'
+          && l.test_jump_session_id.length > 0,
+        );
+        if (!match?.test_jump_session_id) return;
+        const session = await getSession(match.test_jump_session_id);
+        if (!cancelled && session) {
+          setTestJumpResult(session);
+        }
+      } catch {
+        // Best-effort hydration — silent failure is fine.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isTestDay, week, day, testJumpResult]);
+
+  // ── Test-day: pick up fresh analysis from CoachAnalysisContext ────────
+  // When the recorder was launched from this screen, the user is bounced back
+  // here with jumpPending=1. Watch the coach context for a completed session
+  // whose program_day matches the current day, then hydrate testJumpResult.
+  useEffect(() => {
+    if (!isTestDay) return;
+    if (!coachSession) return;
+    if (coachLoading) return;
+    if (coachSession.status !== 'complete') return;
+    // Verify the session belongs to this specific test day
+    if (coachSession.program_week != null && Number(coachSession.program_week) !== Number(week)) return;
+    if (coachSession.program_day && String(coachSession.program_day) !== String(day)) return;
+    if (consumedCoachSessionIdRef.current === coachSession.id) return;
+
+    consumedCoachSessionIdRef.current = coachSession.id;
+    setTestJumpResult(coachSession);
+
+    // Show the "we adjusted your program" modal if deltas were applied
+    const deltas = coachCoaching?.program_deltas;
+    if (deltas && deltas.length > 0) {
+      setShowDeltaModal(true);
+    }
+  }, [isTestDay, coachSession, coachCoaching, coachLoading, week, day]);
 
   // Elapsed timer (paused in edit mode)
   useEffect(() => {
@@ -1265,7 +1375,10 @@ export default function SessionScreen() {
         }
       }
 
-      const logPayload = {
+      // Build the log payload; test_jump_session_id is a real top-level column
+      // on workout_logs now (added alongside the test-day integration), so we
+      // stamp it directly when this is a test day with a captured jump.
+      const logPayload: Parameters<typeof logWorkout>[0] & { week: number; day: string } = {
         program_id: programId ?? undefined,
         week: Number(week),
         day,
@@ -1273,6 +1386,9 @@ export default function SessionScreen() {
         exercises_completed: exercisesCompleted,
         duration_min: durationMin,
       };
+      if (isTestDay && testJumpResult?.id) {
+        logPayload.test_jump_session_id = testJumpResult.id;
+      }
       let synced = false;
       try {
         await logWorkout(logPayload);
@@ -1298,6 +1414,7 @@ export default function SessionScreen() {
         exerciseCount: completedExerciseCount,
         setCount: doneSets,
       });
+      setTimeout(() => { maybeRequestReview('workout-streak-3'); }, 3000);
     }
   };
 
@@ -1417,8 +1534,67 @@ export default function SessionScreen() {
       )}
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent}>
+        {/* Test-day hero — either a call-to-action to record the jump or a
+            completed card showing the result. For replace_workout=true this is
+            the entire day; for replace_workout=false it sits above the
+            regular warmup/blocks list. */}
+        {isTestDay && testMeta && !editMode && (
+          <View style={s.testHeroCard}>
+            <View style={s.testHeroBadgeRow}>
+              <View style={s.testHeroBadge}>
+                <Text style={s.testHeroBadgeText}>
+                  {testMeta.purpose === 'baseline' ? 'BASELINE TEST'
+                    : testMeta.purpose === 'final' ? 'FINAL TEST'
+                    : testMeta.purpose === 'mid_check' ? 'MID-PROGRAM CHECK'
+                    : 'JUMP TEST'}
+                </Text>
+              </View>
+            </View>
+            <Text style={s.testHeroTitle}>
+              {testJumpResult ? 'Test Complete' : jumpIsPending ? 'Analyzing jump…' : 'Record Test Jump'}
+            </Text>
+            {testMeta.notes && !testJumpResult && (
+              <Text style={s.testHeroNotes}>{testMeta.notes}</Text>
+            )}
+
+            {testJumpResult?.measurements && (
+              <View style={s.testResultRow}>
+                <View style={s.testResultStat}>
+                  <Text style={s.testResultValue}>
+                    {testJumpResult.measurements.vertical_inches != null
+                      ? `${testJumpResult.measurements.vertical_inches.toFixed(1)}"`
+                      : '—'}
+                  </Text>
+                  <Text style={s.testResultLabel}>Vertical</Text>
+                </View>
+                <View style={s.testResultDivider} />
+                <View style={s.testResultStat}>
+                  <Text style={s.testResultValue}>
+                    {testJumpResult.coaching?.form_grade ?? '—'}
+                  </Text>
+                  <Text style={s.testResultLabel}>Form</Text>
+                </View>
+              </View>
+            )}
+
+            {!testJumpResult && !jumpIsPending && (
+              <Pressable style={s.testHeroCta} onPress={startTestJump}>
+                <Text style={s.testHeroCtaText}>
+                  {jumpReplacesWorkout ? 'Record Test Jump' : 'Start with Test Jump'}
+                </Text>
+              </Pressable>
+            )}
+            {jumpIsPending && (
+              <View style={s.testHeroPending}>
+                <ActivityIndicator color={colors.apex} />
+                <Text style={s.testHeroPendingText}>Hang tight — coaching analysis in progress.</Text>
+              </View>
+            )}
+          </View>
+        )}
+
         {/* Warmup */}
-        {effectiveWarmup.length > 0 && (
+        {effectiveWarmup.length > 0 && !(isTestDay && jumpReplacesWorkout) && (
           <>
             <Text style={s.sectionLabel}>Warm-Up</Text>
             {effectiveWarmup.map(({ exercise, key, origIdx }, visualIdx) =>
@@ -1460,8 +1636,8 @@ export default function SessionScreen() {
           </>
         )}
 
-        {/* Training blocks */}
-        {effectiveBlocks.map((block) => (
+        {/* Training blocks — hidden for jump-only test days */}
+        {!(isTestDay && jumpReplacesWorkout) && effectiveBlocks.map((block) => (
           <View key={block.blockIdx}>
             <Text style={s.sectionLabel}>{block.name}</Text>
             {block.exercises.map(({ exercise, key, origIdx }, visualIdx) =>
@@ -1505,26 +1681,42 @@ export default function SessionScreen() {
       </ScrollView>
 
       {/* Bottom CTA */}
-      {!editMode && (
-        <View style={[s.stickyCta, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={s.ctaStatsRow}>
-            <Text style={s.ctaStat}>{formatTime(elapsedSeconds)}</Text>
-            <Text style={s.ctaStatDivider}>|</Text>
-            <Text style={s.ctaStat}>{doneSets}/{totalSets} sets</Text>
+      {!editMode && (() => {
+        // Test-day specific disable: jump-only days become completable as soon
+        // as the test jump result is in; augment days still require at least
+        // one set done OR the jump done.
+        const jumpOnly = isTestDay && jumpReplacesWorkout;
+        const hasJump = !!testJumpResult;
+        const disabled = jumpOnly
+          ? (!hasJump || completing)
+          : (doneSets === 0 && !(isTestDay && hasJump)) || completing;
+        return (
+          <View style={[s.stickyCta, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={s.ctaStatsRow}>
+              <Text style={s.ctaStat}>{formatTime(elapsedSeconds)}</Text>
+              <Text style={s.ctaStatDivider}>|</Text>
+              <Text style={s.ctaStat}>
+                {jumpOnly
+                  ? (hasJump ? 'Jump recorded' : 'Jump pending')
+                  : `${doneSets}/${totalSets} sets`}
+              </Text>
+            </View>
+            <Pressable
+              style={[s.completeBtn, disabled && s.completeBtnDisabled]}
+              disabled={disabled}
+              onPress={handleComplete}
+            >
+              {completing ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={s.completeBtnText}>
+                  {jumpOnly ? 'Complete Test Day' : isTestDay ? 'Complete Workout' : 'Complete Workout'}
+                </Text>
+              )}
+            </Pressable>
           </View>
-          <Pressable
-            style={[s.completeBtn, doneSets === 0 && s.completeBtnDisabled]}
-            disabled={doneSets === 0 || completing}
-            onPress={handleComplete}
-          >
-            {completing ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={s.completeBtnText}>Complete Workout</Text>
-            )}
-          </Pressable>
-        </View>
-      )}
+        );
+      })()}
 
       {/* Overlays */}
       {restModalKey != null && (() => {
@@ -1562,6 +1754,37 @@ export default function SessionScreen() {
           onConfirm={confirmAdd}
           onCancel={() => setAddTarget(null)}
         />
+      )}
+
+      {/* Program-delta modal: shown once after a fresh test-day analysis
+          returns applied deltas from the backend. */}
+      {showDeltaModal && coachCoaching?.program_deltas && coachCoaching.program_deltas.length > 0 && (
+        <Modal transparent animationType="fade" visible>
+          <View style={s.restOverlay}>
+            <View style={s.deltaCard}>
+              <Text style={s.deltaLabel}>Program Updated</Text>
+              <Text style={s.deltaTitle}>Based on your test, we adjusted your plan</Text>
+              <ScrollView style={s.deltaList}>
+                {coachCoaching.program_deltas.map((d, i) => (
+                  <View key={i} style={s.deltaItem}>
+                    <Text style={s.deltaAction}>{d.action.toUpperCase()} · {d.exercise_id}</Text>
+                    {d.rationale && <Text style={s.deltaRationale}>{d.rationale}</Text>}
+                    {(d.new_sets != null || d.new_reps != null) && (
+                      <Text style={s.deltaNewValue}>
+                        {d.new_sets != null ? `Sets: ${d.new_sets}` : ''}
+                        {d.new_sets != null && d.new_reps != null ? ' · ' : ''}
+                        {d.new_reps != null ? `Reps: ${d.new_reps}` : ''}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </ScrollView>
+              <Pressable style={s.deltaDoneBtn} onPress={() => setShowDeltaModal(false)}>
+                <Text style={s.deltaDoneBtnText}>Got it</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
       )}
     </SafeAreaView>
   );
@@ -1735,4 +1958,33 @@ const s = StyleSheet.create({
   // Add exercise button
   addExerciseBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderWidth: 1.5, borderColor: colors.border, borderRadius: radii.md, borderStyle: 'dashed', marginBottom: 10 },
   addExerciseBtnText: { fontFamily: fonts.dataSemiBold, fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: colors.apex },
+
+  // Test-day hero card
+  testHeroCard: { backgroundColor: colors.apexLight, borderWidth: 1.5, borderColor: colors.apex, borderRadius: radii.lg, padding: 20, marginBottom: 16 },
+  testHeroBadgeRow: { flexDirection: 'row', marginBottom: 10 },
+  testHeroBadge: { backgroundColor: colors.apex, borderRadius: radii.full, paddingHorizontal: 10, paddingVertical: 4 },
+  testHeroBadgeText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, color: '#fff' },
+  testHeroTitle: { fontFamily: fonts.display700, fontSize: 22, color: colors.ink, marginBottom: 6 },
+  testHeroNotes: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 20, marginBottom: 14 },
+  testHeroCta: { backgroundColor: colors.apex, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  testHeroCtaText: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: '#fff', letterSpacing: 0.5 },
+  testHeroPending: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  testHeroPendingText: { fontFamily: fonts.body, fontSize: 13, color: colors.ink2 },
+  testResultRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: radii.md, paddingVertical: 14, paddingHorizontal: 16, gap: 16, marginTop: 6 },
+  testResultStat: { flex: 1, alignItems: 'center' },
+  testResultValue: { fontFamily: fonts.display700, fontSize: 26, color: colors.ink, letterSpacing: -0.5 },
+  testResultLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: colors.ink3, marginTop: 2 },
+  testResultDivider: { width: 1, height: 40, backgroundColor: colors.border },
+
+  // Delta modal
+  deltaCard: { backgroundColor: colors.surface, borderRadius: radii.xl, padding: 24, width: 320, maxHeight: '75%' },
+  deltaLabel: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 3, textTransform: 'uppercase', color: colors.apex, marginBottom: 4, textAlign: 'center' },
+  deltaTitle: { fontFamily: fonts.display700, fontSize: 17, color: colors.ink, textAlign: 'center', marginBottom: 16, lineHeight: 22 },
+  deltaList: { marginBottom: 16 },
+  deltaItem: { backgroundColor: colors.surface2, borderRadius: radii.md, padding: 12, marginBottom: 8 },
+  deltaAction: { fontFamily: fonts.data, fontSize: 11, letterSpacing: 1, color: colors.apex, marginBottom: 4 },
+  deltaRationale: { fontFamily: fonts.body, fontSize: 13, color: colors.ink2, lineHeight: 19 },
+  deltaNewValue: { fontFamily: fonts.dataMedium, fontSize: 12, color: colors.ink3, marginTop: 4 },
+  deltaDoneBtn: { backgroundColor: colors.apex, borderRadius: radii.md, paddingVertical: 12, alignItems: 'center' },
+  deltaDoneBtnText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: '#fff' },
 });

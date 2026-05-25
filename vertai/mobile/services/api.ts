@@ -1,15 +1,24 @@
 /**
- * VertAI API client — talks to the FastAPI backend.
+ * JumpKit API client — talks to the FastAPI backend.
  *
  * All requests include the Supabase JWT for authentication.
  * User identity comes from the JWT — no user_id in URLs or payloads.
  */
 
+import Constants from "expo-constants";
 import { supabase } from "./supabase";
 
-// Change this to your machine's LAN IP when testing on a physical device.
-// For simulators: "http://localhost:8000" usually works.
-const API_BASE = __DEV__ ? "http://192.168.178.129:8000" : "http://localhost:8000";
+// Dev: auto-detect LAN IP from Expo's Metro bundler so it works on any network.
+// Prod: reads from app.json > extra.apiBaseUrl.
+const DEV_API_BASE = (() => {
+  const hostUri = Constants.expoConfig?.hostUri; // e.g. "172.20.10.4:8081"
+  const host = hostUri?.split(":")[0] ?? "localhost";
+  return `http://${host}:8000`;
+})();
+
+const API_BASE = __DEV__
+  ? DEV_API_BASE
+  : (Constants.expoConfig?.extra?.apiBaseUrl ?? "https://api.vertaiapp.com");
 
 const DEFAULT_TIMEOUT_MS = 10_000; // 10 seconds
 
@@ -64,10 +73,27 @@ export interface TrainingBlock {
   exercises: ProgramExercise[];
 }
 
+/**
+ * Test-jump metadata for scheduled test days inside a program.
+ * See plan "inherited-purring-brooks.md" §1 — added by program_gen.py so the
+ * LLM can place test days and the mobile client can render a distinct UX.
+ */
+export interface TestJumpMeta {
+  purpose: "baseline" | "mid_check" | "final" | "weekly_check";
+  /** true = jump-only day (blocks is empty). false = jump + reduced lifts. */
+  replace_workout: boolean;
+  /** Short human-readable rationale from the LLM, shown on the hero card. */
+  notes?: string;
+}
+
 export interface TrainingDay {
   name: string;
   warmup: ProgramExercise[];
   blocks: TrainingBlock[];
+  /** Kind of day. Defaults to "training" when absent. */
+  day_type?: "training" | "rest" | "test";
+  /** Present only when day_type === "test". */
+  test_jump?: TestJumpMeta;
 }
 
 export interface ProgramReasoning {
@@ -215,6 +241,11 @@ export interface JumpSession {
   recorded_at: string;
   video_url: string;
   status: "processing" | "complete" | "failed";
+  // Optional test-day linkage — set when the jump came from a scheduled training day.
+  program_id?: string | null;
+  program_week?: number | null;
+  program_day?: string | null;
+  purpose?: TestJumpMeta["purpose"] | null;
   measurements?: MeasurementSet | null;
   coaching?: CoachingOutput | null;
 }
@@ -269,9 +300,21 @@ export async function onboardUser(
   return res.json();
 }
 
+/**
+ * Context passed when a jump is recorded as part of a scheduled training day.
+ * Absent for casual Coach-tab recordings — the backend treats those as unchanged.
+ */
+export interface WorkoutContext {
+  program_id: string;
+  week: number;
+  day: string;
+  purpose: TestJumpMeta["purpose"];
+}
+
 /** Upload a jump video. Returns session_id + status. */
 export async function uploadVideo(
   videoUri: string,
+  context?: WorkoutContext,
 ): Promise<{ session_id: string; status: string }> {
   const formData = new FormData();
 
@@ -280,6 +323,15 @@ export async function uploadVideo(
     name: "jump.mp4",
     type: "video/mp4",
   } as any);
+
+  // Forward test-day linkage as multipart form fields when present — the
+  // backend /sessions/upload handler expects these as Form() params.
+  if (context) {
+    formData.append("program_id", context.program_id);
+    formData.append("program_week", String(context.week));
+    formData.append("program_day", context.day);
+    formData.append("purpose", context.purpose);
+  }
 
   const res = await fetchWithTimeout(`${API_BASE}/sessions/upload`, {
     method: "POST",
@@ -382,6 +434,8 @@ export async function logWorkout(payload: {
     sets?: { weight: number | null; reps: number | null; completed: boolean }[];
   }[];
   duration_min?: number;
+  /** Present only on completed test days — the jump session the athlete recorded. */
+  test_jump_session_id?: string;
 }): Promise<{ id: string; status: string }> {
   const res = await fetchWithTimeout(`${API_BASE}/workouts/log`, {
     method: "POST",

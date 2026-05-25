@@ -1194,62 +1194,62 @@ const SPORT_RESULTS_DATA: Record<string, {
   "Basketball": {
     metric: "Vertical Jump",
     unit: '"',
-    statLine: "Average VertAI basketball athlete gains +4-8\" in 12 weeks",
+    statLine: "Built to help basketball athletes train for explosive vertical jump",
     weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
     values: [0, 2.5, 5, 7.5],
     headline: ["Dunk season is\n", "closer than you think."],
-    subtitle: "Basketball athletes using VertAI add an average of 6 inches to their vertical in just 12 weeks.",
-    badge: "Top 15% of basketball athletes see 8\"+ gains",
+    subtitle: "A 12-week plyometric & strength plan tailored to basketball athletes working on their vertical.",
+    badge: "Designed for athletes chasing dunk-level verticals",
   },
   "Volleyball": {
     metric: "Spike Height",
     unit: '"',
-    statLine: "Average VertAI volleyball athlete gains +4-7\" in 12 weeks",
+    statLine: "Built to help volleyball athletes train for higher spike reach",
     weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
     values: [0, 2, 4.5, 6.5],
     headline: ["Dominate the\n", "net this season."],
-    subtitle: "Volleyball athletes using VertAI add an average of 5 inches to their spike reach in 12 weeks.",
-    badge: "Top attackers see +7\" spike height gains",
+    subtitle: "A 12-week plan tailored to volleyball athletes working on approach jump and spike reach.",
+    badge: "Designed for attackers working on spike height",
   },
   "Track & Field": {
     metric: "Explosive Power",
     unit: "%",
-    statLine: "Average VertAI track athlete improves power output 18% in 12 weeks",
+    statLine: "Built to help track & field athletes train for explosive power",
     weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
     values: [0, 6, 13, 20],
     headline: ["Your next PR\n", "starts here."],
-    subtitle: "Track & field athletes using VertAI see an average 18% improvement in explosive power output.",
-    badge: "Jumpers avg. +5\" vertical improvement",
+    subtitle: "A 12-week plan tailored to track & field athletes working on power output and jump performance.",
+    badge: "Designed for jumpers working on vertical",
   },
   "Football": {
     metric: "Explosiveness",
     unit: "%",
-    statLine: "Average VertAI football athlete improves explosiveness 15% in 12 weeks",
+    statLine: "Built to help football athletes train for first-step explosiveness",
     weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
     values: [0, 5, 11, 17],
     headline: ["Faster. More\n", "explosive. Unstoppable."],
-    subtitle: "Football athletes using VertAI see an average 15% boost in explosive performance metrics.",
-    badge: "WRs and DBs avg. +5\" vertical gains",
+    subtitle: "A 12-week plan tailored to football athletes working on explosive performance metrics.",
+    badge: "Designed for WRs and DBs working on vertical",
   },
   "Soccer": {
     metric: "Jump Height",
     unit: '"',
-    statLine: "Average VertAI soccer athlete gains +3-6\" in 12 weeks",
+    statLine: "Built to help soccer athletes train for higher jump height",
     weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
     values: [0, 1.5, 3.5, 5.5],
     headline: ["Win every\n", "aerial battle."],
-    subtitle: "Soccer athletes using VertAI add an average of 4 inches to their jump height for headers and goalkeeping.",
-    badge: "Keepers avg. +6\" improvement",
+    subtitle: "A 12-week plan tailored to soccer athletes working on jump height for headers and goalkeeping.",
+    badge: "Designed for keepers working on jump height",
   },
   "General Fitness": {
     metric: "Athleticism Score",
     unit: "%",
-    statLine: "Average VertAI user improves athletic performance 20% in 12 weeks",
+    statLine: "Built to help athletes train for explosiveness, power, and athleticism",
     weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
     values: [0, 7, 14, 22],
     headline: ["Unlock your\n", "athletic potential."],
-    subtitle: "VertAI users see an average 20% improvement in explosiveness, power, and overall athleticism.",
-    badge: "Most users feel a difference by week 3",
+    subtitle: "A 12-week plan tailored to athletes working on explosiveness, power, and overall athleticism.",
+    badge: "Designed for athletes new to structured plyometric training",
   },
 };
 
@@ -1582,7 +1582,7 @@ function ScienceMethodVisual() {
             fill="none"
           />
         </Svg>
-        <Text style={s.spBadgeText}>Based on proven periodization science</Text>
+        <Text style={s.spBadgeText}>Built on research-backed periodization</Text>
       </Animated.View>
     </View>
   );
@@ -1632,7 +1632,7 @@ function InfoSlide(props: InfoSlideProps) {
       if (diff > maxRealisticGain) {
         // Ambitious goal — honest, motivating messaging
         titleParts = ["Big goals require\n", "big commitment."];
-        subtitle = "Vert will build you a personalized plan to maximize your potential.";
+        subtitle = "JumpKit will build you a personalized plan to maximize your potential.";
       } else {
         titleParts = [`+${diff}${unit} is\n`, "within reach."];
       }
@@ -1682,7 +1682,7 @@ function InfoSlide(props: InfoSlideProps) {
                 leftValue={props.currentVert}
                 rightValue={props.goalVert}
                 leftLabel="You Now"
-                rightLabel="You with VertAI"
+                rightLabel="You with JumpKit"
                 unit={props.useMetric ? " cm" : '"'}
               />
             ) : (
@@ -1690,7 +1690,7 @@ function InfoSlide(props: InfoSlideProps) {
                 leftValue={0.5}
                 rightValue={3.2}
                 leftLabel="Without"
-                rightLabel="With VertAI"
+                rightLabel="With JumpKit"
                 unit={'"'}
               />
             )}
@@ -1749,6 +1749,15 @@ function GeneratingScreen({
     const timer = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Haptic feedback when a generation step completes
+  const prevStepRef = useRef(genStepIdx);
+  useEffect(() => {
+    if (genStepIdx > prevStepRef.current) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    prevStepRef.current = genStepIdx;
+  }, [genStepIdx]);
 
   // Smooth progress bar that fills based on step progress + time
   useEffect(() => {
@@ -1888,6 +1897,9 @@ function ProgramReadyScreen({
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    // Success haptic when program is ready
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+
     // Check icon: spring scale + spin
     Animated.parallel([
       Animated.spring(checkScale, {
@@ -2907,7 +2919,7 @@ export default function OnboardingScreen() {
     } else {
       // Block users under 13
       if (step === 10 && computeAge() < 13) {
-        Alert.alert("Age Requirement", "VertAI is not available for users under 13 years old.");
+        Alert.alert("Age Requirement", "JumpKit is not available for users under 13 years old.");
         return;
       }
       // Show info interstitials at phase transition points
@@ -3028,7 +3040,7 @@ export default function OnboardingScreen() {
           }}
           onRestoreCompleted={async ({ customerInfo }) => {
             const active =
-              typeof customerInfo.entitlements.active["VertAI Pro"] !== "undefined";
+              typeof customerInfo.entitlements.active["pro"] !== "undefined";
             if (active) {
               setInlinePaywallStep(null);
               await setPaywallSeen();
@@ -3154,6 +3166,7 @@ export default function OnboardingScreen() {
             </View>
             <TouchableOpacity
               onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
                 if (isLastSlide) handleNext();
                 else setWelcomePage(welcomePage + 1);
               }}
@@ -3919,7 +3932,7 @@ export default function OnboardingScreen() {
                 <ShieldIcon color={colors.signal} />
               </View>
               <Text style={s.infoBannerText}>
-                VertAI generates AI-powered training programs. This is not medical advice — consult a healthcare professional before starting any exercise program.
+                JumpKit generates AI-powered training programs. This is not medical advice — consult a healthcare professional before starting any exercise program.
               </Text>
             </View>
           </View>

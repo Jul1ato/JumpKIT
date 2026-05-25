@@ -121,15 +121,27 @@ function ProgramCardCarousel({ name, currentWeek, totalWeeks, dayName, estimated
   );
 }
 
-type DayPillProps = { day: string; num: number; status: 'done' | 'active' | 'rest' | 'upcoming'; isDone?: boolean; onPress?: () => void };
+type DayPillProps = {
+  day: string;
+  num: number;
+  status: 'done' | 'active' | 'rest' | 'upcoming';
+  isDone?: boolean;
+  isTest?: boolean;
+  onPress?: () => void;
+};
 
-function DayPill({ day, num, status, isDone, onPress }: DayPillProps) {
+function DayPill({ day, num, status, isDone, isTest, onPress }: DayPillProps) {
   return (
     <Pressable onPress={onPress} style={[
       styles.dayPill,
       status === 'active' && styles.dayPillActive,
+      isTest && status !== 'active' && styles.dayPillTest,
     ]}>
-      <Text style={[styles.dayPillDay, status === 'active' && styles.dayPillDayActive]}>{day}</Text>
+      <Text style={[
+        styles.dayPillDay,
+        status === 'active' && styles.dayPillDayActive,
+        isTest && status !== 'active' && styles.dayPillDayTest,
+      ]}>{isTest ? 'TEST' : day}</Text>
       <Text style={[
         styles.dayPillNum,
         status === 'active' && styles.dayPillNumActive,
@@ -142,10 +154,16 @@ function DayPill({ day, num, status, isDone, onPress }: DayPillProps) {
 
 const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function isRestDay(dayName?: string, blocks?: TrainingBlock[]): boolean {
+function isRestDay(dayName?: string, blocks?: TrainingBlock[], dayType?: string): boolean {
+  // Test days are NOT rest days — they count as training even when blocks are empty
+  if (dayType === 'test') return false;
   if (!blocks || blocks.length === 0) return true;
   const name = (dayName ?? '').toLowerCase();
   return name.includes('rest') || name.includes('off');
+}
+
+function isTestDay(day?: TrainingDay): boolean {
+  return day?.day_type === 'test' && !!day?.test_jump;
 }
 
 type WeekSelectorProps = {
@@ -165,7 +183,8 @@ function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData, completedLog
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.daySelector} contentContainerStyle={styles.daySelectorContent}>
       {dayKeys.map((key, i) => {
         const day = dayData[key];
-        const rest = isRestDay(day?.name, day?.blocks);
+        const rest = isRestDay(day?.name, day?.blocks, day?.day_type);
+        const test = isTestDay(day);
         const done = completedLogs.has(`${currentWeek}-${key}`);
         // Calculate actual calendar date for this day
         const dayOffset = (currentWeek - 1) * 7 + i;
@@ -179,6 +198,7 @@ function WeekSelector({ dayKeys, selectedDay, onSelectDay, dayData, completedLog
             num={actualDate.getDate()}
             status={key === selectedDay ? 'active' : rest ? 'rest' : done ? 'done' : 'upcoming'}
             isDone={done}
+            isTest={test}
             onPress={() => onSelectDay(key)}
           />
         );
@@ -500,7 +520,37 @@ export default function TrainScreen() {
           return <CompletedBanner durationMin={log.duration_min} exerciseCount={log.exercise_count} />;
         })()}
 
-        {dayData?.warmup && dayData.warmup.length > 0 && (
+        {/* Test-day preview card — shown in place of (or above) the normal
+            workout block listing. Gives the athlete context before they tap
+            "Start Session" and land inside session.tsx's test-day hero. */}
+        {dayData && isTestDay(dayData) && (
+          <View style={styles.testPreviewCard}>
+            <View style={styles.testPreviewBadge}>
+              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx={12} cy={12} r={10} />
+                <Circle cx={12} cy={12} r={6} />
+                <Circle cx={12} cy={12} r={2} fill="#fff" />
+              </Svg>
+              <Text style={styles.testPreviewBadgeText}>
+                {dayData.test_jump?.purpose === 'baseline' ? 'BASELINE TEST'
+                  : dayData.test_jump?.purpose === 'final' ? 'FINAL TEST'
+                  : dayData.test_jump?.purpose === 'mid_check' ? 'MID-PROGRAM CHECK'
+                  : 'JUMP TEST'}
+              </Text>
+            </View>
+            <Text style={styles.testPreviewTitle}>{dayData.name || 'Test Day'}</Text>
+            {dayData.test_jump?.notes && (
+              <Text style={styles.testPreviewNotes}>{dayData.test_jump.notes}</Text>
+            )}
+            <Text style={styles.testPreviewMeta}>
+              {dayData.test_jump?.replace_workout
+                ? 'Jump-only day · no lifts'
+                : 'Jump test up front · reduced lifts afterwards'}
+            </Text>
+          </View>
+        )}
+
+        {dayData?.warmup && dayData.warmup.length > 0 && !(isTestDay(dayData) && dayData.test_jump?.replace_workout) && (
           <>
             <Text style={styles.sectionLabel}>Warm-Up</Text>
             <WorkoutBlock exercises={dayData.warmup.map(ex => ({
@@ -511,7 +561,7 @@ export default function TrainScreen() {
           </>
         )}
 
-        {dayData?.blocks && dayData.blocks.length > 0 && (
+        {dayData?.blocks && dayData.blocks.length > 0 && !(isTestDay(dayData) && dayData.test_jump?.replace_workout) && (
           <>
             <Text style={styles.sectionLabel}>Main Work</Text>
             {dayData.blocks.map((block, i) => (
@@ -529,7 +579,7 @@ export default function TrainScreen() {
           </>
         )}
 
-        {dayData && isRestDay(dayData.name, dayData.blocks) && (!dayData.warmup || dayData.warmup.length === 0) && (
+        {dayData && isRestDay(dayData.name, dayData.blocks, dayData.day_type) && (!dayData.warmup || dayData.warmup.length === 0) && (
           <View style={styles.restDay}>
             <View style={styles.restDayIconWrap}>
               <Svg width={56} height={56} viewBox="0 0 56 56" fill="none">
@@ -576,7 +626,7 @@ export default function TrainScreen() {
           </View>
         )}
 
-        {dayData && !isRestDay(dayData.name, dayData.blocks) && (
+        {dayData && !isRestDay(dayData.name, dayData.blocks, dayData.day_type) && !isTestDay(dayData) && (
           <Pressable
             style={styles.customizeBtn}
             onPress={() => {
@@ -608,9 +658,9 @@ export default function TrainScreen() {
         <Pressable
           style={[
             styles.startSessionBtn,
-            isRestDay(dayData?.name, dayData?.blocks) && styles.startSessionBtnDisabled,
+            isRestDay(dayData?.name, dayData?.blocks, dayData?.day_type) && styles.startSessionBtnDisabled,
           ]}
-          disabled={isRestDay(dayData?.name, dayData?.blocks)}
+          disabled={isRestDay(dayData?.name, dayData?.blocks, dayData?.day_type)}
           onPress={() => {
             router.push({
               pathname: '/session',
@@ -619,11 +669,13 @@ export default function TrainScreen() {
           }}
         >
           <Text style={styles.startSessionText}>
-            {isRestDay(dayData?.name, dayData?.blocks)
+            {isRestDay(dayData?.name, dayData?.blocks, dayData?.day_type)
               ? 'Rest Day'
-              : completedLogs.has(`${selectedWeek}-${selectedDay}`)
-                ? 'Redo Session'
-                : 'Start Session'}
+              : isTestDay(dayData)
+                ? (completedLogs.has(`${selectedWeek}-${selectedDay}`) ? 'Review Test Day' : 'Start Test Day')
+                : completedLogs.has(`${selectedWeek}-${selectedDay}`)
+                  ? 'Redo Session'
+                  : 'Start Session'}
           </Text>
         </Pressable>
       </View>
@@ -849,6 +901,16 @@ const styles = StyleSheet.create({
   dayPillNum: { fontFamily: fonts.display, fontSize: 18, color: colors.ink },
   dayPillNumActive: { color: '#fff' },
   dayPillDoneDot: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: '#7DCBA8' },
+  dayPillTest: { borderColor: colors.apex, borderStyle: 'dashed' },
+  dayPillDayTest: { color: colors.apex },
+
+  // Test-day preview card (in the day view)
+  testPreviewCard: { backgroundColor: colors.apexLight, borderWidth: 1.5, borderColor: colors.apex, borderRadius: 16, padding: 18, marginBottom: 16 },
+  testPreviewBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.apex, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start', marginBottom: 10 },
+  testPreviewBadgeText: { fontFamily: fonts.data, fontSize: 10, letterSpacing: 2, color: '#fff' },
+  testPreviewTitle: { fontFamily: fonts.display700, fontSize: 18, color: colors.ink, marginBottom: 6 },
+  testPreviewNotes: { fontFamily: fonts.body, fontSize: 14, color: colors.ink2, lineHeight: 20, marginBottom: 8 },
+  testPreviewMeta: { fontFamily: fonts.dataMedium, fontSize: 11, letterSpacing: 1.5, color: colors.apex, textTransform: 'uppercase' as const },
 
   // Completed Banner
   completedBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.gainLight, borderWidth: 1, borderColor: 'rgba(0,168,107,0.2)', borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 16 },

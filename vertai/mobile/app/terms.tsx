@@ -23,8 +23,8 @@ export default function TermsOfServiceScreen() {
         <Text style={styles.updated}>Last updated: {LAST_UPDATED}</Text>
 
         <Text style={styles.body}>
-          Welcome to VertAI. These Terms of Service ("Terms") govern your access to and use of the
-          VertAI mobile application ("App"). By downloading, installing, or using the App, you agree
+          Welcome to JumpKit. These Terms of Service ("Terms") govern your access to and use of the
+          JumpKit mobile application ("App"). By downloading, installing, or using the App, you agree
           to be bound by these Terms.
         </Text>
 
@@ -37,14 +37,14 @@ export default function TermsOfServiceScreen() {
 
         <Text style={styles.heading}>2. Service Description</Text>
         <Text style={styles.body}>
-          VertAI provides personalized vertical jump training programs, workout tracking, and
+          JumpKit provides personalized vertical jump training programs, workout tracking, and
           AI-powered coaching feedback. The App uses artificial intelligence to analyze your
           athletic performance and generate customized training recommendations.
         </Text>
 
         <Text style={styles.heading}>3. Subscriptions and Payments</Text>
         <Text style={styles.body}>
-          VertAI offers subscription-based access to premium features ("Pro Plan"). Subscriptions
+          JumpKit offers subscription-based access to premium features ("Pro Plan"). Subscriptions
           are billed through Apple's App Store. By subscribing, you agree to the following:{'\n'}
           {'\n'}• Payment will be charged to your Apple ID account at confirmation of purchase{'\n'}
           • Subscriptions automatically renew unless canceled at least 24 hours before the end of
@@ -70,7 +70,7 @@ export default function TermsOfServiceScreen() {
         <Text style={styles.heading}>5. Health and Fitness Disclaimer</Text>
         <Text style={styles.body}>
           <Text style={styles.bold}>IMPORTANT:</Text> The training programs and coaching advice
-          provided by VertAI are for informational and educational purposes only. They are not
+          provided by JumpKit are for informational and educational purposes only. They are not
           intended to be a substitute for professional medical advice, diagnosis, or treatment.
           {'\n'}
           {'\n'}• Always consult with a qualified healthcare provider before beginning any exercise
@@ -85,7 +85,7 @@ export default function TermsOfServiceScreen() {
         <Text style={styles.heading}>6. Intellectual Property</Text>
         <Text style={styles.body}>
           The App and its content, including but not limited to text, graphics, logos, and software,
-          are owned by VertAI and protected by intellectual property laws. You may not copy, modify,
+          are owned by JumpKit and protected by intellectual property laws. You may not copy, modify,
           distribute, or create derivative works based on the App without our express written
           permission.
         </Text>
@@ -93,17 +93,17 @@ export default function TermsOfServiceScreen() {
         <Text style={styles.heading}>7. User Content</Text>
         <Text style={styles.body}>
           You retain ownership of any content you submit through the App, including videos and
-          workout data. By submitting content, you grant VertAI a non-exclusive, worldwide,
+          workout data. By submitting content, you grant JumpKit a non-exclusive, worldwide,
           royalty-free license to use, process, and analyze your content solely for the purpose of
           providing the App's services to you.
         </Text>
 
         <Text style={styles.heading}>8. Limitation of Liability</Text>
         <Text style={styles.body}>
-          TO THE MAXIMUM EXTENT PERMITTED BY LAW, VERTAI SHALL NOT BE LIABLE FOR ANY INDIRECT,
+          TO THE MAXIMUM EXTENT PERMITTED BY LAW, JUMPKIT SHALL NOT BE LIABLE FOR ANY INDIRECT,
           INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO
           LOSS OF PROFITS, DATA, OR USE, ARISING OUT OF OR RELATED TO YOUR USE OF THE APP.{'\n'}
-          {'\n'}IN NO EVENT SHALL VERTAI'S TOTAL LIABILITY EXCEED THE AMOUNT PAID BY YOU, IF ANY,
+          {'\n'}IN NO EVENT SHALL JUMPKIT'S TOTAL LIABILITY EXCEED THE AMOUNT PAID BY YOU, IF ANY,
           FOR ACCESSING THE APP DURING THE TWELVE (12) MONTHS PRECEDING THE CLAIM.{'\n'}
           {'\n'}Some jurisdictions do not allow the exclusion or limitation of certain damages, so
           the above limitations may not apply to you.
@@ -136,12 +136,12 @@ export default function TermsOfServiceScreen() {
         <Text style={styles.heading}>12. Governing Law</Text>
         <Text style={styles.body}>
           These Terms shall be governed by and construed in accordance with the laws of the
-          jurisdiction in which VertAI operates, without regard to its conflict of law provisions.
+          jurisdiction in which JumpKit operates, without regard to its conflict of law provisions.
         </Text>
 
         <Text style={styles.heading}>13. Contact Us</Text>
         <Text style={styles.body}>
-          If you have questions about these Terms of Service, please contact us at support@vertai.app.
+          If you have questions about these Terms of Service, please contact us at support@jumpkitapp.com.
         </Text>
 
         <View style={{ height: 60 }} />

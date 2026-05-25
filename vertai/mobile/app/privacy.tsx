@@ -23,7 +23,7 @@ export default function PrivacyPolicyScreen() {
         <Text style={styles.updated}>Last updated: {LAST_UPDATED}</Text>
 
         <Text style={styles.body}>
-          VertAI ("we", "our", or "us") is committed to protecting your privacy. This Privacy Policy
+          JumpKit ("we", "our", or "us") is committed to protecting your privacy. This Privacy Policy
           explains how we collect, use, and safeguard your information when you use our mobile
           application.
         </Text>
@@ -88,7 +88,7 @@ export default function PrivacyPolicyScreen() {
           You have the right to:{'\n'}
           {'\n'}• Access the personal data we hold about you{'\n'}• Request correction of inaccurate
           data{'\n'}• Request deletion of your data{'\n'}• Withdraw consent at any time{'\n'}
-          {'\n'}To exercise any of these rights, contact us at support@vertai.app.
+          {'\n'}To exercise any of these rights, contact us at support@jumpkitapp.com.
         </Text>
 
         <Text style={styles.heading}>7. Children's Privacy</Text>
@@ -107,7 +107,7 @@ export default function PrivacyPolicyScreen() {
 
         <Text style={styles.heading}>9. Contact Us</Text>
         <Text style={styles.body}>
-          If you have questions about this Privacy Policy, please contact us at support@vertai.app.
+          If you have questions about this Privacy Policy, please contact us at support@jumpkitapp.com.
         </Text>
 
         <View style={{ height: 60 }} />

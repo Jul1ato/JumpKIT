@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from "react-native";
+import type { TextInput as TextInputType } from "react-native";
 import { useRouter } from "expo-router";
 import { colors, fonts, spacing, radii } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
@@ -29,6 +30,8 @@ export default function SignInScreen() {
   const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const emailRef = useRef<TextInputType>(null);
+  const otpRef = useRef<TextInputType>(null);
 
   // Tick down the resend cooldown every second while active
   useEffect(() => {
@@ -73,7 +76,16 @@ export default function SignInScreen() {
       setStep("otp");
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Could not send code");
+      const msg = (err.message || "").toLowerCase();
+      if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
+        Alert.alert("Too many attempts", "Please wait a minute before trying again.");
+      } else if (msg.includes("network") || msg.includes("fetch")) {
+        Alert.alert("No connection", "Check your internet connection and try again.");
+      } else if (msg.includes("invalid") && msg.includes("email")) {
+        Alert.alert("Invalid email", "Please check your email address and try again.");
+      } else {
+        Alert.alert("Something went wrong", "Please try again in a moment.");
+      }
     } finally {
       setLoading(false);
     }
@@ -87,7 +99,12 @@ export default function SignInScreen() {
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       Alert.alert("Code Sent", "A new code has been sent to your email.");
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Could not resend code");
+      const msg = (err.message || "").toLowerCase();
+      if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
+        Alert.alert("Too many attempts", "Please wait a minute before trying again.");
+      } else {
+        Alert.alert("Something went wrong", "Could not resend the code. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -104,11 +121,32 @@ export default function SignInScreen() {
       await verifyOtp(email.trim(), code);
       // Session is created — root layout handles navigation via onAuthStateChange
     } catch (err: any) {
-      Alert.alert("Invalid Code", err.message || "The code is invalid or expired");
+      const msg = (err.message || "").toLowerCase();
+      let title = "Invalid code";
+      let body = "Double-check the code and try again.";
+      if (msg.includes("expired")) {
+        title = "Code expired";
+        body = "Your code has expired. Tap \"Resend code\" to get a new one.";
+      } else if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
+        title = "Too many attempts";
+        body = "Please wait a minute before trying again.";
+      }
+      Alert.alert(title, body, [
+        { text: "OK", onPress: () => setTimeout(() => otpRef.current?.focus(), 100) },
+      ]);
     } finally {
       setLoading(false);
     }
   };
+
+  // Refocus the correct input when switching steps
+  useEffect(() => {
+    if (step === "otp") {
+      setTimeout(() => otpRef.current?.focus(), 100);
+    } else if (step === "email") {
+      setTimeout(() => emailRef.current?.focus(), 100);
+    }
+  }, [step]);
 
   const handleBack = () => {
     if (step === "otp") {
@@ -150,12 +188,16 @@ export default function SignInScreen() {
           </View>
           <View style={styles.formSection}>
             <TextInput
+              key="otp-input"
+              ref={otpRef}
               style={styles.input}
               placeholder="6-digit code"
               placeholderTextColor={colors.ink3}
               value={otpCode}
               onChangeText={setOtpCode}
               keyboardType="number-pad"
+              inputMode="numeric"
+              textContentType="oneTimeCode"
               maxLength={6}
               autoFocus
             />
@@ -255,6 +297,8 @@ export default function SignInScreen() {
           ) : (
             <>
               <TextInput
+                key="email-input"
+                ref={emailRef}
                 style={styles.input}
                 placeholder="Email"
                 placeholderTextColor={colors.ink3}
@@ -262,6 +306,7 @@ export default function SignInScreen() {
                 onChangeText={setEmail}
                 autoCapitalize="none"
                 keyboardType="email-address"
+                inputMode="email"
                 autoComplete="email"
                 autoFocus
               />

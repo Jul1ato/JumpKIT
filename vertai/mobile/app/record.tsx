@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -10,12 +10,13 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import { colors, fonts, radii } from '@/constants/theme';
 import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
+import type { WorkoutContext } from '@/services/api';
 
 const MAX_DURATION = 15;
 
@@ -57,6 +58,52 @@ export default function RecordScreen() {
   const insets = useSafeAreaInsets();
   const { analyzeVideo } = useCoachAnalysis();
   const cameraRef = useRef<CameraView>(null);
+
+  // Route params: present when launched from a scheduled training day in
+  // session.tsx. Absent (or source='coach') for Coach-tab recordings.
+  const params = useLocalSearchParams<{
+    source?: 'coach' | 'workout';
+    program_id?: string;
+    week?: string;
+    day?: string;
+    purpose?: WorkoutContext['purpose'];
+  }>();
+
+  const source: 'coach' | 'workout' = params.source === 'workout' ? 'workout' : 'coach';
+
+  const workoutContext = useMemo<WorkoutContext | undefined>(() => {
+    if (source !== 'workout') return undefined;
+    if (!params.program_id || !params.week || !params.day || !params.purpose) return undefined;
+    const weekNum = Number(params.week);
+    if (!Number.isFinite(weekNum)) return undefined;
+    return {
+      program_id: params.program_id,
+      week: weekNum,
+      day: params.day,
+      purpose: params.purpose,
+    };
+  }, [source, params.program_id, params.week, params.day, params.purpose]);
+
+  /**
+   * Where should the user land after kicking off analysis?
+   * - coach: default Coach tab (identical to pre-change behaviour)
+   * - workout: back to session.tsx so it can surface the pending jump
+   *   and wait for the analysis to complete.
+   */
+  const afterAnalyze = useCallback(() => {
+    if (source === 'workout' && params.week && params.day) {
+      router.replace({
+        pathname: '/session',
+        params: {
+          week: params.week,
+          day: params.day,
+          jumpPending: '1',
+        },
+      } as any);
+      return;
+    }
+    router.replace('/(tabs)/coach' as any);
+  }, [source, params.week, params.day]);
 
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'back' | 'front'>('back');
@@ -102,13 +149,13 @@ export default function RecordScreen() {
       const video = await cameraRef.current.recordAsync({ maxDuration: MAX_DURATION });
       setRecording(false);
       if (video?.uri) {
-        analyzeVideo(video.uri);
-        router.replace('/(tabs)/coach' as any);
+        analyzeVideo(video.uri, workoutContext);
+        afterAnalyze();
       }
     } catch {
       setRecording(false);
     }
-  }, [recording, analyzeVideo]);
+  }, [recording, analyzeVideo, workoutContext, afterAnalyze]);
 
   const stopRecording = useCallback(() => {
     if (cameraRef.current && recording) {
@@ -130,7 +177,7 @@ export default function RecordScreen() {
       if (!perm.canAskAgain) {
         Alert.alert(
           'Permission needed',
-          'VertAI needs access to your photo library. Please enable it in Settings.',
+          'JumpKit needs access to your photo library. Please enable it in Settings.',
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Open Settings', onPress: () => Linking.openSettings() },
@@ -147,9 +194,9 @@ export default function RecordScreen() {
     });
 
     if (result.canceled || !result.assets?.[0]) return;
-    analyzeVideo(result.assets[0].uri);
-    router.replace('/(tabs)/coach' as any);
-  }, [analyzeVideo]);
+    analyzeVideo(result.assets[0].uri, workoutContext);
+    afterAnalyze();
+  }, [analyzeVideo, workoutContext, afterAnalyze]);
 
   const flipCamera = useCallback(() => {
     setFacing((f) => (f === 'back' ? 'front' : 'back'));
@@ -168,7 +215,7 @@ export default function RecordScreen() {
         <StatusBar barStyle="light-content" />
         <Text style={styles.permTitle}>Camera Access Required</Text>
         <Text style={styles.permDesc}>
-          VertAI needs camera access to record your jump for analysis.
+          JumpKit needs camera access to record your jump for analysis.
         </Text>
         <Pressable
           style={styles.permBtn}

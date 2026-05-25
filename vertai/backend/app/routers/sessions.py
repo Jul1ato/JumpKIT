@@ -2,15 +2,22 @@ import os
 import logging
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile
 from app.models import UploadResponse
 from app.config import UPLOAD_DIR
 from app.cv.pipeline import run_pipeline
 from app.coaching import generate_coaching, CoachingError
+from app.program_deltas import apply_program_deltas
 from app.chat import generate_nudge
 from app.auth import get_current_user
 
 from app import repository as repo
+
+# Test-day purposes whose program_deltas are automatically applied to the
+# remaining weeks of the athlete's program. Deltas from jumps outside these
+# purposes (including casual Coach-tab jumps) are computed but discarded —
+# see plan "inherited-purring-brooks.md" §6.
+_GATED_TEST_PURPOSES = {"baseline", "mid_check", "final"}
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +92,13 @@ async def upload_session(
     file: UploadFile,
     background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user),
+    # Optional test-day linkage — populated when the jump was launched from
+    # a scheduled training day instead of the Coach tab. All four fields move
+    # together; all optional so existing Coach-tab uploads still work unchanged.
+    program_id: str | None = Form(None),
+    program_week: int | None = Form(None),
+    program_day: str | None = Form(None),
+    purpose: str | None = Form(None),
 ):
     """Upload a jump video for analysis. Measurements are free; coaching requires Pro."""
     if file.content_type and not file.content_type.startswith("video/"):
@@ -105,16 +119,29 @@ async def upload_session(
     with open(video_path, "wb") as f:
         f.write(content)
 
-    # Create session in DB
+    # Create session in DB — persist test-day linkage when present.
     repo.create_session({
         "id": session_id,
         "user_id": user_id,
         "video_url": video_path,
         "status": "processing",
+        "program_id": program_id,
+        "program_week": program_week,
+        "program_day": program_day,
+        "purpose": purpose,
     })
 
     user_height = user.get("height_inches", 70.0)
     user_weight = user.get("weight_lbs", 170.0)
+
+    workout_context: dict | None = None
+    if program_id or program_week or program_day or purpose:
+        workout_context = {
+            "program_id": program_id,
+            "week": program_week,
+            "day": program_day,
+            "purpose": purpose,
+        }
 
     background_tasks.add_task(
         _process_jump_video,
@@ -123,6 +150,7 @@ async def upload_session(
         video_path=video_path,
         user_height=user_height,
         user_weight=user_weight,
+        workout_context=workout_context,
     )
 
     return UploadResponse(session_id=session_id, status="processing")
@@ -134,6 +162,7 @@ def _process_jump_video(
     video_path: str,
     user_height: float,
     user_weight: float,
+    workout_context: dict | None = None,
 ):
     """Background task: run CV pipeline and store results in DB."""
     try:
@@ -149,13 +178,20 @@ def _process_jump_video(
             user = repo.get_user(user_id)
             program = repo.get_active_program(user_id)
 
-            # Gather history: previous completed sessions
+            # Gather history: previous completed sessions, including the
+            # test-day linkage fields so coaching.py can surface the baseline.
             prev_sessions = repo.get_user_sessions(user_id, status="complete")
             history = []
             for ps in prev_sessions[:5]:
                 if ps["id"] == session_id:
                     continue
-                entry = {"recorded_at": ps.get("recorded_at")}
+                entry = {
+                    "recorded_at": ps.get("recorded_at"),
+                    "program_id": ps.get("program_id"),
+                    "program_week": ps.get("program_week"),
+                    "program_day": ps.get("program_day"),
+                    "purpose": ps.get("purpose"),
+                }
                 m = repo.get_measurement(ps["id"])
                 if m:
                     entry["measurements"] = m
@@ -169,10 +205,32 @@ def _process_jump_video(
                 user=user,
                 history=history,
                 program=program,
+                workout_context=workout_context,
             )
             coaching_result["session_id"] = session_id
             repo.create_coaching(coaching_result)
             logger.info("Coaching generated for session %s", session_id)
+
+            # Gate: only apply program_deltas when the jump came from a scheduled
+            # test day (purpose in the gated set). Casual Coach-tab jumps still
+            # compute deltas but we discard them to keep the program stable.
+            if workout_context and workout_context.get("purpose") in _GATED_TEST_PURPOSES:
+                try:
+                    applied = apply_program_deltas(
+                        user_id=user_id,
+                        program_id=workout_context.get("program_id"),
+                        deltas=coaching_result.get("program_deltas"),
+                    )
+                    if applied:
+                        logger.info(
+                            "Applied %d program_deltas from test-day session %s",
+                            len(applied), session_id,
+                        )
+                except Exception:
+                    logger.exception(
+                        "apply_program_deltas failed for session %s — continuing",
+                        session_id,
+                    )
 
             # Refresh nudge so it reflects new form grade / vertical data
             try:

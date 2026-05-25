@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "VertAI",
+    "name": "JumpKit",
     "slug": "vertai",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,12 +10,16 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#F7F5F0"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.vertai.app",
+      "bundleIdentifier": "com.jumpkit.app",
+      "buildNumber": "1",
       "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
         "UIApplicationSceneManifest": {
           "UIApplicationSupportsMultipleScenes": false,
@@ -65,7 +69,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.vertai.app",
+      "package": "com.jumpkit.app",
       "permissions": [
         "android.permission.RECORD_AUDIO"
       ]
@@ -89,7 +93,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "VertAI needs access to your photo library to select jump videos for analysis."
+          "photosPermission": "JumpKit needs access to your photo library to select jump videos for analysis."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "JumpKit uses your camera to record your jump so we can analyze your form and give coaching feedback.",
+          "microphonePermission": "JumpKit captures audio with your jump video for analysis sync.",
+          "recordAudioAndroid": true
         }
       ],
       [
@@ -105,6 +117,8 @@
     },
     "extra": {
       "router": {},
+      "apiBaseUrl": "https://api.vertaiapp.com",
+      "revenueCatApiKey": "test_dQaYJpLvipFnZFUhTFLydPhFthP",
       "eas": {
         "projectId": "153d7bba-d27c-4a29-9985-fade983d0239"
       }
