@@ -20,13 +20,12 @@ import {
   Manrope_500Medium,
   Manrope_600SemiBold,
 } from '@expo-google-fonts/manrope';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { SubscriptionProvider, useSubscription } from '../contexts/SubscriptionContext';
 import { UnitsProvider } from '../contexts/UnitsContext';
 import { CoachAnalysisProvider } from '../contexts/CoachAnalysisContext';
-import { isOnboardingComplete, setOnboardingComplete, getPushToken, savePushToken } from '../services/storage';
+import { isOnboardingComplete, setOnboardingComplete, getPushToken, savePushToken, clearAllLocalData } from '../services/storage';
 import { checkUserExists, registerPushToken } from '../services/api';
 
 Notifications.setNotificationHandler({
@@ -40,8 +39,8 @@ Notifications.setNotificationHandler({
 // DEV ONLY: expose a global reset so you can call it from the JS debugger
 if (__DEV__) {
   (globalThis as any).__resetOnboarding = async () => {
-    await AsyncStorage.clear();
-    console.log('AsyncStorage cleared - reload the app');
+    await clearAllLocalData();
+    console.log('Local data cleared - reload the app');
   };
 }
 

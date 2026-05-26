@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { secureGet, secureSet, secureRemove } from "./secureStorage";
 import type { AthleteProfile } from "./types";
 import type { Program } from "./api";
 
@@ -33,11 +34,11 @@ export async function getProfile(): Promise<AthleteProfile | null> {
 }
 
 export async function saveUserId(id: string): Promise<void> {
-  await AsyncStorage.setItem(USER_ID_KEY, id);
+  await secureSet(USER_ID_KEY, id);
 }
 
 export async function getUserId(): Promise<string | null> {
-  return AsyncStorage.getItem(USER_ID_KEY);
+  return secureGet(USER_ID_KEY);
 }
 
 export async function saveProgramId(id: string): Promise<void> {
@@ -215,13 +216,31 @@ export async function setCachedJumps(jumps: CachedJump[]): Promise<void> {
 const PUSH_TOKEN_KEY = "@jumpkit/push_token";
 
 export async function savePushToken(token: string): Promise<void> {
-  await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
+  await secureSet(PUSH_TOKEN_KEY, token);
 }
 
 export async function getPushToken(): Promise<string | null> {
-  return AsyncStorage.getItem(PUSH_TOKEN_KEY);
+  return secureGet(PUSH_TOKEN_KEY);
 }
 
 export async function clearPushToken(): Promise<void> {
-  await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  await secureRemove(PUSH_TOKEN_KEY);
+}
+
+
+/**
+ * Wipe all locally persisted user data (AsyncStorage + SecureStore-backed entries).
+ * Use on sign-out, account deletion, and onboarding reset — `AsyncStorage.clear()`
+ * alone leaves the Supabase session, user id, and push token in the Keychain.
+ *
+ * Note: the Supabase session is keyed by the SDK internally
+ * (e.g. `sb-<project-ref>-auth-token`); `supabase.auth.signOut()` is the
+ * authoritative way to clear it. Call this *after* signOut for sign-out flows.
+ */
+export async function clearAllLocalData(): Promise<void> {
+  await Promise.all([
+    AsyncStorage.clear(),
+    secureRemove(USER_ID_KEY),
+    secureRemove(PUSH_TOKEN_KEY),
+  ]);
 }

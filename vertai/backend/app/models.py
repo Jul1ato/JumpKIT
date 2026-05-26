@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, date
 
@@ -183,30 +183,34 @@ class ProgressData(BaseModel):
 
 
 # --- Onboarding ---
+# Length caps on free-text fields are the primary defense against LLM prompt-injection:
+# every string below is later concatenated into a Claude/OpenAI system prompt in
+# program_gen.py / chat.py. Caps are sized for legitimate input + a safety margin;
+# anything over the cap is rejected at the API boundary with HTTP 422.
 class OnboardingRequest(BaseModel):
-    name: str = "Athlete"
-    gender: Optional[str] = None
+    name: str = Field(default="Athlete", max_length=80)
+    gender: Optional[str] = Field(default=None, max_length=32)
     age: int
     height_inches: float
     weight_lbs: float
     current_vertical_inches: Optional[float] = None
     vertical_goal_inches: Optional[float] = None
-    experience_level: str  # beginner | intermediate | advanced
+    experience_level: str = Field(max_length=32)  # beginner | intermediate | advanced
     training_days_per_week: int  # 3-6
     training_days: Optional[list[int]] = None
-    equipment: list[str]
+    equipment: list[str] = Field(default_factory=list, max_length=20)
     workout_duration_minutes: Optional[int] = None
-    injury_notes: Optional[str] = None
-    sport: str
-    motivation: Optional[str] = None
-    training_duration: Optional[str] = None
-    position: Optional[str] = None
-    competitive_level: Optional[str] = None
-    goal_timeline: Optional[str] = None
-    barriers: Optional[list[str]] = None
-    training_environment: Optional[str] = None
-    focus_priority: Optional[str] = None
-    commitment_level: Optional[str] = None
+    injury_notes: Optional[str] = Field(default=None, max_length=280)
+    sport: str = Field(max_length=40)
+    motivation: Optional[str] = Field(default=None, max_length=200)
+    training_duration: Optional[str] = Field(default=None, max_length=80)
+    position: Optional[str] = Field(default=None, max_length=60)
+    competitive_level: Optional[str] = Field(default=None, max_length=60)
+    goal_timeline: Optional[str] = Field(default=None, max_length=80)
+    barriers: Optional[list[str]] = Field(default=None, max_length=20)
+    training_environment: Optional[str] = Field(default=None, max_length=100)
+    focus_priority: Optional[str] = Field(default=None, max_length=80)
+    commitment_level: Optional[str] = Field(default=None, max_length=80)
 
 
 class OnboardingResponse(BaseModel):
@@ -221,14 +225,17 @@ class UploadResponse(BaseModel):
 
 
 # --- Chat ---
+# 4 KB cap on chat content limits prompt-injection payload size and accidental
+# huge messages. History list is capped at 50 turns (the mobile client only sends
+# the last 50 anyway — see services/storage.ts saveChatHistory).
 class ChatMessage(BaseModel):
-    role: str  # user | assistant
-    content: str
+    role: str = Field(max_length=16)  # user | assistant
+    content: str = Field(max_length=4000)
 
 
 class ChatRequest(BaseModel):
-    message: str
-    history: list[ChatMessage] = []
+    message: str = Field(max_length=4000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=50)
 
 
 class ChatResponse(BaseModel):

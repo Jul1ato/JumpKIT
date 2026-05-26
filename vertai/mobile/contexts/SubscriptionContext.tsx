@@ -91,7 +91,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
           "RevenueCat API key missing — set extra.revenueCatApiKey in app.json (must start with 'appl_' for production iOS)",
         );
       }
-      Purchases.setLogLevel(LOG_LEVEL.VERBOSE);
+      Purchases.setLogLevel(__DEV__ ? LOG_LEVEL.VERBOSE : LOG_LEVEL.ERROR);
       Purchases.configure({ apiKey: REVENUECAT_API_KEY });
       setConfigured(true);
     } catch (e) {

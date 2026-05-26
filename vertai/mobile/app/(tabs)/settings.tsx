@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '@/constants/theme';
 import * as Notifications from 'expo-notifications';
@@ -22,7 +21,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { registerPushToken, exportUserData } from '@/services/api';
-import { savePushToken, clearPushToken } from '@/services/storage';
+import { savePushToken, clearPushToken, getPushToken, clearAllLocalData } from '@/services/storage';
 
 // Apple App Store ID — set after App Store Connect creates the app record.
 // While empty, the "Rate JumpKit" row is hidden so the link is never broken.
@@ -44,7 +43,7 @@ export default function SettingsScreen() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem('@jumpkit/push_token').then((token) => {
+    getPushToken().then((token) => {
       setNotificationsEnabled(!!token);
     });
   }, []);
@@ -89,8 +88,8 @@ export default function SettingsScreen() {
         text: 'Sign Out',
         style: 'destructive',
         onPress: async () => {
-          await AsyncStorage.clear();
           await signOut();
+          await clearAllLocalData();
         },
       },
     ]);
@@ -145,8 +144,8 @@ export default function SettingsScreen() {
     setDeleting(true);
     setCodeError('');
     try {
-      await AsyncStorage.clear();
       await deleteAccount(verificationCode);
+      await clearAllLocalData();
     } catch (err: any) {
       const msg = err.message || 'Failed to delete account';
       if (msg.toLowerCase().includes('expired')) {
@@ -348,7 +347,7 @@ export default function SettingsScreen() {
                         text: 'Reset',
                         style: 'destructive',
                         onPress: async () => {
-                          await AsyncStorage.clear();
+                          await clearAllLocalData();
                           router.replace('/(onboarding)');
                         },
                       },

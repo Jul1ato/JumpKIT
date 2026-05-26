@@ -200,7 +200,8 @@ CREATE INDEX idx_chat_messages_user ON chat_messages(user_id);
 CREATE INDEX idx_program_jobs_user ON program_jobs(user_id);
 CREATE INDEX idx_deletion_codes_user ON deletion_codes(user_id);
 
--- Row Level Security (enabled but bypassed by service role key from backend)
+-- Row Level Security (enabled but bypassed by service role key from backend).
+-- See rls_policies.sql for the rationale behind which tables get which policies.
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE jump_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE measurement_sets ENABLE ROW LEVEL SECURITY;
@@ -212,15 +213,63 @@ ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nudges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE coaching_tips ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE program_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE deletion_codes ENABLE ROW LEVEL SECURITY;
 
--- RLS policies: users can only access their own data
+-- RLS policies: users can only access their own data.
+-- INSERT/UPDATE/DELETE policies codify the "user can only write their own rows"
+-- invariant at the DB layer, so RLS is a real second line of defense even if
+-- the backend is bypassed by a future client-side write.
+
+-- users (DELETE intentionally omitted — deletion goes through verified backend flow)
 CREATE POLICY "Users can view own data" ON users FOR SELECT USING (auth.uid() = id);
+CREATE POLICY "Users can insert own row" ON users FOR INSERT WITH CHECK (auth.uid() = id);
 CREATE POLICY "Users can update own data" ON users FOR UPDATE USING (auth.uid() = id);
 
+-- jump_sessions
 CREATE POLICY "Users can view own sessions" ON jump_sessions FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own sessions" ON jump_sessions FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own sessions" ON jump_sessions FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own sessions" ON jump_sessions FOR DELETE USING (auth.uid() = user_id);
+
+-- programs
 CREATE POLICY "Users can view own programs" ON programs FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own programs" ON programs FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own programs" ON programs FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own programs" ON programs FOR DELETE USING (auth.uid() = user_id);
+
+-- workout_logs
 CREATE POLICY "Users can view own workout_logs" ON workout_logs FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own workout_logs" ON workout_logs FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own workout_logs" ON workout_logs FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own workout_logs" ON workout_logs FOR DELETE USING (auth.uid() = user_id);
+
+-- milestones
 CREATE POLICY "Users can view own milestones" ON milestones FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own milestones" ON milestones FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own milestones" ON milestones FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own milestones" ON milestones FOR DELETE USING (auth.uid() = user_id);
+
+-- chat_messages
 CREATE POLICY "Users can view own chat" ON chat_messages FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own chat" ON chat_messages FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own chat" ON chat_messages FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own chat" ON chat_messages FOR DELETE USING (auth.uid() = user_id);
+
+-- nudges
 CREATE POLICY "Users can view own nudges" ON nudges FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own nudges" ON nudges FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own nudges" ON nudges FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own nudges" ON nudges FOR DELETE USING (auth.uid() = user_id);
+
+-- subscriptions: SELECT only. Writes are RevenueCat-webhook → backend → service role.
+-- Never let mobile self-grant a subscription; default-deny on writes is intentional.
 CREATE POLICY "Users can view own subscriptions" ON subscriptions FOR SELECT USING (auth.uid() = user_id);
+
+-- program_jobs: let user read their own job status (mobile polls via backend today,
+-- but enables a future direct-poll path safely). Writes are service-role only.
+CREATE POLICY "Users can view own program_jobs" ON program_jobs FOR SELECT USING (auth.uid() = user_id);
+
+-- deletion_codes: NO policies. RLS enabled means default-deny. Service role
+-- bypass keeps the backend flow working; the public anon key can no longer
+-- read another user's deletion code.
