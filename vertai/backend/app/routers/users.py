@@ -44,7 +44,6 @@ def onboard_user(
             "weight_lbs": req.weight_lbs,
             "age": req.age,
             "experience_level": req.experience_level,
-            "injury_notes": req.injury_notes or "",
             "vertical_goal_inches": req.vertical_goal_inches,
             "current_vertical_inches": req.current_vertical_inches,
             "training_days_per_week": req.training_days_per_week,
@@ -60,6 +59,14 @@ def onboard_user(
             "barriers": req.barriers,
             "training_environment": req.training_environment,
             "focus_priority": req.focus_priority,
+            "plyo_experience": req.plyo_experience,
+            "past_programs": req.past_programs,
+            "sleep_hours": req.sleep_hours,
+            "sleep_quality": req.sleep_quality,
+            "nutrition": req.nutrition,
+            "coaching_style": req.coaching_style,
+            "preferred_training_time": req.preferred_training_time,
+            "recovery_habits": req.recovery_habits,
         }
 
         if not existing:
@@ -587,7 +594,6 @@ def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
         "training_days": user.get("training_days"),
         "equipment": user.get("equipment", []),
         "workout_duration_minutes": user.get("workout_duration_minutes"),
-        "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
         "motivation": user.get("motivation"),
         "training_duration": user.get("training_duration"),
@@ -597,6 +603,14 @@ def _renew_program(user_id: str, user: dict, old_program: dict) -> dict:
         "barriers": user.get("barriers"),
         "training_environment": user.get("training_environment"),
         "focus_priority": user.get("focus_priority"),
+        "plyo_experience": user.get("plyo_experience"),
+        "past_programs": user.get("past_programs"),
+        "sleep_hours": user.get("sleep_hours"),
+        "sleep_quality": user.get("sleep_quality"),
+        "nutrition": user.get("nutrition"),
+        "coaching_style": user.get("coaching_style"),
+        "preferred_training_time": user.get("preferred_training_time"),
+        "recovery_habits": user.get("recovery_habits"),
     }
 
     # Generate new program with previous program context for progression
@@ -640,7 +654,6 @@ def _upgrade_program_to_ai(user_id: str, user: dict, old_program: dict) -> dict:
         "training_days": user.get("training_days"),
         "equipment": user.get("equipment", []),
         "workout_duration_minutes": user.get("workout_duration_minutes"),
-        "injury_notes": user.get("injury_notes", ""),
         "sport": user.get("sport"),
         "motivation": user.get("motivation"),
         "training_duration": user.get("training_duration"),
@@ -650,6 +663,14 @@ def _upgrade_program_to_ai(user_id: str, user: dict, old_program: dict) -> dict:
         "barriers": user.get("barriers"),
         "training_environment": user.get("training_environment"),
         "focus_priority": user.get("focus_priority"),
+        "plyo_experience": user.get("plyo_experience"),
+        "past_programs": user.get("past_programs"),
+        "sleep_hours": user.get("sleep_hours"),
+        "sleep_quality": user.get("sleep_quality"),
+        "nutrition": user.get("nutrition"),
+        "coaching_style": user.get("coaching_style"),
+        "preferred_training_time": user.get("preferred_training_time"),
+        "recovery_habits": user.get("recovery_habits"),
     }
 
     program_data = generate_program(profile)

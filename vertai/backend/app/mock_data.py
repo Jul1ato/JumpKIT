@@ -12,7 +12,6 @@ USER = {
     "weight_lbs": 185,
     "age": 20,
     "experience_level": "intermediate",
-    "injury_notes": None,
     "vertical_goal_inches": 38,
     "created_at": "2026-01-15T00:00:00Z",
 }

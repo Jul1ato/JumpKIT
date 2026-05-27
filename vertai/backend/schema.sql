@@ -16,7 +16,6 @@ CREATE TABLE users (
     weight_lbs REAL,
     age INTEGER,
     experience_level TEXT CHECK (experience_level IN ('beginner', 'intermediate', 'advanced')),
-    injury_notes TEXT,
     vertical_goal_inches REAL,
     current_vertical_inches REAL,
     training_days_per_week INTEGER DEFAULT 4,
@@ -33,6 +32,14 @@ CREATE TABLE users (
     training_environment TEXT,
     focus_priority TEXT,
     commitment_level TEXT,
+    plyo_experience TEXT,
+    past_programs JSONB,
+    sleep_hours REAL,
+    sleep_quality TEXT,
+    nutrition TEXT,
+    coaching_style TEXT,
+    preferred_training_time TEXT,
+    recovery_habits JSONB,
     push_token TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );

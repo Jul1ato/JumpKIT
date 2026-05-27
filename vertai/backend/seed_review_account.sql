@@ -14,7 +14,7 @@
 -- ---------- User Profile ----------
 INSERT INTO users (
     id, email, name, gender, height_inches, weight_lbs, age,
-    experience_level, injury_notes, vertical_goal_inches,
+    experience_level, vertical_goal_inches,
     current_vertical_inches, training_days_per_week, training_days,
     sport, equipment, workout_duration_minutes, motivation,
     training_duration, position
@@ -27,7 +27,6 @@ INSERT INTO users (
     180,
     22,
     'intermediate',
-    NULL,
     36,        -- goal: 36 inches
     32,        -- current: 32 inches
     4,

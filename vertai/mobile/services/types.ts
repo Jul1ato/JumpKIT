@@ -10,7 +10,6 @@ export interface AthleteProfile {
   training_days?: number[];
   equipment: string[];
   workout_duration_minutes?: number;
-  injury_notes: string;
   sport: string;
   name?: string;
   motivation?: string;
@@ -22,4 +21,12 @@ export interface AthleteProfile {
   training_environment?: string;
   focus_priority?: string;
   commitment_level?: string;
+  plyo_experience?: string;
+  past_programs?: string[];
+  sleep_hours?: number | null;
+  sleep_quality?: string;
+  nutrition?: string;
+  coaching_style?: string;
+  preferred_training_time?: string;
+  recovery_habits?: string[];
 }

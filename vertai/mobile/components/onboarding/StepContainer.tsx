@@ -81,7 +81,7 @@ export default function StepContainer({
           <View style={styles.spacer38} />
         )}
         <Text style={styles.stepNum}>
-          {step <= 4 ? "Getting to know you" : step <= 10 ? "Building your profile" : step <= 14 ? "Setting your targets" : step <= 20 ? "Designing your program" : "Almost done"}
+          {step <= 6 ? "Getting to know you" : step <= 12 ? "Building your profile" : step <= 18 ? "Setting your targets" : step <= 27 ? "Designing your program" : "Almost done"}
         </Text>
         {onSkip ? (
           <TouchableOpacity onPress={onSkip}>

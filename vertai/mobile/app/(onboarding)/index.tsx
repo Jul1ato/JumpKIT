@@ -68,7 +68,7 @@ import type { AthleteProfile } from "../../services/types";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const TOTAL_STEPS = 25;
+const TOTAL_STEPS = 33;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_LABELS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -235,6 +235,59 @@ const REFERRAL_OPTIONS = [
   { value: "friend", label: "Friend / Word of Mouth" },
   { value: "google", label: "Google Search" },
   { value: "other", label: "Other" },
+];
+
+const PLYO_EXPERIENCE_OPTIONS = [
+  { value: "none", label: "None", description: "I haven't done jump-specific training." },
+  { value: "beginner", label: "Beginner", description: "Some box jumps or basic plyos." },
+  { value: "intermediate", label: "Intermediate", description: "Regular plyometric sessions for 3+ months." },
+  { value: "advanced", label: "Advanced", description: "Shock-method / depth jumps experience." },
+];
+
+const PAST_PROGRAM_OPTIONS = [
+  { value: "vert_shock", label: "Vert Shock" },
+  { value: "air_alert", label: "Air Alert" },
+  { value: "generic_strength", label: "Generic strength program" },
+  { value: "personal_trainer", label: "Personal trainer" },
+  { value: "free_youtube", label: "Free YouTube workouts" },
+  { value: "nothing_yet", label: "Nothing yet" },
+];
+
+const SLEEP_QUALITY_OPTIONS = [
+  { value: "poor", label: "Poor", description: "Restless, frequent waking, wake up tired." },
+  { value: "ok", label: "OK", description: "Decent most nights, occasionally restless." },
+  { value: "good", label: "Good", description: "Consistent and feel refreshed." },
+  { value: "great", label: "Great", description: "Deep, restorative, rare disruption." },
+];
+
+const NUTRITION_OPTIONS = [
+  { value: "no_attention", label: "Don't pay much attention", description: "Eat what's available." },
+  { value: "whole_foods", label: "Mostly whole foods", description: "Eat clean but don't track." },
+  { value: "track_protein", label: "Track protein intake", description: "Hit a protein target most days." },
+  { value: "track_macros", label: "Track all macros", description: "Log calories and macros consistently." },
+];
+
+const COACHING_STYLE_OPTIONS = [
+  { value: "drill_sergeant", label: "Drill sergeant", description: "Push me hard, direct commands." },
+  { value: "mentor", label: "Mentor", description: "Encouraging, talk me through it." },
+  { value: "scientist", label: "Scientist", description: "Explain the biomechanics behind each lift." },
+  { value: "casual", label: "Casual", description: "Low-pressure, conversational." },
+];
+
+const TRAINING_TIME_OPTIONS = [
+  { value: "early_morning", label: "Early morning" },
+  { value: "midday", label: "Midday" },
+  { value: "afternoon", label: "Afternoon" },
+  { value: "evening", label: "Evening" },
+];
+
+const RECOVERY_HABIT_OPTIONS = [
+  { value: "stretching", label: "Stretching" },
+  { value: "foam_rolling", label: "Foam rolling" },
+  { value: "ice_baths", label: "Ice baths" },
+  { value: "sauna", label: "Sauna" },
+  { value: "massage", label: "Massage" },
+  { value: "none", label: "None of these" },
 ];
 
 const GENERATING_STEPS = [
@@ -1195,60 +1248,60 @@ const SPORT_RESULTS_DATA: Record<string, {
     metric: "Vertical Jump",
     unit: '"',
     statLine: "Built to help basketball athletes train for explosive vertical jump",
-    weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
-    values: [0, 2.5, 5, 7.5],
+    weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
+    values: [0, 2, 4, 6],
     headline: ["Dunk season is\n", "closer than you think."],
-    subtitle: "A 12-week plyometric & strength plan tailored to basketball athletes working on their vertical.",
+    subtitle: "An 8-week plyometric & strength plan tailored to basketball athletes working on their vertical.",
     badge: "Designed for athletes chasing dunk-level verticals",
   },
   "Volleyball": {
     metric: "Spike Height",
     unit: '"',
     statLine: "Built to help volleyball athletes train for higher spike reach",
-    weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
-    values: [0, 2, 4.5, 6.5],
+    weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
+    values: [0, 1.5, 3.5, 5],
     headline: ["Dominate the\n", "net this season."],
-    subtitle: "A 12-week plan tailored to volleyball athletes working on approach jump and spike reach.",
+    subtitle: "An 8-week plan tailored to volleyball athletes working on approach jump and spike reach.",
     badge: "Designed for attackers working on spike height",
   },
   "Track & Field": {
     metric: "Explosive Power",
     unit: "%",
     statLine: "Built to help track & field athletes train for explosive power",
-    weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
-    values: [0, 6, 13, 20],
+    weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
+    values: [0, 5, 10, 15],
     headline: ["Your next PR\n", "starts here."],
-    subtitle: "A 12-week plan tailored to track & field athletes working on power output and jump performance.",
+    subtitle: "An 8-week plan tailored to track & field athletes working on power output and jump performance.",
     badge: "Designed for jumpers working on vertical",
   },
   "Football": {
     metric: "Explosiveness",
     unit: "%",
     statLine: "Built to help football athletes train for first-step explosiveness",
-    weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
-    values: [0, 5, 11, 17],
+    weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
+    values: [0, 4, 8, 13],
     headline: ["Faster. More\n", "explosive. Unstoppable."],
-    subtitle: "A 12-week plan tailored to football athletes working on explosive performance metrics.",
+    subtitle: "An 8-week plan tailored to football athletes working on explosive performance metrics.",
     badge: "Designed for WRs and DBs working on vertical",
   },
   "Soccer": {
     metric: "Jump Height",
     unit: '"',
     statLine: "Built to help soccer athletes train for higher jump height",
-    weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
-    values: [0, 1.5, 3.5, 5.5],
+    weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
+    values: [0, 1, 2.5, 4],
     headline: ["Win every\n", "aerial battle."],
-    subtitle: "A 12-week plan tailored to soccer athletes working on jump height for headers and goalkeeping.",
+    subtitle: "An 8-week plan tailored to soccer athletes working on jump height for headers and goalkeeping.",
     badge: "Designed for keepers working on jump height",
   },
   "General Fitness": {
     metric: "Athleticism Score",
     unit: "%",
     statLine: "Built to help athletes train for explosiveness, power, and athleticism",
-    weeks: ["Start", "Wk 4", "Wk 8", "Wk 12"],
-    values: [0, 7, 14, 22],
+    weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
+    values: [0, 5, 11, 16],
     headline: ["Unlock your\n", "athletic potential."],
-    subtitle: "A 12-week plan tailored to athletes working on explosiveness, power, and overall athleticism.",
+    subtitle: "An 8-week plan tailored to athletes working on explosiveness, power, and overall athleticism.",
     badge: "Designed for athletes new to structured plyometric training",
   },
 };
@@ -1588,6 +1641,82 @@ function ScienceMethodVisual() {
   );
 }
 
+function PlanPreviewVisual({
+  sport,
+  equipment,
+  goalTimeline,
+  trainingDaysCount,
+}: {
+  sport: string;
+  equipment: string[];
+  goalTimeline: string;
+  trainingDaysCount: number;
+}) {
+  // Compute deterministic numbers from user inputs
+  const timelineMonths = parseInt(
+    GOAL_TIMELINE_OPTIONS.find((o) => o.value === goalTimeline)?.months || "12",
+    10,
+  );
+  const trainingPhases = Math.max(3, Math.ceil(timelineMonths / 2));
+  const weeks = timelineMonths * 4;
+  const days = Math.max(1, trainingDaysCount || 4);
+  const sessions = weeks * days;
+  const drills = (equipment.length || 1) * 8 + 12;
+
+  const sportLabel = sport && sport !== "General Fitness" ? sport.toLowerCase() : "your sport";
+
+  const lines: { value: string; label: string }[] = [
+    { value: `${trainingPhases}`, label: `training phases built for your ${timelineMonths}-month timeline` },
+    { value: `${sessions}`, label: `sessions tailored to ${sportLabel} and your ${days}-day week` },
+    { value: `${drills}`, label: `drills personalized to your equipment` },
+  ];
+
+  const anims = useRef(lines.map(() => ({
+    opacity: new Animated.Value(0),
+    translateY: new Animated.Value(16),
+  }))).current;
+
+  useEffect(() => {
+    const seq = anims.map((a) => Animated.parallel([
+      Animated.timing(a.opacity, { toValue: 1, duration: 350, useNativeDriver: true }),
+      Animated.spring(a.translateY, { toValue: 0, friction: 8, tension: 120, useNativeDriver: true }),
+    ]));
+    Animated.stagger(200, seq).start();
+    const timer = setTimeout(() => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <View style={{ width: "100%", paddingHorizontal: 4, gap: 14 }}>
+      {lines.map((line, i) => (
+        <Animated.View
+          key={i}
+          style={[
+            s.spCard,
+            {
+              opacity: anims[i].opacity,
+              transform: [{ translateY: anims[i].translateY }],
+            },
+          ]}
+        >
+          <View style={s.spCardRow}>
+            <View style={[s.spPhaseIcon, { backgroundColor: colors.apex + "14" }]}>
+              <Text style={{ fontFamily: fonts.displayBold, fontSize: 18, color: colors.apex }}>
+                {line.value}
+              </Text>
+            </View>
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <Text style={s.spPhaseDesc}>{line.label}</Text>
+            </View>
+          </View>
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 interface InfoSlideProps {
   slideId: string;
   sport: string;
@@ -1646,6 +1775,20 @@ function InfoSlide(props: InfoSlideProps) {
   } else if (slideId === "social_proof") {
     titleParts = ["Built on real\n", "sports science."];
     subtitle = "Your program follows the same periodization model used by elite strength coaches worldwide.";
+  } else if (slideId === "goal_projection") {
+    // Right after the user picks their goal — show their trajectory
+    if (!props.vertUnknown && props.currentVert > 0 && !props.goalSkipped && props.goalVert > 0) {
+      const diff = props.goalVert - props.currentVert;
+      const unit = props.useMetric ? " cm" : '"';
+      titleParts = ["Here's your\n", "trajectory."];
+      subtitle = `Athletes at your level training ${props.trainingDaysCount || 4}× per week typically add ${diff}${unit} on this timeline.`;
+    } else {
+      titleParts = ["Here's your\n", "trajectory."];
+      subtitle = "Once we lock your baseline, you'll see the projected curve.";
+    }
+  } else if (slideId === "plan_preview") {
+    titleParts = ["Your blueprint\n", "is ready."];
+    subtitle = "";
   } else {
     titleParts = ["", ""];
     subtitle = "";
@@ -1700,6 +1843,39 @@ function InfoSlide(props: InfoSlideProps) {
         {slideId === "social_proof" && (
           <View style={s.infoVisualArea}>
             <ScienceMethodVisual />
+          </View>
+        )}
+
+        {slideId === "goal_projection" && (
+          <View style={s.infoVisualArea}>
+            {!props.vertUnknown && props.currentVert > 0 && !props.goalSkipped && props.goalVert > 0 ? (
+              <ProgressGraph
+                leftValue={props.currentVert}
+                rightValue={props.goalVert}
+                leftLabel="Today"
+                rightLabel="Your goal"
+                unit={props.useMetric ? " cm" : '"'}
+              />
+            ) : (
+              <ProgressGraph
+                leftValue={0}
+                rightValue={1}
+                leftLabel="Start"
+                rightLabel="Target"
+                unit=""
+              />
+            )}
+          </View>
+        )}
+
+        {slideId === "plan_preview" && (
+          <View style={s.infoVisualArea}>
+            <PlanPreviewVisual
+              sport={props.sport}
+              equipment={props.equipment}
+              goalTimeline={props.goalTimeline}
+              trainingDaysCount={props.trainingDaysCount}
+            />
           </View>
         )}
 
@@ -2192,6 +2368,16 @@ export default function OnboardingScreen() {
   const [agreedPrivacy, setAgreedPrivacy] = useState(false);
   const [editingCard, setEditingCard] = useState<string | null>(null);
 
+  // Onboarding v2 fields (added with the 10-screen expansion)
+  const [plyoExperience, setPlyoExperience] = useState("");
+  const [pastPrograms, setPastPrograms] = useState<string[]>([]);
+  const [sleepHours, setSleepHours] = useState<number | null>(7.5);
+  const [sleepQuality, setSleepQuality] = useState("");
+  const [nutrition, setNutrition] = useState("");
+  const [coachingStyle, setCoachingStyle] = useState("");
+  const [preferredTime, setPreferredTime] = useState("");
+  const [recoveryHabits, setRecoveryHabits] = useState<string[]>([]);
+
   // Unit conversion helpers
   function toggleToMetric() {
     setHeightValue(Math.round(heightValue * 2.54));
@@ -2214,7 +2400,7 @@ export default function OnboardingScreen() {
   const [programReady, setProgramReady] = useState(false);
   const [genStepIdx, setGenStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  // showAccountChoice removed — account choice is now step 24
+  // showAccountChoice removed — account choice is now step 32
   const [interstitialId, setInterstitialId] = useState<string | null>(null);
   const [blueprintReady, setBlueprintReady] = useState(false);
 
@@ -2235,7 +2421,7 @@ export default function OnboardingScreen() {
   const ty_pulseOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (step === 23) {
+    if (step === 31) {
       // Reset all
       ty_circleDraw.setValue(SEAL_CIRCUMFERENCE);
       ty_circleOpacity.setValue(0);
@@ -2369,7 +2555,7 @@ export default function OnboardingScreen() {
   const bp_cardTranslateY = useRef([0, 1, 2, 3].map(() => new Animated.Value(20))).current;
 
   useEffect(() => {
-    if (step === 24 && prevStepRef.current !== 25) {
+    if (step === 32 && prevStepRef.current !== 33) {
       setBpPercent(0);
       setBpStepIdx(0);
       setBpChecked([]);
@@ -2462,7 +2648,7 @@ export default function OnboardingScreen() {
         bp_progress.removeListener(listenerId);
         timers.forEach(t => clearTimeout(t));
       };
-    } else if (step === 24 && prevStepRef.current === 25) {
+    } else if (step === 32 && prevStepRef.current === 33) {
       // Coming back from notifications — show results immediately
       setBlueprintReady(true);
       setBpPercent(100);
@@ -2491,6 +2677,9 @@ export default function OnboardingScreen() {
       goalTimeline, barriers, trainingEnvironment, focusPriority,
       commitmentLevel, referralSource,
       agreedTerms, agreedPrivacy,
+      plyoExperience, pastPrograms,
+      sleepHours, sleepQuality, nutrition,
+      coachingStyle, preferredTime, recoveryHabits,
     });
   }, [step]);
 
@@ -2527,6 +2716,14 @@ export default function OnboardingScreen() {
       if (draft.referralSource !== undefined) setReferralSource(draft.referralSource as string);
       if (draft.agreedTerms !== undefined) setAgreedTerms(draft.agreedTerms as boolean);
       if (draft.agreedPrivacy !== undefined) setAgreedPrivacy(draft.agreedPrivacy as boolean);
+      if (draft.plyoExperience !== undefined) setPlyoExperience(draft.plyoExperience as string);
+      if (draft.pastPrograms !== undefined) setPastPrograms(draft.pastPrograms as string[]);
+      if (draft.sleepHours !== undefined) setSleepHours(draft.sleepHours as number | null);
+      if (draft.sleepQuality !== undefined) setSleepQuality(draft.sleepQuality as string);
+      if (draft.nutrition !== undefined) setNutrition(draft.nutrition as string);
+      if (draft.coachingStyle !== undefined) setCoachingStyle(draft.coachingStyle as string);
+      if (draft.preferredTime !== undefined) setPreferredTime(draft.preferredTime as string);
+      if (draft.recoveryHabits !== undefined) setRecoveryHabits(draft.recoveryHabits as string[]);
 
       // If the user already completed the notification step and was redirected to
       // sign-up, the component may remount due to _layout re-routing on session
@@ -2536,14 +2733,14 @@ export default function OnboardingScreen() {
         if (session) {
           // Show loading immediately — either isPro is already true and we
           // build now, or the isPro useEffect below triggers the build when
-          // RevenueCat finishes updating. Either way, don't flash step 26.
+          // RevenueCat finishes updating. Either way, don't flash step 33.
           setLoading(true);
           if (isPro) {
             shouldBuildOnMount.current = true;
           }
           return; // DON'T restore step — stay on loading/generating screen
         }
-        // No session yet — fall through and show step 26 so user can sign up
+        // No session yet — fall through and show step 33 so user can sign up
       }
 
       // Restore step last so all values are in place before the step renders
@@ -2626,69 +2823,85 @@ export default function OnboardingScreen() {
     switch (step) {
       case 0:
         return true;
-      // Phase 1: Hook & Identity
+      // Phase 1: Hook & Identity (1-6)
       case 1:
         return motivation !== "";
       case 2:
-        return sport !== "";
+        return plyoExperience !== "";
       case 3:
-        return position !== "";
+        return sport !== "";
       case 4:
-        return competitiveLevel !== "";
-      // Phase 2: Goal Setting
+        return position !== "";
       case 5:
-        return vertUnknown || currentVert > 0;
+        return competitiveLevel !== "";
       case 6:
-        return goalSkipped || goalVert > 0;
+        return true; // past programs optional
+      // Phase 2: Goal Setting (7-12)
       case 7:
-        return goalTimeline !== "";
+        return vertUnknown || currentVert > 0;
       case 8:
-        return barriers.length > 0;
-      // Phase 3: Demographics
+        return goalSkipped || goalVert > 0;
       case 9:
+        return goalTimeline !== "";
+      case 10:
+        return barriers.length > 0;
+      case 11:
         return gender !== "";
-      case 10: {
+      case 12: {
         const a = computeAge();
         return a >= 13 && a <= 80;
       }
-      case 11:
-        return heightValue > 0;
-      case 12:
-        return weightValue > 0;
+      // Phase 3: Body + Lifestyle (13-18)
       case 13:
-        return experience !== "";
-      // Phase 4: Program Design
+        return heightValue > 0;
       case 14:
-        return trainingDuration !== "";
+        return weightValue > 0;
       case 15:
-        return trainingDaysSelected.length >= 3 && trainingDaysSelected.length <= 6;
+        return experience !== "";
       case 16:
-        return workoutDuration > 0;
+        return true; // sleep duration optional (defaults applied)
       case 17:
-        return equipment.length > 0;
+        return sleepQuality !== "";
       case 18:
-        return trainingEnvironment !== "";
+        return nutrition !== "";
+      // Phase 4: Program Design (19-27)
       case 19:
-        return focusPriority !== "";
+        return trainingDuration !== "";
       case 20:
-        return referralSource !== "";
-      // Phase 5: Final Stretch
+        return trainingDaysSelected.length >= 3 && trainingDaysSelected.length <= 6;
       case 21:
-        return commitmentLevel !== "";
+        return workoutDuration > 0;
       case 22:
-        return agreedTerms && agreedPrivacy;
+        return equipment.length > 0;
       case 23:
-        return true; // thank you screen, always can proceed
+        return trainingEnvironment !== "";
       case 24:
-        return blueprintReady; // blueprint, enabled after animations
+        return focusPriority !== "";
       case 25:
+        return coachingStyle !== "";
+      case 26:
+        return preferredTime !== "";
+      case 27:
+        return true; // recovery habits optional
+      // Phase 5: Final Stretch (28-33)
+      case 28:
+        return referralSource !== "";
+      case 29:
+        return commitmentLevel !== "";
+      case 30:
+        return agreedTerms && agreedPrivacy;
+      case 31:
+        return true; // thank you screen, always can proceed
+      case 32:
+        return blueprintReady; // blueprint, enabled after animations
+      case 33:
         return false; // notification step uses its own CTAs (hideNext=true)
       default:
         return false;
     }
   }
 
-  // ─── Blueprint calculation helpers (step 25) ───
+  // ─── Blueprint calculation helpers (step 32) ───
   function calcVerticalPotential(): number {
     const age = computeAge();
     const heightIn = useMetric ? heightValue / 2.54 : heightValue;
@@ -2794,7 +3007,6 @@ export default function OnboardingScreen() {
       training_days: trainingDaysSelected,
       equipment,
       workout_duration_minutes: workoutDuration || undefined,
-      injury_notes: "",
       sport,
       name: "Athlete",
       motivation: motivation || undefined,
@@ -2806,6 +3018,14 @@ export default function OnboardingScreen() {
       training_environment: trainingEnvironment || undefined,
       focus_priority: focusPriority || undefined,
       commitment_level: commitmentLevel || undefined,
+      plyo_experience: plyoExperience || undefined,
+      past_programs: pastPrograms.length > 0 ? pastPrograms : undefined,
+      sleep_hours: sleepHours,
+      sleep_quality: sleepQuality || undefined,
+      nutrition: nutrition || undefined,
+      coaching_style: coachingStyle || undefined,
+      preferred_training_time: preferredTime || undefined,
+      recovery_habits: recoveryHabits.length > 0 ? recoveryHabits : undefined,
     };
   }
 
@@ -2902,6 +3122,9 @@ export default function OnboardingScreen() {
       goalTimeline, barriers, trainingEnvironment, focusPriority,
       commitmentLevel, referralSource,
       agreedTerms, agreedPrivacy,
+      plyoExperience, pastPrograms,
+      sleepHours, sleepQuality, nutrition,
+      coachingStyle, preferredTime, recoveryHabits,
       pendingBuild: true,
     });
     if (session) {
@@ -2918,30 +3141,38 @@ export default function OnboardingScreen() {
       handleCreateAccount();
     } else {
       // Block users under 13
-      if (step === 10 && computeAge() < 13) {
+      if (step === 12 && computeAge() < 13) {
         Alert.alert("Age Requirement", "JumpKit is not available for users under 13 years old.");
         return;
       }
       // Show info interstitials at phase transition points
-      if (step === 4) {
+      if (step === 6) {
         setInterstitialId("results_preview");
         return;
       }
       if (step === 8) {
+        setInterstitialId("goal_projection");
+        return;
+      }
+      if (step === 10) {
         setInterstitialId("athletes_like_you");
         return;
       }
-      if (step === 13) {
+      if (step === 18) {
         setInterstitialId("social_proof");
         return;
       }
+      if (step === 30) {
+        setInterstitialId("plan_preview");
+        return;
+      }
       // Auto-skip position step if sport has no positions
-      if (step === 2 && !POSITION_OPTIONS[sport]) {
-        setStep(4); // skip step 3 (position), go to step 4 (competitive level)
+      if (step === 3 && !POSITION_OPTIONS[sport]) {
+        setStep(5); // skip step 4 (position), go to step 5 (competitive level)
         return;
       }
       // When advancing to the goal step, ensure goalVert >= currentVert
-      if (step === 5 && !vertUnknown && goalVert < currentVert) {
+      if (step === 7 && !vertUnknown && goalVert < currentVert) {
         setGoalVert(currentVert + 4);
       }
       setStep((prev) => prev + 1);
@@ -2949,16 +3180,18 @@ export default function OnboardingScreen() {
   }
 
   function handleBack() {
-    // Return to interstitial screens when going back
-    if (step === 5) { setInterstitialId("results_preview"); return; }
-    if (step === 9) { setInterstitialId("athletes_like_you"); return; }
-    if (step === 14) { setInterstitialId("social_proof"); return; }
-    // Reset skip flags when returning to vertical height steps
-    if (step === 6) setVertUnknown(false);
-    if (step === 7) setGoalSkipped(false);
+    // Return to interstitial screens when going back. Reset skip flags inline so they
+    // fire even when an interstitial gates the transition (goalSkipped, vertUnknown).
+    if (step === 7) { setInterstitialId("results_preview"); return; }
+    if (step === 9) { setGoalSkipped(false); setInterstitialId("goal_projection"); return; }
+    if (step === 11) { setInterstitialId("athletes_like_you"); return; }
+    if (step === 19) { setInterstitialId("social_proof"); return; }
+    if (step === 31) { setInterstitialId("plan_preview"); return; }
+    // Reset vertUnknown when returning from goal vert (step 8) to current vert (step 7)
+    if (step === 8) setVertUnknown(false);
     // Skip back over position step if sport has no positions
-    if (step === 4 && !POSITION_OPTIONS[sport]) {
-      setStep(2);
+    if (step === 5 && !POSITION_OPTIONS[sport]) {
+      setStep(3);
       return;
     }
     if (step > 1) setStep((prev) => prev - 1);
@@ -2970,7 +3203,7 @@ export default function OnboardingScreen() {
     );
   }
 
-  // Account choice is now step 24 in the onboarding flow
+  // Account choice is now step 32 in the onboarding flow
 
   // ─── Inline Paywall Step 1: Bell intro ───
   if (inlinePaywallStep === 'intro') {
@@ -3078,9 +3311,11 @@ export default function OnboardingScreen() {
   // ─── Info interstitials (sprinkled between form steps) ───
   if (interstitialId) {
     const nextStepMap: Record<string, number> = {
-      results_preview: 5,
-      athletes_like_you: 9,
-      social_proof: 14,
+      results_preview: 7,
+      goal_projection: 9,
+      athletes_like_you: 11,
+      social_proof: 19,
+      plan_preview: 31,
     };
     return (
       <InfoSlide
@@ -3110,9 +3345,11 @@ export default function OnboardingScreen() {
         }}
         onBack={() => {
           const prevStepMap: Record<string, number> = {
-            results_preview: 4,
-            athletes_like_you: 8,
-            social_proof: 13,
+            results_preview: 6,
+            goal_projection: 8,
+            athletes_like_you: 10,
+            social_proof: 18,
+            plan_preview: 30,
           };
           setInterstitialId(null);
           setStep(prevStepMap[interstitialId] ?? step);
@@ -3200,7 +3437,7 @@ export default function OnboardingScreen() {
 
   const stepContent = () => {
     switch (step) {
-      // ─── Phase 1: Hook & Identity (1-4) ───
+      // ─── Phase 1: Hook & Identity (1-6) ───
       case 1:
         return (
           <View style={s.selectGrid}>
@@ -3230,6 +3467,24 @@ export default function OnboardingScreen() {
 
       case 2:
         return (
+          <View style={s.selectGrid}>
+            {PLYO_EXPERIENCE_OPTIONS.map((opt) => {
+              const isSelected = plyoExperience === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setPlyoExperience(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      case 3:
+        return (
           <View style={s.twoColGrid}>
             {SPORT_OPTIONS.map((sp) => {
               const IconComp = SPORT_ICONS[sp];
@@ -3250,7 +3505,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 3: {
+      case 4: {
         const positions = POSITION_OPTIONS[sport] || [];
         return (
           <View style={s.twoColGrid}>
@@ -3271,7 +3526,7 @@ export default function OnboardingScreen() {
         );
       }
 
-      case 4: {
+      case 5: {
         const levelOptions = sport === "General Fitness"
           ? FITNESS_LEVEL_OPTIONS
           : COMPETITIVE_LEVEL_OPTIONS;
@@ -3293,8 +3548,49 @@ export default function OnboardingScreen() {
         );
       }
 
-      // ─── Phase 2: Goal Setting (5-8) ───
-      case 5:
+      case 6:
+        return (
+          <View style={s.barrierColumn}>
+            {PAST_PROGRAM_OPTIONS.map((opt) => {
+              const selected = pastPrograms.includes(opt.value);
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setPastPrograms((prev) =>
+                      prev.includes(opt.value)
+                        ? prev.filter((v) => v !== opt.value)
+                        : [...prev, opt.value]
+                    );
+                  }}
+                  style={[s.barrierCard, selected && s.barrierCardActive]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[s.barrierLabel, selected && s.barrierLabelActive]}>
+                    {opt.label}
+                  </Text>
+                  <View style={[s.barrierCheck, selected && s.barrierCheckActive]}>
+                    {selected && (
+                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                        <Polyline
+                          points="4 12 10 18 20 6"
+                          stroke={colors.white}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+
+      // ─── Phase 2: Goal Setting + Body (7-12) ───
+      case 7:
         return (
           <>
             <View style={s.unitToggle}>
@@ -3330,7 +3626,7 @@ export default function OnboardingScreen() {
           </>
         );
 
-      case 6:
+      case 8:
         return (
           <>
             <View style={s.unitToggle}>
@@ -3366,7 +3662,7 @@ export default function OnboardingScreen() {
           </>
         );
 
-      case 7:
+      case 9:
         return (
           <TimelineSlider
             options={GOAL_TIMELINE_OPTIONS}
@@ -3376,7 +3672,7 @@ export default function OnboardingScreen() {
           />
         );
 
-      case 8:
+      case 10:
         return (
           <View style={s.barrierColumn}>
             {BARRIER_OPTIONS.map((opt) => {
@@ -3417,8 +3713,8 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      // ─── Phase 3: Demographics (9-13) ───
-      case 9:
+      // ─── Phase 2: Goal Setting → Demographics (gender at 11) ───
+      case 11:
         return (
           <View style={s.selectGrid}>
             <SelectionCard
@@ -3445,7 +3741,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 10:
+      case 12:
         return (
           <View style={s.pickerRow}>
             <View style={s.pickerColumn}>
@@ -3478,7 +3774,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 11:
+      case 13:
         return (
           <>
             <View style={s.unitToggle}>
@@ -3516,7 +3812,7 @@ export default function OnboardingScreen() {
           </>
         );
 
-      case 12:
+      case 14:
         return (
           <>
             <View style={s.unitToggle}>
@@ -3550,7 +3846,7 @@ export default function OnboardingScreen() {
           </>
         );
 
-      case 13:
+      case 15:
         return (
           <View style={s.selectGrid}>
             <SelectionCard
@@ -3571,8 +3867,59 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      // ─── Phase 4: Program Design (14-20) ───
-      case 14:
+      // ─── Phase 3 cont.: Lifestyle (16-18) ───
+      case 16:
+        return (
+          <RulerSlider
+            min={4}
+            max={10}
+            step={0.5}
+            value={sleepHours ?? 7.5}
+            onChange={(v) => setSleepHours(v)}
+            formatValue={(v) => v.toFixed(1)}
+            unit="hrs / night"
+            unitLabel="Sleep duration"
+          />
+        );
+
+      case 17:
+        return (
+          <View style={s.selectGrid}>
+            {SLEEP_QUALITY_OPTIONS.map((opt) => {
+              const isSelected = sleepQuality === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setSleepQuality(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      case 18:
+        return (
+          <View style={s.selectGrid}>
+            {NUTRITION_OPTIONS.map((opt) => {
+              const isSelected = nutrition === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setNutrition(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      // ─── Phase 4: Program Design (19-27) ───
+      case 19:
         return (
           <View style={s.selectGrid}>
             {TRAINING_DURATION_OPTIONS.map((opt) => {
@@ -3590,7 +3937,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 15:
+      case 20:
         return (
           <View style={s.dayPickerColumn}>
             {DAY_LABELS_FULL.map((label, i) => {
@@ -3643,7 +3990,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 16:
+      case 21:
         return (
           <View style={s.durList}>
             {DURATION_OPTIONS.map((opt) => {
@@ -3710,7 +4057,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 17:
+      case 22:
         return (
           <View style={s.twoColGrid}>
             {EQUIPMENT_OPTIONS.map((eq) => {
@@ -3732,7 +4079,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 18:
+      case 23:
         return (
           <View style={s.twoColGrid}>
             {ENVIRONMENT_OPTIONS.map((opt) => {
@@ -3759,7 +4106,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 19:
+      case 24:
         return (
           <View style={s.selectGrid}>
             {FOCUS_OPTIONS.map((opt) => {
@@ -3780,7 +4127,91 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 20: {
+      case 25:
+        return (
+          <View style={s.selectGrid}>
+            {COACHING_STYLE_OPTIONS.map((opt) => {
+              const isSelected = coachingStyle === opt.value;
+              return (
+                <SelectionCard
+                  key={opt.value}
+                  label={opt.label}
+                  description={opt.description}
+                  selected={isSelected}
+                  onPress={() => setCoachingStyle(opt.value)}
+                />
+              );
+            })}
+          </View>
+        );
+
+      case 26:
+        return (
+          <View style={s.twoColGrid}>
+            {TRAINING_TIME_OPTIONS.map((opt) => {
+              const isSelected = preferredTime === opt.value;
+              return (
+                <View key={opt.value} style={s.twoColItem}>
+                  <SelectionCard
+                    label={opt.label}
+                    selected={isSelected}
+                    onPress={() => setPreferredTime(opt.value)}
+                    compact
+                  />
+                </View>
+              );
+            })}
+          </View>
+        );
+
+      case 27:
+        return (
+          <View style={s.barrierColumn}>
+            {RECOVERY_HABIT_OPTIONS.map((opt) => {
+              const selected = recoveryHabits.includes(opt.value);
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setRecoveryHabits((prev) => {
+                      // "none" is mutually exclusive with the others
+                      if (opt.value === "none") {
+                        return prev.includes("none") ? [] : ["none"];
+                      }
+                      const without_none = prev.filter((v) => v !== "none");
+                      return without_none.includes(opt.value)
+                        ? without_none.filter((v) => v !== opt.value)
+                        : [...without_none, opt.value];
+                    });
+                  }}
+                  style={[s.barrierCard, selected && s.barrierCardActive]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[s.barrierLabel, selected && s.barrierLabelActive]}>
+                    {opt.label}
+                  </Text>
+                  <View style={[s.barrierCheck, selected && s.barrierCheckActive]}>
+                    {selected && (
+                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                        <Polyline
+                          points="4 12 10 18 20 6"
+                          stroke={colors.white}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        );
+
+      // ─── Phase 5: Final Stretch (28-33) ───
+      case 28: {
         const referralIcons: Record<string, (color: string) => React.ReactNode> = {
           instagram: (c: string) => (
             <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
@@ -3856,8 +4287,7 @@ export default function OnboardingScreen() {
         );
       }
 
-      // ─── Phase 5: Final Stretch (21-24) ───
-      case 21:
+      case 29:
         return (
           <View style={s.selectGrid}>
             {COMMITMENT_OPTIONS.map((opt) => {
@@ -3875,7 +4305,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 22:
+      case 30:
         return (
           <View style={{ gap: 20 }}>
             {/* Terms of Service */}
@@ -3938,7 +4368,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 23:
+      case 31:
         return (
           <View style={s.thankYouContainer}>
             {/* Checkmark Seal */}
@@ -4048,7 +4478,7 @@ export default function OnboardingScreen() {
           </View>
         );
 
-      case 24: {
+      case 32: {
         if (blueprintReady) {
           // ── Results screen ──
           const vertGain = calcVerticalPotential();
@@ -4233,7 +4663,7 @@ export default function OnboardingScreen() {
         );
       }
 
-      case 25: {
+      case 33: {
         // ── Notification permission screen ──
         async function handleEnableNotifications() {
           try {
@@ -4320,96 +4750,128 @@ export default function OnboardingScreen() {
       subtitle: "Used to shape your program's focus.",
     },
     2: {
-      title: "What's your sport?",
+      title: "How much plyometric work have you done?",
+      subtitle: "Your jump-training history sets where to start you.",
     },
     3: {
+      title: "What's your sport?",
+    },
+    4: {
       title: "What position do you play?",
     },
-    4: sport === "General Fitness" ? {
+    5: sport === "General Fitness" ? {
       title: "What's your fitness level?",
       subtitle: "Used to set your starting point.",
     } : {
       title: "What level do you compete at?",
       subtitle: "Used to set intensity and periodization.",
     },
-    // Phase 2: Goal Setting
-    5: {
+    6: {
+      title: "What have you tried before?",
+      subtitle: "We design around what hasn't worked.",
+    },
+    // Phase 2: Goal Setting + Body
+    7: {
       title: "Current jump height?",
       subtitle: "Not sure? Skip — we'll measure from your first video.",
     },
-    6: {
+    8: {
       title: "Set your goal",
       subtitle: "Your program is built to close this gap safely.",
     },
-    7: {
+    9: {
       title: "When do you want to reach your goal?",
     },
-    8: {
+    10: {
       title: "What's been stopping you?",
       subtitle: "Be honest — your program is built around these.",
     },
-    // Phase 3: Demographics
-    9: {
+    11: {
       title: "What is your gender?",
       subtitle: "Used to calibrate strength benchmarks.",
     },
-    10: {
+    12: {
       title: "Date of birth",
       subtitle: "Used to adjust intensity and recovery.",
     },
-    11: {
+    // Phase 3: Body + Lifestyle
+    13: {
       title: "How tall are you?",
       subtitle: "Used to calibrate jump measurement from video.",
     },
-    12: {
+    14: {
       title: "What's your weight?",
       subtitle: "Used to scale loads and estimate force output.",
     },
-    13: {
+    15: {
       title: "Training experience?",
       subtitle: "Used to set exercise complexity.",
     },
+    16: {
+      title: "How many hours do you sleep per night?",
+      subtitle: "Recovery is where vertical gains actually happen.",
+    },
+    17: {
+      title: "How is the quality of your sleep?",
+      subtitle: "Paired with hours to tune recovery weighting.",
+    },
+    18: {
+      title: "How do you currently approach nutrition?",
+      subtitle: "Sets what we coach you on inside the program.",
+    },
     // Phase 4: Program Design
-    14: {
+    19: {
       title: "How long have you been training?",
       subtitle: "Helps set the right starting intensity.",
     },
-    15: {
+    20: {
       title: "Which days do you train?",
     },
-    16: {
+    21: {
       title: "How long can you train?",
       subtitle: "Workouts are built to fit your time.",
     },
-    17: {
+    22: {
       title: "What do you have?",
     },
-    18: {
+    23: {
       title: "Where do you train most?",
     },
-    19: {
+    24: {
       title: "What should we prioritize?",
       subtitle: "Your program is weighted toward this.",
     },
-    20: {
-      title: "How did you hear about us?",
+    25: {
+      title: "How should your coach talk to you?",
+      subtitle: "We adapt cue language across every session.",
+    },
+    26: {
+      title: "When do you usually train?",
+      subtitle: "We'll schedule reminders and warm-ups around your window.",
+    },
+    27: {
+      title: "What do you currently do for recovery?",
+      subtitle: "We'll build on what you already do.",
     },
     // Phase 5: Final Stretch
-    21: {
+    28: {
+      title: "How did you hear about us?",
+    },
+    29: {
       title: "How committed are you?",
       subtitle: "No wrong answer — this sets your intensity.",
     },
-    22: {
+    30: {
       title: "Almost there",
       subtitle: "Please review and accept to continue.",
     },
-    23: {
+    31: {
       title: "",
     },
-    24: {
+    32: {
       title: "",
     },
-    25: {
+    33: {
       title: "",
     },
   };
@@ -4424,25 +4886,32 @@ export default function OnboardingScreen() {
         step={step}
         totalSteps={TOTAL_STEPS}
         onNext={handleNext}
-        onBack={(step > 1 && step < 24) || step === 25 ? handleBack : undefined}
-        nextLabel={step === 24 && blueprintReady ? "Continue" : "Continue"}
+        onBack={(step > 1 && step < 32) || step === 33 ? handleBack : undefined}
+        nextLabel={step === 32 && blueprintReady ? "Continue" : "Continue"}
         nextDisabled={!canProceed()}
-        hideNext={(step === 24 && !blueprintReady) || step === 25}
-        fillContent={step === 5 || step === 6 || step === 11 || step === 12 || step === 25}
+        hideNext={(step === 32 && !blueprintReady) || step === 33}
+        fillContent={step === 7 || step === 8 || step === 13 || step === 14 || step === 16 || step === 33}
         secondaryAction={
-          step === 5 ? (
+          step === 7 ? (
             <TouchableOpacity
               onPress={() => { setVertUnknown(true); handleNext(); }}
               style={s.notSureLink}
             >
               <Text style={s.notSureLinkText}>I'm not sure</Text>
             </TouchableOpacity>
-          ) : step === 6 ? (
+          ) : step === 8 ? (
             <TouchableOpacity
               onPress={() => { setGoalSkipped(true); handleNext(); }}
               style={s.notSureLink}
             >
               <Text style={s.notSureLinkText}>I'll decide later</Text>
+            </TouchableOpacity>
+          ) : step === 6 || step === 16 || step === 27 ? (
+            <TouchableOpacity
+              onPress={handleNext}
+              style={s.notSureLink}
+            >
+              <Text style={s.notSureLinkText}>Skip</Text>
             </TouchableOpacity>
           ) : undefined
         }

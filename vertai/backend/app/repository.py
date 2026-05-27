@@ -23,7 +23,6 @@ def create_user(user_id: str, data: dict) -> dict:
         "weight_lbs": data.get("weight_lbs"),
         "age": data.get("age"),
         "experience_level": data.get("experience_level"),
-        "injury_notes": data.get("injury_notes", ""),
         "vertical_goal_inches": data.get("vertical_goal_inches"),
         "current_vertical_inches": data.get("current_vertical_inches"),
         "training_days_per_week": data.get("training_days_per_week", 4),
@@ -40,6 +39,14 @@ def create_user(user_id: str, data: dict) -> dict:
         "training_environment": data.get("training_environment"),
         "focus_priority": data.get("focus_priority"),
         "commitment_level": data.get("commitment_level"),
+        "plyo_experience": data.get("plyo_experience"),
+        "past_programs": data.get("past_programs"),
+        "sleep_hours": data.get("sleep_hours"),
+        "sleep_quality": data.get("sleep_quality"),
+        "nutrition": data.get("nutrition"),
+        "coaching_style": data.get("coaching_style"),
+        "preferred_training_time": data.get("preferred_training_time"),
+        "recovery_habits": data.get("recovery_habits"),
     }
     result = get_client().table("users").insert(row).execute()
     return result.data[0]

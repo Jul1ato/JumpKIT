@@ -12,9 +12,11 @@ from app.text_safety import sanitize_user_text, sanitize_user_text_list
 _LEN_NAME = 80
 _LEN_SHORT_FIELD = 100
 _LEN_MOTIVATION = 200
-_LEN_INJURY = 280
 _LEN_EQUIPMENT_ITEM = 32
 _LEN_BARRIER_ITEM = 64
+_LEN_COACHING_STYLE = 32
+_LEN_RECOVERY_HABIT_ITEM = 32
+_LEN_PAST_PROGRAM_ITEM = 64
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +44,10 @@ SYSTEM_PROMPT = """You are VertAI Coach, an expert personal trainer and vertical
 - Explain jump mechanics and biomechanics concepts
 - Help adjust workout plans (suggest modifications, not replace the full program)
 - Motivate and track accountability
-- Discuss injury management (always recommend seeing a professional for serious concerns)
 
 ## Important Rules
-- Never prescribe medical advice. For injuries, always recommend consulting a healthcare professional.
+- Never prescribe medical advice. If the athlete brings up an injury, pain, or any health concern, immediately recommend consulting a healthcare professional and do not attempt to diagnose, evaluate, or suggest treatment.
+- Do not proactively ask about or reference injuries, pain, or medical conditions.
 - Reference the athlete's actual data in your answers when relevant.
 - If asked about something outside your scope, redirect to their training goals.
 - Do not use markdown headers or excessive formatting — keep it conversational.
@@ -71,7 +73,6 @@ def _build_context(user_id: str) -> str:
     name = sanitize_user_text(user.get("name"), _LEN_NAME) or "Athlete"
     experience = sanitize_user_text(user.get("experience_level"), _LEN_SHORT_FIELD) or "unknown"
     gender = sanitize_user_text(user.get("gender"), 32)
-    injury = sanitize_user_text(user.get("injury_notes"), _LEN_INJURY)
     sport = sanitize_user_text(user.get("sport"), _LEN_SHORT_FIELD)
     position = sanitize_user_text(user.get("position"), _LEN_SHORT_FIELD)
     comp_level = sanitize_user_text(user.get("competitive_level"), _LEN_SHORT_FIELD)
@@ -92,6 +93,19 @@ def _build_context(user_id: str) -> str:
         else [sanitize_user_text(raw_equipment, _LEN_EQUIPMENT_ITEM)] if raw_equipment else []
     )
     commitment = sanitize_user_text(user.get("commitment_level"), _LEN_SHORT_FIELD)
+    coaching_style = sanitize_user_text(user.get("coaching_style"), _LEN_COACHING_STYLE)
+    raw_recovery = user.get("recovery_habits")
+    recovery_habits = (
+        sanitize_user_text_list(raw_recovery, _LEN_RECOVERY_HABIT_ITEM)
+        if isinstance(raw_recovery, list)
+        else []
+    )
+    raw_past_programs = user.get("past_programs")
+    past_programs = (
+        sanitize_user_text_list(raw_past_programs, _LEN_PAST_PROGRAM_ITEM)
+        if isinstance(raw_past_programs, list)
+        else []
+    )
 
     lines = [
         "## Athlete Profile",
@@ -105,7 +119,6 @@ def _build_context(user_id: str) -> str:
     ]
     if gender:
         lines.append(f"Gender: {gender}")
-    lines.append(f"Injuries: {injury}" if injury else "Injuries: None")
     current_v = user.get("current_vertical_inches")
     if current_v:
         lines.append(f"Current vertical: {current_v}\"")
@@ -132,6 +145,12 @@ def _build_context(user_id: str) -> str:
         lines.append(f"Training days/week: {tdpw}")
     if commitment:
         lines.append(f"Commitment level: {commitment}")
+    if coaching_style:
+        lines.append(f"Coaching style preference: {coaching_style} — match this tone in your responses.")
+    if recovery_habits:
+        lines.append(f"Recovery practices already in use: {', '.join(recovery_habits)}")
+    if past_programs:
+        lines.append(f"Previously tried programs: {', '.join(past_programs)}")
     lines.append("</athlete_profile>")
     lines.append("")
 

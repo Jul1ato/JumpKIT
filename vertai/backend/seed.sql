@@ -2,7 +2,7 @@
 -- Demo user + realistic mock data
 
 -- Demo User
-INSERT INTO users (id, email, name, height_inches, weight_lbs, age, experience_level, injury_notes, vertical_goal_inches)
+INSERT INTO users (id, email, name, height_inches, weight_lbs, age, experience_level, vertical_goal_inches)
 VALUES (
     '11111111-1111-1111-1111-111111111111',
     'marcus@example.com',
@@ -11,7 +11,6 @@ VALUES (
     185,
     20,
     'intermediate',
-    NULL,
     38
 );
 

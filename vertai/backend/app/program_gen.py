@@ -38,13 +38,19 @@ _LEN_GOAL_TIMELINE = 80
 _LEN_TRAINING_ENV = 100
 _LEN_FOCUS_PRIORITY = 80
 _LEN_COMMITMENT = 80
-_LEN_INJURY = 280
 _LEN_EQUIPMENT_ITEM = 32
 _LEN_BARRIER_ITEM = 64
+_LEN_PLYO_EXPERIENCE = 32
+_LEN_SLEEP_QUALITY = 32
+_LEN_NUTRITION = 32
+_LEN_COACHING_STYLE = 32
+_LEN_TRAINING_TIME = 32
+_LEN_PAST_PROGRAM_ITEM = 64
+_LEN_RECOVERY_HABIT_ITEM = 32
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1.1"
+PROMPT_VERSION = "v1.2"
 CLAUDE_MODEL_ID = "claude-haiku-4-5-20251001"
 OPENAI_MODEL_ID = "gpt-4o"
 
@@ -684,7 +690,6 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
     experience = sanitize_user_text(profile.get("experience_level"), 32)
     sport = sanitize_user_text(profile.get("sport"), _LEN_SPORT)
     equipment = sanitize_user_text_list(profile.get("equipment"), _LEN_EQUIPMENT_ITEM)
-    injury = sanitize_user_text(profile.get("injury_notes"), _LEN_INJURY)
     motivation = sanitize_user_text(profile.get("motivation"), _LEN_MOTIVATION)
     training_dur = sanitize_user_text(profile.get("training_duration"), _LEN_TRAINING_DURATION)
     position = sanitize_user_text(profile.get("position"), _LEN_POSITION)
@@ -694,6 +699,14 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
     env = sanitize_user_text(profile.get("training_environment"), _LEN_TRAINING_ENV)
     focus = sanitize_user_text(profile.get("focus_priority"), _LEN_FOCUS_PRIORITY)
     commitment = sanitize_user_text(profile.get("commitment_level"), _LEN_COMMITMENT)
+    plyo_experience = sanitize_user_text(profile.get("plyo_experience"), _LEN_PLYO_EXPERIENCE)
+    past_programs = sanitize_user_text_list(profile.get("past_programs"), _LEN_PAST_PROGRAM_ITEM)
+    sleep_hours = profile.get("sleep_hours")
+    sleep_quality = sanitize_user_text(profile.get("sleep_quality"), _LEN_SLEEP_QUALITY)
+    nutrition = sanitize_user_text(profile.get("nutrition"), _LEN_NUTRITION)
+    coaching_style = sanitize_user_text(profile.get("coaching_style"), _LEN_COACHING_STYLE)
+    preferred_training_time = sanitize_user_text(profile.get("preferred_training_time"), _LEN_TRAINING_TIME)
+    recovery_habits = sanitize_user_text_list(profile.get("recovery_habits"), _LEN_RECOVERY_HABIT_ITEM)
 
     lines = [
         "## Athlete Profile",
@@ -742,11 +755,6 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
         lines.append(f"Max workout duration: {duration} minutes")
     lines.append("")
 
-    if injury:
-        lines.append(f"Injuries / limitations: {injury}")
-    else:
-        lines.append("No injuries or limitations reported.")
-
     # Extended profile fields from onboarding
     if motivation:
         lines.append(f"Primary motivation: {motivation}")
@@ -766,6 +774,68 @@ def _build_user_prompt(profile: dict, previous_program: dict | None = None) -> s
         lines.append(f"Program focus priority: {focus}")
     if commitment:
         lines.append(f"Commitment level: {commitment}")
+
+    # ─── Plyometric readiness (gates exercise selection) ────────────────
+    if plyo_experience:
+        lines.append("")
+        lines.append(f"Plyometric experience: {plyo_experience}")
+        lines.append(
+            'Use this to choose progressions: "none" means NO depth jumps or shock-method work '
+            'in phase 1 — start with extensive low-amplitude jumps and landing mechanics; "beginner" '
+            'allows low-amplitude depth jumps in phase 2 only; "intermediate" allows standard depth '
+            'jumps from phase 1; "advanced" allows shock-method / high-amplitude reactive work from phase 1.'
+        )
+
+    # ─── Recovery model (modulates volume + deload cadence) ─────────────
+    recovery_bits = []
+    if sleep_hours is not None:
+        recovery_bits.append(f"Sleep: {sleep_hours} hrs/night")
+    if sleep_quality:
+        recovery_bits.append(f'sleep quality "{sleep_quality}"')
+    if nutrition:
+        recovery_bits.append(f'nutrition habit "{nutrition}"')
+    if recovery_habits:
+        recovery_bits.append(f"current recovery practices: {', '.join(recovery_habits)}")
+    if recovery_bits:
+        lines.append("")
+        lines.append("Recovery profile: " + "; ".join(recovery_bits) + ".")
+        lines.append(
+            'If sleep < 6 hrs or sleep quality is "poor", reduce weekly CNS load by ~15% and add '
+            "an extra deload week per 6-week block. If recovery practices are listed, leverage the "
+            "existing habits in the warm-up / cooldown blocks instead of prescribing new ones."
+        )
+
+    # ─── Coaching voice (controls generated copy register) ──────────────
+    if coaching_style:
+        lines.append("")
+        lines.append(f"Coaching style preference: {coaching_style}")
+        lines.append(
+            'Adapt cue language and session-name tone accordingly. "drill_sergeant" → imperative, '
+            'intense, second-person commands. "mentor" → encouraging, supportive, explanatory. '
+            '"data" / "scientist" → cite biomechanics, percentages, and physiological rationale. '
+            '"chill" / "casual" → conversational, low-pressure, no exclamation marks.'
+        )
+
+    # ─── Scheduling hint (warm-up length) ───────────────────────────────
+    if preferred_training_time:
+        lines.append("")
+        lines.append(f"Preferred training time: {preferred_training_time}")
+        if preferred_training_time.lower() in ("early_morning", "early morning", "morning"):
+            lines.append(
+                "For early-morning sessions, double the warm-up block length (cold-body protocol): "
+                "add an extra 5-8 minutes of low-intensity activation before any plyometric work."
+            )
+
+    # ─── Program-history contrast (anti-duplication) ────────────────────
+    if past_programs:
+        lines.append("")
+        lines.append(f"Programs tried before: {', '.join(past_programs)}")
+        lines.append(
+            "In the program overview, explicitly contrast this blueprint with what they tried. "
+            "If they did Air Alert, explain why this is not the same calf-overuse pattern. If they "
+            "did Vert Shock, explain why the periodization is different. The user wants to know "
+            "this is a fresh, distinct approach — not a rehash."
+        )
 
     lines.append("</athlete_profile>")
 
@@ -1053,7 +1123,7 @@ def _build_detail_fill_prompt(profile: dict, phase: dict, exercises: list[dict])
     exercise_list = "\n".join(f"- {ex['id']}: {ex['name']}" for ex in exercises)
     equipment = ", ".join(sanitize_user_text_list(profile.get("equipment"), _LEN_EQUIPMENT_ITEM))
     experience = sanitize_user_text(profile.get("experience_level"), 32) or "intermediate"
-    injury = sanitize_user_text(profile.get("injury_notes"), _LEN_INJURY)
+    coaching_style = sanitize_user_text(profile.get("coaching_style"), _LEN_COACHING_STYLE)
 
     prompt = (
         f"## Task: Add Exercise Details\n\n"
@@ -1065,8 +1135,8 @@ def _build_detail_fill_prompt(profile: dict, phase: dict, exercises: list[dict])
         f"Experience level: {experience}\n"
         f"Equipment: {equipment}\n"
     )
-    if injury:
-        prompt += f"Injuries: {injury}\n"
+    if coaching_style:
+        prompt += f"Coaching style: {coaching_style}\n"
     prompt += (
         f"</athlete_context>\n\n"
         f"## Exercises\n{exercise_list}\n\n"

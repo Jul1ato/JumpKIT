@@ -13,7 +13,6 @@ class User(BaseModel):
     weight_lbs: Optional[float] = None
     age: Optional[int] = None
     experience_level: Optional[str] = None
-    injury_notes: Optional[str] = None
     vertical_goal_inches: Optional[float] = None
     current_vertical_inches: Optional[float] = None
     training_days_per_week: Optional[int] = 4
@@ -200,7 +199,6 @@ class OnboardingRequest(BaseModel):
     training_days: Optional[list[int]] = None
     equipment: list[str] = Field(default_factory=list, max_length=20)
     workout_duration_minutes: Optional[int] = None
-    injury_notes: Optional[str] = Field(default=None, max_length=280)
     sport: str = Field(max_length=40)
     motivation: Optional[str] = Field(default=None, max_length=200)
     training_duration: Optional[str] = Field(default=None, max_length=80)
@@ -211,6 +209,14 @@ class OnboardingRequest(BaseModel):
     training_environment: Optional[str] = Field(default=None, max_length=100)
     focus_priority: Optional[str] = Field(default=None, max_length=80)
     commitment_level: Optional[str] = Field(default=None, max_length=80)
+    plyo_experience: Optional[str] = Field(default=None, max_length=32)
+    past_programs: Optional[list[str]] = Field(default=None, max_length=10)
+    sleep_hours: Optional[float] = Field(default=None, ge=0, le=24)
+    sleep_quality: Optional[str] = Field(default=None, max_length=32)
+    nutrition: Optional[str] = Field(default=None, max_length=32)
+    coaching_style: Optional[str] = Field(default=None, max_length=32)
+    preferred_training_time: Optional[str] = Field(default=None, max_length=32)
+    recovery_habits: Optional[list[str]] = Field(default=None, max_length=10)
 
 
 class OnboardingResponse(BaseModel):
