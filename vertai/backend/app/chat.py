@@ -17,6 +17,10 @@ _LEN_BARRIER_ITEM = 64
 _LEN_COACHING_STYLE = 32
 _LEN_RECOVERY_HABIT_ITEM = 32
 _LEN_PAST_PROGRAM_ITEM = 64
+_LEN_PLYO_EXPERIENCE = 32
+_LEN_SLEEP_QUALITY = 32
+_LEN_NUTRITION = 32
+_LEN_TRAINING_TIME = 32
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +110,11 @@ def _build_context(user_id: str) -> str:
         if isinstance(raw_past_programs, list)
         else []
     )
+    plyo_experience = sanitize_user_text(user.get("plyo_experience"), _LEN_PLYO_EXPERIENCE)
+    sleep_hours = user.get("sleep_hours")
+    sleep_quality = sanitize_user_text(user.get("sleep_quality"), _LEN_SLEEP_QUALITY)
+    nutrition = sanitize_user_text(user.get("nutrition"), _LEN_NUTRITION)
+    preferred_training_time = sanitize_user_text(user.get("preferred_training_time"), _LEN_TRAINING_TIME)
 
     lines = [
         "## Athlete Profile",
@@ -145,6 +154,19 @@ def _build_context(user_id: str) -> str:
         lines.append(f"Training days/week: {tdpw}")
     if commitment:
         lines.append(f"Commitment level: {commitment}")
+    if plyo_experience:
+        lines.append(f"Plyometric experience: {plyo_experience}")
+    sleep_bits = []
+    if sleep_hours is not None:
+        sleep_bits.append(f"{sleep_hours} hrs/night")
+    if sleep_quality:
+        sleep_bits.append(f'quality "{sleep_quality}"')
+    if sleep_bits:
+        lines.append(f"Sleep: {', '.join(sleep_bits)}")
+    if nutrition:
+        lines.append(f"Nutrition habit: {nutrition}")
+    if preferred_training_time:
+        lines.append(f"Preferred training time: {preferred_training_time}")
     if coaching_style:
         lines.append(f"Coaching style preference: {coaching_style} — match this tone in your responses.")
     if recovery_habits:
