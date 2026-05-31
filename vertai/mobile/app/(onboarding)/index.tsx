@@ -11,6 +11,7 @@ import {
   Animated,
   Easing,
   Linking,
+  ActivityIndicator,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -2325,6 +2326,7 @@ export default function OnboardingScreen() {
   const { session } = useAuth();
   const { isPro, setPaywallSeen, offerings, restorePurchases } = useSubscription();
   const [inlinePaywallStep, setInlinePaywallStep] = useState<null | 'intro' | 'rc'>(null);
+  const [restoringIntro, setRestoringIntro] = useState(false);
   const [step, setStep] = useState(0);
   const prevStepRef = useRef(0);
   const [welcomePage, setWelcomePage] = useState(0);
@@ -3279,8 +3281,40 @@ export default function OnboardingScreen() {
           <TouchableOpacity onPress={() => setInlinePaywallStep(null)} hitSlop={12}>
             <Ionicons name="arrow-back" size={24} color={colors.ink} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={async () => { try { await restorePurchases(); } catch {} }} hitSlop={12}>
-            <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 15, color: colors.ink3 }}>Restore</Text>
+          <TouchableOpacity
+            hitSlop={12}
+            disabled={restoringIntro}
+            onPress={async () => {
+              if (restoringIntro) return;
+              setRestoringIntro(true);
+              try {
+                const nowPro = await restorePurchases();
+                if (nowPro) {
+                  // Already subscribed — skip the paywall and build the program.
+                  setInlinePaywallStep(null);
+                  await setPaywallSeen();
+                  handleAuthenticatedSubmit({ skipPaywallGate: true });
+                } else {
+                  Alert.alert(
+                    "No purchases found",
+                    "We couldn't find a previous subscription to restore on this Apple ID.",
+                  );
+                }
+              } catch {
+                Alert.alert(
+                  "Restore failed",
+                  "Something went wrong. Check your connection and try again.",
+                );
+              } finally {
+                setRestoringIntro(false);
+              }
+            }}
+          >
+            {restoringIntro ? (
+              <ActivityIndicator size="small" color={colors.ink3} />
+            ) : (
+              <Text style={{ fontFamily: fonts.bodyMedium, fontSize: 15, color: colors.ink3 }}>Restore</Text>
+            )}
           </TouchableOpacity>
         </View>
 

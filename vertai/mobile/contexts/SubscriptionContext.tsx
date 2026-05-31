@@ -87,7 +87,7 @@ interface SubscriptionContextType {
   purchaseLifetime: () => Promise<void>;
   presentPaywall: () => Promise<boolean>;
   presentCustomerCenter: () => Promise<void>;
-  restorePurchases: () => Promise<void>;
+  restorePurchases: () => Promise<boolean>;
   hasSeenPaywall: boolean;
   setPaywallSeen: () => Promise<void>;
 }
@@ -102,7 +102,7 @@ const SubscriptionContext = createContext<SubscriptionContextType>({
   purchaseLifetime: async () => {},
   presentPaywall: async () => false,
   presentCustomerCenter: async () => {},
-  restorePurchases: async () => {},
+  restorePurchases: async () => false,
   hasSeenPaywall: false,
   setPaywallSeen: async () => {},
 });
@@ -289,9 +289,10 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
-  const restorePurchases = useCallback(async () => {
+  const restorePurchases = useCallback(async (): Promise<boolean> => {
     const info = await Purchases.restorePurchases();
-    updateProStatus(info);
+    await updateProStatus(info);
+    return typeof info.entitlements.active[PRO_ENTITLEMENT] !== "undefined";
   }, [updateProStatus]);
 
   const setPaywallSeen = useCallback(async () => {

@@ -12,7 +12,10 @@ import {
   StyleSheet,
   TouchableOpacity,
   SafeAreaView,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
+import { useState } from "react";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,11 +34,30 @@ export default function PaywallIntroScreen() {
   const yearlyPrice =
     offerings?.current?.annual?.product?.priceString ?? null;
 
+  const [restoring, setRestoring] = useState(false);
+
   const handleRestore = async () => {
+    if (restoring) return;
+    setRestoring(true);
     try {
-      await restorePurchases();
+      const nowPro = await restorePurchases();
+      if (nowPro) {
+        // Already subscribed — drop them straight into the app.
+        router.replace("/(tabs)");
+      } else {
+        Alert.alert(
+          "No purchases found",
+          "We couldn't find a previous subscription to restore on this Apple ID.",
+        );
+      }
     } catch (e) {
       console.warn("Restore error:", e);
+      Alert.alert(
+        "Restore failed",
+        "Something went wrong restoring your purchases. Check your connection and try again.",
+      );
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -61,8 +83,12 @@ export default function PaywallIntroScreen() {
       {/* ── Top bar ── */}
       <View style={styles.topBar}>
         <View style={{ width: 26 }} />
-        <TouchableOpacity onPress={handleRestore} hitSlop={12}>
-          <Text style={styles.restoreTxt}>Restore</Text>
+        <TouchableOpacity onPress={handleRestore} hitSlop={12} disabled={restoring}>
+          {restoring ? (
+            <ActivityIndicator size="small" color={colors.ink3} />
+          ) : (
+            <Text style={styles.restoreTxt}>Restore</Text>
+          )}
         </TouchableOpacity>
       </View>
 
