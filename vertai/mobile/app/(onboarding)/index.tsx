@@ -3266,11 +3266,11 @@ export default function OnboardingScreen() {
 
   // ─── Inline Paywall Step 1: Bell intro ───
   if (inlinePaywallStep === 'intro') {
+    // Use RevenueCat's localized priceString so it matches the user's App Store
+    // country/currency. No hardcoded fallback or derived per-month (that
+    // hardcoded a "$" and broke in non-USD locales); hidden until it loads.
     const yearlyPrice =
-      offerings?.current?.annual?.product?.priceString ?? "$29.99";
-    const yearlyPerMonth = offerings?.current?.annual?.product?.price
-      ? `$${(offerings.current.annual.product.price / 12).toFixed(2)}`
-      : "$2.49";
+      offerings?.current?.annual?.product?.priceString ?? null;
 
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -3320,9 +3320,11 @@ export default function OnboardingScreen() {
           >
             <Text style={{ fontFamily: fonts.displaySemiBold, fontSize: 17, color: colors.white }}>Start Free Trial</Text>
           </TouchableOpacity>
-          <Text style={{ fontFamily: fonts.body, fontSize: 13, color: colors.ink3, textAlign: 'center' }}>
-            Just {yearlyPrice} per year ({yearlyPerMonth}/mo)
-          </Text>
+          {yearlyPrice && (
+            <Text style={{ fontFamily: fonts.body, fontSize: 13, color: colors.ink3, textAlign: 'center' }}>
+              Just {yearlyPrice} per year
+            </Text>
+          )}
         </View>
       </SafeAreaView>
     );

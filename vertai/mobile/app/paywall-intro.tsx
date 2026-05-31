@@ -24,12 +24,12 @@ export default function PaywallIntroScreen() {
   const router = useRouter();
   const { offerings, restorePurchases } = useSubscription();
 
-  // Annual price for the footer text
+  // Annual price for the footer — use RevenueCat's localized priceString so it
+  // matches the user's App Store country/currency. No hardcoded fallback or
+  // derived per-month (that hardcoded a "$" and broke in non-USD locales);
+  // the line is hidden until the real localized price loads.
   const yearlyPrice =
-    offerings?.current?.annual?.product?.priceString ?? "$29.99";
-  const yearlyPerMonth = offerings?.current?.annual?.product?.price
-    ? `$${(offerings.current.annual.product.price / 12).toFixed(2)}`
-    : "$2.49";
+    offerings?.current?.annual?.product?.priceString ?? null;
 
   const handleRestore = async () => {
     try {
@@ -100,9 +100,11 @@ export default function PaywallIntroScreen() {
           <Text style={styles.continueTxt}>Start Free Trial</Text>
         </TouchableOpacity>
 
-        <Text style={styles.priceTxt}>
-          Just {yearlyPrice} per year ({yearlyPerMonth}/mo)
-        </Text>
+        {yearlyPrice && (
+          <Text style={styles.priceTxt}>
+            Just {yearlyPrice} per year
+          </Text>
+        )}
       </View>
     </SafeAreaView>
   );
