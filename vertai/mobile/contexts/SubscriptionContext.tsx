@@ -75,7 +75,7 @@ async function cancelTrialEndReminder(): Promise<void> {
 const REVENUECAT_API_KEY: string | undefined =
   Constants.expoConfig?.extra?.revenueCatApiKey;
 
-const PRO_ENTITLEMENT = "pro";
+export const PRO_ENTITLEMENT = "pro";
 
 interface SubscriptionContextType {
   isPro: boolean;

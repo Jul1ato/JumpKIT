@@ -5,22 +5,24 @@
  * After purchase/restore → navigate to tabs. The program is already generated.
  */
 
-import { View, StyleSheet, TouchableOpacity } from "react-native";
+import { View, StyleSheet, TouchableOpacity, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import RevenueCatUI from "react-native-purchases-ui";
 import { colors } from "@/constants/theme";
-import { useSubscription } from "@/contexts/SubscriptionContext";
+import { useSubscription, PRO_ENTITLEMENT } from "@/contexts/SubscriptionContext";
 
 export default function PaywallScreen() {
   const router = useRouter();
   const { setPaywallSeen } = useSubscription();
   const insets = useSafeAreaInsets();
 
-  const enterApp = async () => {
-    await setPaywallSeen();
+  // Navigate FIRST so a paid user always reaches the app — the has-seen-paywall
+  // flag is a best-effort cache write and must not gate entry.
+  const enterApp = () => {
     router.replace("/(tabs)");
+    setPaywallSeen().catch(() => {});
   };
 
   return (
@@ -31,9 +33,17 @@ export default function PaywallScreen() {
         }}
         onDismiss={() => router.back()}
         onPurchaseCompleted={() => enterApp()}
-        onRestoreCompleted={async ({ customerInfo }) => {
-          const active = typeof customerInfo.entitlements.active["pro"] !== "undefined";
-          if (active) enterApp();
+        onRestoreCompleted={({ customerInfo }) => {
+          const active =
+            typeof customerInfo.entitlements.active[PRO_ENTITLEMENT] !== "undefined";
+          if (active) {
+            enterApp();
+          } else {
+            Alert.alert(
+              "No purchases found",
+              "We couldn't find a previous subscription to restore on this Apple ID.",
+            );
+          }
         }}
       />
       <TouchableOpacity

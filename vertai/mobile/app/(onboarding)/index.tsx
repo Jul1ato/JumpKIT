@@ -52,7 +52,7 @@ import {
   savePushToken,
 } from "../../services/storage";
 import { useAuth } from "../../contexts/AuthContext";
-import { useSubscription } from "../../contexts/SubscriptionContext";
+import { useSubscription, PRO_ENTITLEMENT } from "../../contexts/SubscriptionContext";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, {
   Circle,
@@ -3378,11 +3378,16 @@ export default function OnboardingScreen() {
           }}
           onRestoreCompleted={async ({ customerInfo }) => {
             const active =
-              typeof customerInfo.entitlements.active["pro"] !== "undefined";
+              typeof customerInfo.entitlements.active[PRO_ENTITLEMENT] !== "undefined";
             if (active) {
               setInlinePaywallStep(null);
               await setPaywallSeen();
               handleAuthenticatedSubmit({ skipPaywallGate: true });
+            } else {
+              Alert.alert(
+                "No purchases found",
+                "We couldn't find a previous subscription to restore on this Apple ID.",
+              );
             }
           }}
         />
