@@ -8,6 +8,7 @@ import anthropic
 from app.config import ANTHROPIC_API_KEY
 from app import repository as repo
 from app.text_safety import sanitize_user_text, sanitize_user_text_list
+from app.usage import log_usage
 
 _LEN_NAME = 80
 _LEN_SHORT_FIELD = 100
@@ -267,22 +268,41 @@ def generate_chat_reply(user_id: str, message: str, history: list[dict]) -> str:
 
     context = _build_context(user_id)
 
-    # Use structured system prompt with cache_control on the static portion
+    # Cache the static prompt + dynamic context as a single prefix. Haiku only
+    # caches prefixes above a ~2k-token minimum, so the breakpoint sits AFTER
+    # the context block: static (~500 tok) alone is below the floor and would
+    # never cache, but static + context clears it. Within a chat session the
+    # prefix is stable, so turns 2+ read it at ~10% cost instead of full price.
     system_blocks = [
         {
             "type": "text",
             "text": SYSTEM_PROMPT.split("{context}")[0].rstrip(),
-            "cache_control": {"type": "ephemeral"},
         },
         {
             "type": "text",
             "text": context,
+            "cache_control": {"type": "ephemeral"},
         },
     ]
 
+    # Also cache the conversation prefix: tag the last prior-turn message so
+    # system + context + earlier turns are all served from cache next turn.
+    # Only the newest user message is billed at full input price each turn.
+    history_window = history[-10:]
     messages = []
-    for msg in history[-10:]:
-        messages.append({"role": msg["role"], "content": msg["content"]})
+    last_idx = len(history_window) - 1
+    for i, msg in enumerate(history_window):
+        if i == last_idx:
+            messages.append({
+                "role": msg["role"],
+                "content": [{
+                    "type": "text",
+                    "text": msg["content"],
+                    "cache_control": {"type": "ephemeral"},
+                }],
+            })
+        else:
+            messages.append({"role": msg["role"], "content": msg["content"]})
     messages.append({"role": "user", "content": message})
 
     logger.info("Calling Claude chat (model=%s, user=%s, history_len=%d)", MODEL_ID, user_id, len(messages) - 1)
@@ -297,6 +317,7 @@ def generate_chat_reply(user_id: str, message: str, history: list[dict]) -> str:
     except anthropic.APIError as e:
         raise ChatError(f"Claude API error: {e}") from e
 
+    log_usage("chat", MODEL_ID, response)
     return response.content[0].text
 
 
@@ -467,6 +488,7 @@ def generate_nudge(user_id: str) -> str:
             ),
             messages=[{"role": "user", "content": "Give me today's nudge."}],
         )
+        log_usage("nudge", MODEL_ID, response)
         nudge = response.content[0].text.strip()
     except Exception:
         logger.exception("Nudge generation failed for user=%s", user_id)
@@ -504,6 +526,7 @@ def generate_coaching_tip(user_id: str) -> str:
             ),
             messages=[{"role": "user", "content": "Give me a coaching tip for today."}],
         )
+        log_usage("coaching_tip", MODEL_ID, response)
         tip = response.content[0].text.strip()
     except Exception:
         logger.exception("Coaching tip generation failed for user=%s", user_id)

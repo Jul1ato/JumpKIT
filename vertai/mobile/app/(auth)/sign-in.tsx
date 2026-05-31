@@ -19,7 +19,69 @@ import Svg, { Path } from "react-native-svg";
 
 type Step = "options" | "email" | "otp";
 
-const RESEND_COOLDOWN_SECONDS = 30;
+const RESEND_COOLDOWN_SECONDS = 60;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type ErrorMessage = { title: string; body: string };
+
+function classifyOtpSendError(err: unknown): ErrorMessage {
+  const raw = (err as { message?: string })?.message || "";
+  if (__DEV__) console.warn("[OTP send] error:", raw);
+  const msg = raw.toLowerCase();
+
+  if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many") || msg.includes("60 seconds")) {
+    return { title: "Too many attempts", body: "Wait a minute before requesting another code." };
+  }
+  if (msg.includes("network") || msg.includes("fetch") || msg.includes("connection") || msg.includes("timeout")) {
+    return { title: "No connection", body: "Check your internet connection and try again." };
+  }
+  if (msg.includes("invalid") || msg.includes("validate")) {
+    return { title: "Invalid email", body: "Please check the spelling of your email address." };
+  }
+  if (msg.includes("sending") || msg.includes("smtp") || msg.includes("deliver") || msg.includes("email")) {
+    return {
+      title: "Couldn't send the code",
+      body: "We couldn't deliver an email to that address right now. Try a different address, or sign in with Apple or Google instead.",
+    };
+  }
+  if (msg.includes("signup") || msg.includes("disabled") || msg.includes("not allowed")) {
+    return {
+      title: "Email sign-in unavailable",
+      body: "Email sign-in is temporarily unavailable. Please use Apple or Google sign-in instead.",
+    };
+  }
+  return {
+    title: "Couldn't send the code",
+    body: "Something went wrong on our end. Please try again, or use Apple or Google sign-in instead.",
+  };
+}
+
+function classifyOtpVerifyError(err: unknown): ErrorMessage {
+  const raw = (err as { message?: string })?.message || "";
+  if (__DEV__) console.warn("[OTP verify] error:", raw);
+  const msg = raw.toLowerCase();
+
+  if (msg.includes("expired")) {
+    return {
+      title: "Code expired",
+      body: __DEV__
+        ? `Raw: "${raw}". Use the code from the MOST RECENT email and try within 1 hour of receiving it.`
+        : "Your code has expired. Tap \"Resend code\" to get a new one.",
+    };
+  }
+  if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
+    return { title: "Too many attempts", body: "Please wait a minute before trying again." };
+  }
+  if (msg.includes("network") || msg.includes("fetch") || msg.includes("connection") || msg.includes("timeout")) {
+    return { title: "No connection", body: "Check your internet connection and try again." };
+  }
+  return {
+    title: "Invalid code",
+    body: __DEV__
+      ? `Raw error: "${raw}". Double-check the 6-digit code from your most recent email.`
+      : "Double-check the 6-digit code from your email and try again.",
+  };
+}
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -65,9 +127,16 @@ export default function SignInScreen() {
   };
 
   const handleSendOtp = async () => {
-    const trimmed = email.trim();
+    const trimmed = email.trim().toLowerCase();
     if (!trimmed) {
-      Alert.alert("Enter Email", "Please enter your email address");
+      Alert.alert("Enter your email", "Please enter your email address to continue.");
+      return;
+    }
+    if (!EMAIL_REGEX.test(trimmed)) {
+      Alert.alert(
+        "Check your email",
+        "That doesn't look like a valid email address. Please double-check and try again.",
+      );
       return;
     }
     setLoading(true);
@@ -75,17 +144,9 @@ export default function SignInScreen() {
       await sendOtp(trimmed);
       setStep("otp");
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
-    } catch (err: any) {
-      const msg = (err.message || "").toLowerCase();
-      if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
-        Alert.alert("Too many attempts", "Please wait a minute before trying again.");
-      } else if (msg.includes("network") || msg.includes("fetch")) {
-        Alert.alert("No connection", "Check your internet connection and try again.");
-      } else if (msg.includes("invalid") && msg.includes("email")) {
-        Alert.alert("Invalid email", "Please check your email address and try again.");
-      } else {
-        Alert.alert("Something went wrong", "Please try again in a moment.");
-      }
+    } catch (err) {
+      const { title, body } = classifyOtpSendError(err);
+      Alert.alert(title, body);
     } finally {
       setLoading(false);
     }
@@ -95,16 +156,12 @@ export default function SignInScreen() {
     if (resendCooldown > 0) return;
     setLoading(true);
     try {
-      await sendOtp(email.trim());
+      await sendOtp(email.trim().toLowerCase());
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
-      Alert.alert("Code Sent", "A new code has been sent to your email.");
-    } catch (err: any) {
-      const msg = (err.message || "").toLowerCase();
-      if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
-        Alert.alert("Too many attempts", "Please wait a minute before trying again.");
-      } else {
-        Alert.alert("Something went wrong", "Could not resend the code. Please try again.");
-      }
+      Alert.alert("Code sent", "A new code has been sent to your email.");
+    } catch (err) {
+      const { title, body } = classifyOtpSendError(err);
+      Alert.alert(title, body);
     } finally {
       setLoading(false);
     }
@@ -113,24 +170,19 @@ export default function SignInScreen() {
   const handleVerifyOtp = async () => {
     const code = otpCode.trim();
     if (!code) {
-      Alert.alert("Enter Code", "Please enter the code sent to your email");
+      Alert.alert("Enter the code", "Please enter the 6-digit code sent to your email.");
+      return;
+    }
+    if (code.length < 6) {
+      Alert.alert("Code incomplete", "Please enter all 6 digits of the code.");
       return;
     }
     setLoading(true);
     try {
-      await verifyOtp(email.trim(), code);
+      await verifyOtp(email.trim().toLowerCase(), code);
       // Session is created — root layout handles navigation via onAuthStateChange
-    } catch (err: any) {
-      const msg = (err.message || "").toLowerCase();
-      let title = "Invalid code";
-      let body = "Double-check the code and try again.";
-      if (msg.includes("expired")) {
-        title = "Code expired";
-        body = "Your code has expired. Tap \"Resend code\" to get a new one.";
-      } else if (msg.includes("rate") || msg.includes("limit") || msg.includes("too many")) {
-        title = "Too many attempts";
-        body = "Please wait a minute before trying again.";
-      }
+    } catch (err) {
+      const { title, body } = classifyOtpVerifyError(err);
       Alert.alert(title, body, [
         { text: "OK", onPress: () => setTimeout(() => otpRef.current?.focus(), 100) },
       ]);

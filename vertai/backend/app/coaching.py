@@ -8,6 +8,7 @@ import anthropic
 
 from app.config import ANTHROPIC_API_KEY
 from app.cv.constants import OPTIMAL_RANGES
+from app.usage import log_usage
 
 logger = logging.getLogger(__name__)
 
@@ -411,7 +412,11 @@ def generate_coaching(
         measurements, user, history, program, workout_context=workout_context,
     )
 
-    # Cache the static system prompt (biomechanics rules are identical across all users)
+    # Cache the static system prompt. The biomechanics rules are identical across
+    # all users, so concurrent coaching calls within the 5-min window share the
+    # cache. (Single-user benefit is limited since jumps are spread out, and the
+    # prompt may sit near Haiku's minimum cacheable size — but cross-call reuse
+    # under load makes the breakpoint worthwhile and never harmful.)
     system_blocks = [
         {
             "type": "text",
@@ -433,6 +438,8 @@ def generate_coaching(
         )
     except anthropic.APIError as e:
         raise CoachingError(f"Claude API error: {e}") from e
+
+    log_usage("coaching", MODEL_ID, response)
 
     # Extract structured output from tool call
     tool_block = next(

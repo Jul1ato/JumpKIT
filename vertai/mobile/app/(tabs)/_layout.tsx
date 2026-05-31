@@ -6,6 +6,7 @@ import { colors, fonts } from '@/constants/theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import ChatModal from '@/components/ChatModal';
 import RecordInstructionsModal from '@/components/RecordInstructionsModal';
+import { TrialEndingBanner } from '@/components/TrialEndingBanner';
 
 import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
 
@@ -148,19 +149,22 @@ function TabLayoutInner() {
   const { showInstructions, handleInstructionsDone } = useCoachAnalysis();
 
   return (
-    <>
-      <Tabs
-        tabBar={(props) => <CustomTabBar {...props} />}
-        screenOptions={{ headerShown: false }}
-      >
-        <Tabs.Screen name="index" options={{ title: 'Home' }} />
-        <Tabs.Screen name="train" options={{ title: 'Train' }} />
-        <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
-        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-        <Tabs.Screen name="coach" options={{ title: 'AI Coach' }} />
-      </Tabs>
+    <View style={{ flex: 1 }}>
+      <TrialEndingBanner />
+      <View style={{ flex: 1 }}>
+        <Tabs
+          tabBar={(props) => <CustomTabBar {...props} />}
+          screenOptions={{ headerShown: false }}
+        >
+          <Tabs.Screen name="index" options={{ title: 'Home' }} />
+          <Tabs.Screen name="train" options={{ title: 'Train' }} />
+          <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
+          <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+          <Tabs.Screen name="coach" options={{ title: 'AI Coach' }} />
+        </Tabs>
+      </View>
       <RecordInstructionsModal visible={showInstructions} onDone={handleInstructionsDone} />
-    </>
+    </View>
   );
 }
 

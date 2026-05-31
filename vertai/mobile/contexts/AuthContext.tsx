@@ -138,8 +138,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    // Use local scope: clears the on-device session WITHOUT a network round-trip
+    // to revoke it server-side. A slow/failed global revoke (or an already-
+    // expired token) must never block logout — that previously threw and left
+    // the user stuck inside the app. The local session is removed regardless,
+    // which fires onAuthStateChange(SIGNED_OUT) and triggers the redirect.
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) console.warn("signOut error (continuing):", error.message);
   };
 
   const requestDeletionCode = async () => {
