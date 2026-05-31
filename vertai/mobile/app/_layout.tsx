@@ -22,6 +22,7 @@ import {
   Manrope_600SemiBold,
 } from '@expo-google-fonts/manrope';
 import * as Notifications from 'expo-notifications';
+import { supabase } from '../services/supabase';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { SubscriptionProvider, useSubscription } from '../contexts/SubscriptionContext';
 import { UnitsProvider } from '../contexts/UnitsContext';
@@ -59,11 +60,15 @@ Notifications.setNotificationHandler({
   },
 });
 
-// DEV ONLY: expose a global reset so you can call it from the JS debugger
+// DEV ONLY: expose a global reset so you can call it from the JS debugger.
+// Signs out of Supabase FIRST — the session lives in the iOS Keychain via
+// SecureStoreAdapter and survives app reinstalls, so clearAllLocalData() alone
+// leaves you "already signed up". supabase.auth.signOut() is what clears it.
 if (__DEV__) {
   (globalThis as any).__resetOnboarding = async () => {
+    await supabase.auth.signOut().catch(() => {});
     await clearAllLocalData();
-    console.log('Local data cleared - reload the app');
+    console.log('Session + local data cleared — reload the app for a fresh start');
   };
 }
 
