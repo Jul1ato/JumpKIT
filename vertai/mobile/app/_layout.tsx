@@ -224,6 +224,18 @@ function RootNavigator() {
     else router.replace('/(onboarding)');
   }, [checked, destination]);
 
+  // RevenueCat logs in and syncs entitlements asynchronously AFTER sign-in, so a
+  // returning Pro user briefly looks non-Pro and gets routed to the paywall.
+  // Once isPro resolves true, promote them into the app instead of stranding
+  // them on the paywall. Only affects returning users (destination is only ever
+  // 'paywall-intro' for an onboarded, not-yet-Pro user).
+  useEffect(() => {
+    if (!checked) return;
+    if (isPro && destination === 'paywall-intro') {
+      setDestination('tabs');
+    }
+  }, [isPro, checked, destination]);
+
   if (!checked) return null;
 
   return (
