@@ -97,7 +97,13 @@ export default function SettingsScreen() {
         text: 'Sign Out',
         style: 'destructive',
         onPress: async () => {
-          await signOut();
+          // Never let a sign-out hiccup block logout: clear local data and let
+          // the session-cleared redirect (in _layout) take the user out.
+          try {
+            await signOut();
+          } catch (e) {
+            console.warn("signOut failed, clearing locally anyway", e);
+          }
           await clearAllLocalData();
         },
       },
