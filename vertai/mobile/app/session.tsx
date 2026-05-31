@@ -17,6 +17,7 @@ import { colors, fonts, radii } from '@/constants/theme';
 import type { TrainingDay, ProgramExercise, TrainingBlock, TestJumpMeta, JumpSession } from '@/services/api';
 import { logWorkout, fetchExerciseInfo, fetchBatchHistory, getSession } from '@/services/api';
 import { getProgramData, saveProgramData, getProgramId, saveWorkoutLog, saveExerciseHistory, getExerciseHistory, getWorkoutLogs } from '@/services/storage';
+import { recordSessionCompleted } from '@/services/notifications';
 import { estimateDayDuration } from '@/utils/estimateTime';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useCoachAnalysis } from '@/contexts/CoachAnalysisContext';
@@ -1397,6 +1398,7 @@ export default function SessionScreen() {
         // Backend may be unavailable — will be synced on next dashboard load
       }
       await saveWorkoutLog(logPayload, synced);
+      recordSessionCompleted().catch(() => {});
 
       // Update local exercise history cache for future sessions
       const historyUpdate: Record<string, { date: string; sets: { weight: number | null; reps: number | null; completed: boolean }[] }> = {};

@@ -27,10 +27,15 @@ import {
   fetchProgram,
   startProgramGeneration,
   pollProgramJob,
+  getProgramJobStatus,
   registerPushToken,
   type ProgramJob,
   type Program,
 } from "../../services/api";
+import {
+  scheduleWorkoutReminders,
+  scheduleInactivityReminder,
+} from "../../services/notifications";
 import {
   setOnboardingComplete,
   saveProfile,
@@ -1251,7 +1256,7 @@ const SPORT_RESULTS_DATA: Record<string, {
     weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
     values: [0, 2, 4, 6],
     headline: ["Dunk season is\n", "closer than you think."],
-    subtitle: "An 8-week plyometric & strength plan tailored to basketball athletes working on their vertical.",
+    subtitle: "A personalized program that adapts as you get stronger. Built for basketball athletes chasing their first dunk.",
     badge: "Designed for athletes chasing dunk-level verticals",
   },
   "Volleyball": {
@@ -1261,7 +1266,7 @@ const SPORT_RESULTS_DATA: Record<string, {
     weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
     values: [0, 1.5, 3.5, 5],
     headline: ["Dominate the\n", "net this season."],
-    subtitle: "An 8-week plan tailored to volleyball athletes working on approach jump and spike reach.",
+    subtitle: "A personalized program that adapts as you get stronger. Built for volleyball athletes working on approach jump and spike reach.",
     badge: "Designed for attackers working on spike height",
   },
   "Track & Field": {
@@ -1271,7 +1276,7 @@ const SPORT_RESULTS_DATA: Record<string, {
     weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
     values: [0, 5, 10, 15],
     headline: ["Your next PR\n", "starts here."],
-    subtitle: "An 8-week plan tailored to track & field athletes working on power output and jump performance.",
+    subtitle: "A personalized program that adapts as you get stronger. Built for track & field athletes building power output and jump performance.",
     badge: "Designed for jumpers working on vertical",
   },
   "Football": {
@@ -1281,7 +1286,7 @@ const SPORT_RESULTS_DATA: Record<string, {
     weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
     values: [0, 4, 8, 13],
     headline: ["Faster. More\n", "explosive. Unstoppable."],
-    subtitle: "An 8-week plan tailored to football athletes working on explosive performance metrics.",
+    subtitle: "A personalized program that adapts as you get stronger. Built for football athletes building explosive performance.",
     badge: "Designed for WRs and DBs working on vertical",
   },
   "Soccer": {
@@ -1291,7 +1296,7 @@ const SPORT_RESULTS_DATA: Record<string, {
     weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
     values: [0, 1, 2.5, 4],
     headline: ["Win every\n", "aerial battle."],
-    subtitle: "An 8-week plan tailored to soccer athletes working on jump height for headers and goalkeeping.",
+    subtitle: "A personalized program that adapts as you get stronger. Built for soccer athletes working on jump height for headers and goalkeeping.",
     badge: "Designed for keepers working on jump height",
   },
   "General Fitness": {
@@ -1301,7 +1306,7 @@ const SPORT_RESULTS_DATA: Record<string, {
     weeks: ["Start", "Wk 3", "Wk 6", "Wk 8"],
     values: [0, 5, 11, 16],
     headline: ["Unlock your\n", "athletic potential."],
-    subtitle: "An 8-week plan tailored to athletes working on explosiveness, power, and overall athleticism.",
+    subtitle: "A personalized program that adapts as you get stronger. Built for athletes working on explosiveness, power, and overall athleticism.",
     badge: "Designed for athletes new to structured plyometric training",
   },
 };
@@ -2765,44 +2770,93 @@ export default function OnboardingScreen() {
     }, [session])
   );
 
-  // Recover pending job on mount (handles app crash / reopen)
+  // Recover pending job on mount (handles app crash / reopen).
+  //
+  // CRITICAL: only resume into the blocking generating screen if the saved job
+  // is genuinely still in progress. A stale/failed/missing job must NOT hijack
+  // launch — a resume only *polls* an existing job, it never starts a new one,
+  // so trapping here means the AI is never called and the user is stuck on
+  // "AI coach at work…" forever. So we check the status ONCE first, and the
+  // backend now marks any >3-min-old job as "failed" on read, which makes a
+  // stale job resolve to the failed/retry path automatically.
   useEffect(() => {
     (async () => {
       const pendingJobId = await getPendingJobId();
       if (!pendingJobId) return;
 
-      setLoading(true);
-      setGenStepIdx(0);
-      try {
-        const completedJob = await pollProgramJob(pendingJobId, (job) => {
-          if (job.current_phase > 0) setGenStepIdx(job.current_phase);
-        });
-
-        if (completedJob.status === "failed") {
-          setError("Your program generation failed. Please tap retry.");
-          await clearPendingJobId();
-          setLoading(false);
-          return;
+      // Strip the pendingBuild flag from the saved draft so the draft-restore
+      // effect doesn't independently re-force the generating screen.
+      const dropPendingBuildFlag = async () => {
+        const draft = await getOnboardingDraft();
+        if (draft && (draft as any).pendingBuild) {
+          delete (draft as any).pendingBuild;
+          await saveOnboardingDraft(draft);
         }
+      };
 
-        if (completedJob.program_id) {
-          await saveProgramId(completedJob.program_id);
+      const loadCompletedProgram = async (job: ProgramJob) => {
+        if (job.program_id) {
+          await saveProgramId(job.program_id);
           try {
             const program = await fetchProgram();
             await saveProgramData(program);
           } catch {}
-        } else if (completedJob.program) {
-          await saveProgramData(completedJob.program as Program);
+        } else if (job.program) {
+          await saveProgramData(job.program as Program);
         }
-
         await clearPendingJobId();
         await clearOnboardingDraft();
         await setOnboardingComplete();
         await setPaywallSeen();
         setLoading(false);
         setProgramReady(true);
+      };
+
+      // Single status check — do NOT show the generating screen yet.
+      let job: ProgramJob;
+      try {
+        job = await getProgramJobStatus(pendingJobId);
+      } catch {
+        // Missing / unreachable job — drop it and let the normal flow render.
+        await clearPendingJobId();
+        await dropPendingBuildFlag();
+        return;
+      }
+
+      if (job.status === "failed") {
+        // Dead job — clear it and surface a one-tap retry instead of trapping
+        // the user on an endless poll-only screen.
+        await clearPendingJobId();
+        await dropPendingBuildFlag();
+        setError("Your last program didn't finish. Tap retry to build it now.");
+        return;
+      }
+
+      if (job.status === "complete") {
+        await loadCompletedProgram(job);
+        return;
+      }
+
+      // Genuinely still in progress — resume the blocking poll.
+      setLoading(true);
+      setGenStepIdx(job.current_phase > 0 ? job.current_phase : 0);
+      try {
+        const completedJob = await pollProgramJob(pendingJobId, (j) => {
+          if (j.current_phase > 0) setGenStepIdx(j.current_phase);
+        });
+
+        if (completedJob.status === "failed") {
+          await clearPendingJobId();
+          await dropPendingBuildFlag();
+          setError("Your program generation failed. Please tap retry.");
+          setLoading(false);
+          return;
+        }
+
+        await loadCompletedProgram(completedJob);
       } catch {
         await clearPendingJobId();
+        await dropPendingBuildFlag();
         setLoading(false);
       }
     })();
@@ -3074,6 +3128,11 @@ export default function OnboardingScreen() {
       await clearOnboardingDraft();
       await setOnboardingComplete();
       await setPaywallSeen();
+      // Schedule on-device workout reminders now that the profile is saved.
+      // No-ops if notification permission hasn't been granted yet — the step
+      // 33 opt-in re-runs scheduling once permission is granted.
+      scheduleWorkoutReminders(profile).catch(() => {});
+      scheduleInactivityReminder().catch(() => {});
       setLoading(false);
       setProgramReady(true);
     } catch (err: any) {
@@ -3246,7 +3305,17 @@ export default function OnboardingScreen() {
           </View>
           <TouchableOpacity
             style={{ backgroundColor: colors.apex, borderRadius: radii.md, paddingVertical: 16, alignItems: 'center', marginBottom: 12 }}
-            onPress={() => setInlinePaywallStep('rc')}
+            onPress={async () => {
+              try {
+                const current = await Notifications.getPermissionsAsync();
+                if (current.status === "undetermined") {
+                  await Notifications.requestPermissionsAsync();
+                }
+              } catch (e) {
+                if (__DEV__) console.warn("[trial-intro] permission request failed:", e);
+              }
+              setInlinePaywallStep('rc');
+            }}
             activeOpacity={0.85}
           >
             <Text style={{ fontFamily: fonts.displaySemiBold, fontSize: 17, color: colors.white }}>Start Free Trial</Text>
@@ -4677,6 +4746,15 @@ export default function OnboardingScreen() {
                   registerPushToken(token).catch(() => {});
                 })
                 .catch(() => {});
+              // Schedule on-device workout reminders + inactivity nudge now
+              // that the user has granted permission.
+              try {
+                const profile = buildProfile();
+                scheduleWorkoutReminders(profile).catch(() => {});
+                scheduleInactivityReminder().catch(() => {});
+              } catch {
+                /* non-critical */
+              }
             }
           } catch {
             // Non-critical — proceed regardless

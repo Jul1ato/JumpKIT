@@ -42,14 +42,19 @@ def get_chat_history(user_id: str = Depends(get_current_user)):
     return {"messages": messages}
 
 
+# Coaching tips are daily guidance, so a 24h cache halves tip-generation calls
+# with no real freshness loss versus the previous 12h window.
+_TIP_CACHE_SECONDS = 24 * 3600
+
+
 @router.get("/tip")
 def get_tip(user_id: str = Depends(get_current_user)):
-    """Get a coaching tip for the authenticated user. Cached for 12 hours."""
+    """Get a coaching tip for the authenticated user. Cached for 24 hours."""
     existing = repo.get_coaching_tip(user_id)
     if existing and existing.get("updated_at"):
         updated = datetime.fromisoformat(existing["updated_at"].replace("Z", "+00:00"))
         age_seconds = (datetime.now(timezone.utc) - updated).total_seconds()
-        if age_seconds < 12 * 3600:
+        if age_seconds < _TIP_CACHE_SECONDS:
             return {"tip": existing["text"], "generated_at": existing["updated_at"]}
 
     tip_text = generate_coaching_tip(user_id)

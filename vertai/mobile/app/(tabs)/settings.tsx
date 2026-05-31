@@ -21,7 +21,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnits } from '@/contexts/UnitsContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { registerPushToken, exportUserData } from '@/services/api';
-import { savePushToken, clearPushToken, getPushToken, clearAllLocalData } from '@/services/storage';
+import { savePushToken, clearPushToken, getPushToken, clearAllLocalData, getProfile } from '@/services/storage';
+import {
+  scheduleWorkoutReminders,
+  scheduleInactivityReminder,
+  cancelAllJumpKitNotifications,
+} from '@/services/notifications';
 
 // Apple App Store ID — set after App Store Connect creates the app record.
 // While empty, the "Rate JumpKit" row is hidden so the link is never broken.
@@ -52,6 +57,7 @@ export default function SettingsScreen() {
     if (notificationsEnabled) {
       await registerPushToken(null);
       await clearPushToken();
+      await cancelAllJumpKitNotifications();
       setNotificationsEnabled(false);
     } else {
       const { status } = await Notifications.requestPermissionsAsync();
@@ -62,6 +68,9 @@ export default function SettingsScreen() {
       const tokenData = await Notifications.getExpoPushTokenAsync();
       await registerPushToken(tokenData.data);
       await savePushToken(tokenData.data);
+      const profile = await getProfile();
+      await scheduleWorkoutReminders(profile);
+      await scheduleInactivityReminder();
       setNotificationsEnabled(true);
     }
   };

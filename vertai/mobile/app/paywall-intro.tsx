@@ -16,6 +16,7 @@ import {
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import * as Notifications from "expo-notifications";
 import { colors, fonts, spacing, radii } from "@/constants/theme";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 
@@ -36,6 +37,23 @@ export default function PaywallIntroScreen() {
     } catch (e) {
       console.warn("Restore error:", e);
     }
+  };
+
+  // JIT permission request — the bell screen is the user's pre-prompt context.
+  // Asking here (right after they've seen "we'll send you a reminder") yields
+  // ~2x higher grant rates than asking earlier in onboarding. Always proceed
+  // to the paywall regardless of the user's choice — the reminder is
+  // nice-to-have, not a gate on the purchase flow.
+  const handleStartTrial = async () => {
+    try {
+      const current = await Notifications.getPermissionsAsync();
+      if (current.status === "undetermined") {
+        await Notifications.requestPermissionsAsync();
+      }
+    } catch (e) {
+      if (__DEV__) console.warn("[trial-intro] permission request failed:", e);
+    }
+    router.push("/paywall");
   };
 
   return (
@@ -76,7 +94,7 @@ export default function PaywallIntroScreen() {
 
         <TouchableOpacity
           style={styles.continueBtn}
-          onPress={() => router.push("/paywall")}
+          onPress={handleStartTrial}
           activeOpacity={0.85}
         >
           <Text style={styles.continueTxt}>Start Free Trial</Text>

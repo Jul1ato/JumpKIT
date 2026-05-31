@@ -1,89 +1,82 @@
-============================================================
-  JumpKit — App Store Review Notes
-  Paste into: App Store Connect > App Review Information > Notes
-============================================================
+SIGN-IN — PASSWORDLESS (PLEASE READ FIRST)
 
-DEMO ACCOUNT
-Email: appreview@vertaiapp.com
-Password: [set when you create the Supabase auth user]
+JumpKit does NOT use a username/password. The "User name" and
+"Password" demo fields therefore cannot be filled in the traditional
+way — there is no password to provide. Sign-in is exclusively
+passwordless via Sign in with Apple, Sign in with Google, or a
+one-time 6-digit code emailed to the user's inbox.
 
-This account is pre-loaded with an active subscription, training program,
-jump analysis history, and workout data so you can explore all features
-without completing onboarding.
+Because there is no password and no way for App Review to retrieve
+a one-time code from the demo inbox, please sign in using "Sign in
+with Apple" — the same path a real user takes.
 
----
+HOW TO SIGN IN (~1 minute)
 
-HOW TO TEST CORE FEATURES
+1. Launch JumpKit, tap "Sign in with Apple".
+2. Authenticate with any Apple ID (a Sandbox tester also works).
+3. Complete the brief onboarding (sport, equipment, target vert) —
+   this drives the personalized program generation that is core to
+   the product, and is intentional.
+4. On the paywall, tap "Start Free Trial" and complete the Sandbox
+   in-app purchase. No real charge is made with a Sandbox Apple ID.
+5. You now have full access to all tabs: Home, Train, AI Coach
+   (center button), Progress, Settings.
 
-1. Sign In
-   Tap "Sign in with Email" and enter the demo email above.
-   You will receive a one-time code — enter it to sign in.
-
-2. Home Tab
-   Dashboard showing current vertical jump height (32"),
-   weekly progress, training streak, and a daily coaching nudge.
-
-3. Train Tab
-   AI-generated 8-week training program. Tap any workout day to see
-   exercises with sets, reps, load percentages, and coaching notes.
-   Mark sets complete to log a workout.
-
-4. AI Coach (center button)
-   Tap the center floating button to access jump analysis.
-   - Record a short video (3-15 sec) of any jumping motion using the
-     in-app camera, OR
-   - Select an existing video from your Photo Library.
-   The AI analyzes biomechanics (knee angle, hip extension, arm swing,
-   etc.) and provides a form grade (A through F) with actionable
-   feedback and estimated inch gains per correction.
-
-5. Progress Tab
-   Training analytics: weekly consistency ring, vertical jump history
-   chart, strength/volume trends, and earned milestones.
-
-6. Settings
-   Notification preferences, unit switching (inches/cm, lbs/kg),
-   full data export (JSON), and account deletion with email
-   verification code.
+If you need to bypass onboarding, contact us at the email below
+and we can email a one-time code on demand for the pre-seeded
+review account (appreview@vertaiapp.com).
 
 ---
 
-SUBSCRIPTION INFO
-- JumpKit offers Monthly and Annual subscriptions via StoreKit 2
-  in-app purchases (managed by RevenueCat)
-- Annual subscribers receive a 3-day free trial that auto-converts to
-  the selected plan; Monthly subscribers pay immediately on day 1
-- The demo account has an active subscription
-- To test the paywall flow: sign out, create a fresh account,
-  complete the 25-step onboarding, and the paywall appears before
-  the main app
-- Use a Sandbox Apple ID to test purchases
+KEY FEATURE TO TEST — AI COACH
+
+Tap the center floating button on the tab bar to open jump
+analysis. Record a 3–15 sec clip of a jumping motion (or pick one
+from your Photo Library). The server estimates pose, then Claude AI
+analyzes biomechanics (knee/hip/ankle angles, arm swing, ground
+contact) and returns an A–F form grade with actionable feedback.
 
 ---
 
-PERMISSIONS USED
-- Camera: Required for recording jump videos for AI biomechanical
-  analysis (prompted on first use of AI Coach)
-- Photo Library: Optional, for selecting existing jump videos
-  (prompted when user taps "Choose from Library")
-- Push Notifications: Optional, for workout reminders
-  (prompted from Settings toggle)
+SUBSCRIPTION (RevenueCat / StoreKit 2)
+
+- Annual: $99.99/yr with 3-day free trial.
+- Monthly: $19.99/mo, no trial.
+- Use a Sandbox Apple ID to test purchases.
+- Trial-ending reminder: Annual subscribers receive a local
+  notification 24h before trial ends; tapping it opens RC Customer
+  Center for one-tap cancellation. If notification permission was
+  denied, an in-app banner appears at the top of the app during
+  the final 24h of the trial. This fulfills the on-paywall promise
+  "We'll send you a reminder before your free trial ends."
+
+---
+
+PERMISSIONS
+
+- Camera: Required for recording jump videos for AI analysis
+  (prompted on first use of AI Coach).
+- Photo Library: Optional, for selecting existing jump videos.
+- Push Notifications: Optional, used only for the trial-ending
+  reminder and workout reminders (prompted just-in-time on the
+  paywall intro screen).
 
 ---
 
 PRIVACY & DATA
-- All user data stored in PostgreSQL (Supabase) with row-level security
-- Video is processed server-side for pose estimation; extracted
-  measurements (angles, timing) are sent to Anthropic Claude AI for
-  coaching analysis — raw video is NOT shared with any third party
+
+- All user data stored in Supabase (PostgreSQL) with row-level
+  security.
+- Video is processed server-side for pose estimation; only the
+  extracted measurements (angles, timing) are sent to Anthropic
+  Claude — raw video is not shared with any third party.
 - Users can export all personal data or permanently delete their
-  account from Settings
-- No third-party analytics, advertising, or tracking SDKs
-- Full privacy policy available in-app (Settings > Privacy Policy)
+  account from Settings.
+- No third-party analytics, advertising, or tracking SDKs.
 
 ---
 
 CONTACT
-Name: [your name]
+Name: Julian de Groot
+Email: julianthegroot@gmail.com
 Phone: [your phone]
-Email: [your email]

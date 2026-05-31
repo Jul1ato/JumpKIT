@@ -15,6 +15,29 @@ EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 logger = logging.getLogger(__name__)
 
 
+def _send_expo_push(token: str, title: str, body: str, data: dict | None = None) -> None:
+    """Send a single Expo push message. Logs and swallows errors — never raises."""
+    if not token:
+        return
+    payload = {
+        "to": token,
+        "sound": "default",
+        "title": title,
+        "body": body,
+        "data": data or {},
+    }
+    try:
+        resp = httpx.post(
+            EXPO_PUSH_URL,
+            json=payload,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            timeout=5,
+        )
+        resp.raise_for_status()
+    except Exception as exc:
+        logger.warning("Expo push send failed: %s", exc)
+
+
 def run_program_job(
     job_id: str,
     user_id: str,
@@ -24,21 +47,25 @@ def run_program_job(
     """Run program generation in a background thread, updating job progress."""
 
     def _worker():
+        logger.info("Program job %s worker started (user %s)", job_id, user_id)
         try:
             repo.update_program_job(job_id, {"status": "generating"})
 
             def on_progress(phase: int, total: int, message: str):
+                logger.info("Program job %s phase %s/%s: %s", job_id, phase, total, message)
                 repo.update_program_job(job_id, {
                     "current_phase": phase,
                     "total_phases": total,
                     "phase_message": message,
                 })
 
+            logger.info("Program job %s calling generate_program", job_id)
             program_data = generate_program(
                 profile,
                 previous_program=previous_program,
                 on_progress=on_progress,
             )
+            logger.info("Program job %s generate_program returned", job_id)
 
             program_id = str(uuid.uuid4())
             program = {
@@ -63,6 +90,22 @@ def run_program_job(
                 "program_id": program_id,
             })
 
+            # Notify the user that their program is ready. Generation can take
+            # 30-90s and the user often backgrounds the app while waiting.
+            # No-op if no push token registered.
+            try:
+                user = repo.get_user(user_id)
+                push_token = (user or {}).get("push_token")
+                if push_token:
+                    _send_expo_push(
+                        push_token,
+                        title="Your program is ready",
+                        body="Tap to see your personalized training blueprint.",
+                        data={"type": "program_ready", "screen": "train"},
+                    )
+            except Exception:
+                logger.exception("Failed to send program-ready push for job %s", job_id)
+
         except Exception as e:
             logger.exception("Program job %s failed", job_id)
             try:
@@ -79,10 +122,19 @@ def run_program_job(
 
 
 def send_workout_reminders() -> dict:
-    """Send push notifications to users who have a training day today.
+    """Server-side fallback for users who haven't opened the app recently.
 
-    Day mapping: Monday=1, Tuesday=2, ..., Sunday=7 (ISO weekday).
-    Call this daily (e.g. via a cron job or scheduled HTTP trigger).
+    The primary daily workout reminder is scheduled on-device (see
+    mobile/services/notifications.ts) so it respects the user's local
+    timezone and preferred_training_time. This cron-triggered fallback
+    exists for the edge case where a user grants notification permission
+    but doesn't reopen the app — local schedules expire after one weekly
+    cycle on iOS if the device never sees a refresh.
+
+    Day mapping uses UTC ISO weekday and only fires once per UTC day, so
+    timezone drift is at most ~12 hours from the intended window. This is
+    acceptable as a backstop — the local schedule is the source of truth.
+
     Returns a summary dict with sent/skipped counts.
     """
     today_iso = datetime.now(timezone.utc).isoweekday()  # 1=Mon, 7=Sun
@@ -96,9 +148,9 @@ def send_workout_reminders() -> dict:
         messages.append({
             "to": user["push_token"],
             "sound": "default",
-            "title": "Time to train 🏋️",
-            "body": "Your workout is scheduled for today. Stay consistent — gains compound.",
-            "data": {"screen": "train"},
+            "title": "Today's training day",
+            "body": "Your session is ready when you are.",
+            "data": {"type": "workout_reminder", "screen": "train"},
         })
 
     if not messages:

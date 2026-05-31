@@ -8,17 +8,23 @@
 import Constants from "expo-constants";
 import { supabase } from "./supabase";
 
-// Dev: auto-detect LAN IP from Expo's Metro bundler so it works on any network.
-// Prod: reads from app.json > extra.apiBaseUrl.
+// All builds (including dev/simulator) talk to the deployed Railway backend by
+// default, so behavior matches production and no local server is required.
+//
+// To iterate against a local backend instead, flip USE_LOCAL_BACKEND to true:
+// dev builds will then auto-detect the Metro LAN IP and hit http://<host>:8000.
+const USE_LOCAL_BACKEND = false;
+
+const PROD_API_BASE =
+  Constants.expoConfig?.extra?.apiBaseUrl ?? "https://api.vertaiapp.com";
+
 const DEV_API_BASE = (() => {
   const hostUri = Constants.expoConfig?.hostUri; // e.g. "172.20.10.4:8081"
   const host = hostUri?.split(":")[0] ?? "localhost";
   return `http://${host}:8000`;
 })();
 
-const API_BASE = __DEV__
-  ? DEV_API_BASE
-  : (Constants.expoConfig?.extra?.apiBaseUrl ?? "https://api.vertaiapp.com");
+const API_BASE = __DEV__ && USE_LOCAL_BACKEND ? DEV_API_BASE : PROD_API_BASE;
 
 const DEFAULT_TIMEOUT_MS = 10_000; // 10 seconds
 
@@ -550,16 +556,34 @@ export async function pollProgramJob(
   intervalMs = 2000,
   maxAttempts = 180,
 ): Promise<ProgramJob> {
-  for (let i = 0; i < maxAttempts; i++) {
-    const job = await getProgramJobStatus(jobId);
-    onProgress?.(job);
+  // Tolerate transient network errors (common on mobile) so a single dropped
+  // status check doesn't surface as a spurious failure. Only give up after
+  // several consecutive errors.
+  let consecutiveErrors = 0;
+  const maxConsecutiveErrors = 5;
 
-    if (job.status === "complete" || job.status === "failed") {
-      return job;
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const job = await getProgramJobStatus(jobId);
+      consecutiveErrors = 0;
+      onProgress?.(job);
+
+      if (job.status === "complete" || job.status === "failed") {
+        return job;
+      }
+    } catch (err) {
+      consecutiveErrors += 1;
+      if (consecutiveErrors >= maxConsecutiveErrors) {
+        throw new Error(
+          "Lost connection to the server while building your program. Check your internet and try again.",
+        );
+      }
     }
     await new Promise((r) => setTimeout(r, intervalMs));
   }
-  throw new Error("Program generation timed out");
+  throw new Error(
+    "Your program is taking longer than expected. Please try again.",
+  );
 }
 
 

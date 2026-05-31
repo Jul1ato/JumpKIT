@@ -166,12 +166,18 @@ def get_job_status(job_id: str):
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    # Staleness check: jobs stuck generating for >5 min are marked failed
-    if job["status"] == "generating":
+    # Staleness check: jobs stuck for >3 min are marked failed. This covers both
+    # "generating" (worker stalled mid-run) and "pending" (worker thread never
+    # started or died before flipping status) — otherwise a pending job is never
+    # recovered and the client polls forever.
+    if job["status"] in ("generating", "pending"):
         updated = datetime.fromisoformat(str(job["updated_at"]))
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=timezone.utc)
         if (datetime.now(timezone.utc) - updated).total_seconds() > 180:
+            logger.warning(
+                "Marking stale %s job %s as failed", job["status"], job_id
+            )
             repo.update_program_job(job_id, {
                 "status": "failed",
                 "error_message": "Generation timed out. Please try again.",

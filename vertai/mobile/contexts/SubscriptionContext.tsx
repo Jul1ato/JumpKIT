@@ -16,10 +16,58 @@ import Purchases, {
 import RevenueCatUI from "react-native-purchases-ui";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
 import { useAuth } from "./AuthContext";
 
 const IS_PRO_KEY = "@jumpkit/is_pro";
 const HAS_SEEN_PAYWALL_KEY = "@jumpkit/has_seen_paywall";
+const TRIAL_REMINDER_ID = "trial-end-reminder";
+const TRIAL_REMINDER_LEAD_MS = 24 * 60 * 60 * 1000; // 24h before expiration
+
+/**
+ * Schedule a local notification 24 hours before the user's free trial ends,
+ * fulfilling the promise made on the paywall intro ("We'll send you a reminder
+ * before your free trial ends"). Idempotent — replaces any prior reminder.
+ *
+ * Silently no-ops if: not in trial, expiration missing, lead time already
+ * passed, or notification permission not granted.
+ */
+async function scheduleTrialEndReminder(info: CustomerInfo): Promise<void> {
+  try {
+    const entitlement = info.entitlements.active[PRO_ENTITLEMENT];
+    if (!entitlement) return;
+    if (entitlement.periodType !== "TRIAL") return;
+    if (!entitlement.expirationDate) return;
+
+    const expirationMs = new Date(entitlement.expirationDate).getTime();
+    const fireMs = expirationMs - TRIAL_REMINDER_LEAD_MS;
+    if (fireMs <= Date.now()) return;
+
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== "granted") return;
+
+    await Notifications.cancelScheduledNotificationAsync(TRIAL_REMINDER_ID).catch(() => {});
+    await Notifications.scheduleNotificationAsync({
+      identifier: TRIAL_REMINDER_ID,
+      content: {
+        title: "Your free trial ends tomorrow",
+        body: "You'll be charged unless you cancel. Tap to manage your subscription.",
+        sound: "default",
+        data: { type: TRIAL_REMINDER_ID },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(fireMs),
+      },
+    });
+  } catch (e) {
+    if (__DEV__) console.warn("[trial-reminder] schedule failed:", e);
+  }
+}
+
+async function cancelTrialEndReminder(): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(TRIAL_REMINDER_ID).catch(() => {});
+}
 
 // RevenueCat API key — reads from app.json > extra.revenueCatApiKey.
 // Must be a production iOS key (starts with "appl_") before App Store submission.
@@ -33,6 +81,7 @@ interface SubscriptionContextType {
   isPro: boolean;
   loading: boolean;
   offerings: PurchasesOfferings | null;
+  trialEndsAt: Date | null;
   purchaseMonthly: () => Promise<void>;
   purchaseAnnual: () => Promise<void>;
   purchaseLifetime: () => Promise<void>;
@@ -47,6 +96,7 @@ const SubscriptionContext = createContext<SubscriptionContextType>({
   isPro: false,
   loading: true,
   offerings: null,
+  trialEndsAt: null,
   purchaseMonthly: async () => {},
   purchaseAnnual: async () => {},
   purchaseLifetime: async () => {},
@@ -68,6 +118,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const [offerings, setOfferings] = useState<PurchasesOfferings | null>(null);
   const [hasSeenPaywall, setHasSeenPaywall] = useState(false);
   const [configured, setConfigured] = useState(false);
+  const [trialEndsAt, setTrialEndsAt] = useState<Date | null>(null);
 
   // Load cached state on mount
   useEffect(() => {
@@ -160,9 +211,19 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   }, [configured]);
 
   const updateProStatus = useCallback(async (info: CustomerInfo) => {
-    const active = typeof info.entitlements.active[PRO_ENTITLEMENT] !== "undefined";
+    const entitlement = info.entitlements.active[PRO_ENTITLEMENT];
+    const active = typeof entitlement !== "undefined";
     setIsPro(active);
     await AsyncStorage.setItem(IS_PRO_KEY, String(active));
+
+    const inTrial = active && entitlement?.periodType === "TRIAL" && !!entitlement.expirationDate;
+    setTrialEndsAt(inTrial ? new Date(entitlement!.expirationDate!) : null);
+
+    if (inTrial) {
+      await scheduleTrialEndReminder(info);
+    } else {
+      await cancelTrialEndReminder();
+    }
   }, []);
 
   const purchasePackage = useCallback(async (pkg: PurchasesPackage) => {
@@ -238,12 +299,28 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     await AsyncStorage.setItem(HAS_SEEN_PAYWALL_KEY, "true");
   }, []);
 
+  // When the trial-end reminder is tapped, open the Customer Center so the
+  // user can cancel in one tap. The hook reacts to both warm taps (app
+  // running) and cold-start taps (notification launched the app).
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const data = lastNotificationResponse?.notification.request.content.data;
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      (data as { type?: unknown }).type === TRIAL_REMINDER_ID
+    ) {
+      presentCustomerCenter();
+    }
+  }, [lastNotificationResponse, presentCustomerCenter]);
+
   return (
     <SubscriptionContext.Provider
       value={{
         isPro,
         loading,
         offerings,
+        trialEndsAt,
         purchaseMonthly,
         purchaseAnnual,
         purchaseLifetime,
