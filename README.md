@@ -85,4 +85,4 @@ Do not put jump clips in `vertai/backend/uploads/`. That path is gitignored; rec
 
 Source is public so the product can be read and forked. Athletes' videos are not. The mobile client ships a Supabase **anon** key (the same class of key already inside the App Store binary). Row-level security is what keeps one user out of another user's sessions.
 
-JumpKit is a [Kitforge](https://github.com/Kitforge-limited) app.
+JumpKit is a [Kitforge](https://github.com/Jul1ato) app.
