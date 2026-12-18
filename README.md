@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.jumpkitapp.com">Website</a> ·
+  <a href="https://apps.apple.com/pl/app/vertical-jump-trainer-jumpkit/id6772970261?l=pl">App Store</a> ·
   <a href="#run-it">Run locally</a>
 </p>
 
