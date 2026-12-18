@@ -22,9 +22,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/github/screen-onboarding.png" alt="Onboarding: track jump height with AI-powered vision" width="280">
+  <img src="docs/github/home.png" alt="JumpKit home: current vertical, weekly program, AI coach tip" width="280">
   &nbsp;
-  <img src="docs/github/screen-signin.png" alt="Sign in with Apple, Google, or email code" width="280">
+  <img src="docs/github/program.png" alt="JumpKit training: week 3 of an 8-week vertical program" width="280">
 </p>
 
 User recordings and production databases are **not** in this repository.
@@ -49,7 +49,7 @@ flowchart LR
   API --> Pose[Pose estimation]
   API --> Claude[Claude coaching]
   API --> DB[(Postgres + RLS)]
-  App --> Store[App Store / Play]
+  App --> Store[App Store]
 ```
 
 The phone never talks to Anthropic with the raw video. Measurements go to the model; the clip stays on the API side.
