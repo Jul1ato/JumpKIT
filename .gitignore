@@ -20,3 +20,6 @@ vertai/mobile/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local jump recordings — never publish
+vertai/backend/uploads/
